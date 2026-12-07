@@ -31,7 +31,10 @@ int main(int argc, char** argv)
         w.decodeFile(f);
     if (p.isSet(shot)) {
         const QString file = p.value(shot);
-        QTimer::singleShot(2500, &w, [&w, file] {
+        const int delayMs = qEnvironmentVariableIntValue("FT8NEXT_SCREENSHOT_DELAY_MS") > 0
+                                ? qEnvironmentVariableIntValue("FT8NEXT_SCREENSHOT_DELAY_MS")
+                                : 2500;
+        QTimer::singleShot(delayMs, &w, [&w, file] {
             w.grab().save(file);
             QApplication::quit();
         });

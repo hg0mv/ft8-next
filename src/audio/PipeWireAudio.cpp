@@ -437,23 +437,23 @@ void PipeWireAudio::startPlayback(const QString& nodeName)
     pw_thread_loop_unlock(d_->loop);
 }
 
-bool PipeWireAudio::readCaptured(int64_t utcStartMs, int count, std::vector<float>& out) const
+int PipeWireAudio::readCaptured(int64_t utcStartMs, int count, std::vector<float>& out) const
 {
     std::lock_guard<std::mutex> lock(d_->rxMutex);
     out.assign(count, 0.0f);
     if (d_->refSample < 0)
-        return false;
+        return count;
     const int64_t first = d_->refSample + static_cast<int64_t>(std::llround((utcStartMs - d_->refUtcMs) * kRxRate / 1000.0));
-    bool complete = true;
+    int missing = 0;
     for (int i = 0; i < count; ++i) {
         const int64_t k = first + i;
         if (k < 0 || k >= d_->written || k < d_->written - Impl::kRing) {
-            complete = false;
+            ++missing;
             continue;
         }
         out[i] = d_->ring[k % Impl::kRing];
     }
-    return complete;
+    return missing;
 }
 
 void PipeWireAudio::latestSamples(int n, std::vector<float>& out) const

@@ -38,8 +38,8 @@ public:
     void startPlayback(const QString& nodeName);
 
     // Copy captured audio for the wall-clock interval [utcStartMs, utcStartMs + count/12000 s).
-    // Missing samples are zero. Returns false if the interval is not (fully) buffered.
-    bool readCaptured(int64_t utcStartMs, int count, std::vector<float>& out) const;
+    // Missing samples are zero. Returns the number of missing samples.
+    int readCaptured(int64_t utcStartMs, int count, std::vector<float>& out) const;
 
     // Copy the most recent n captured samples (for the waterfall).
     void latestSamples(int n, std::vector<float>& out) const;

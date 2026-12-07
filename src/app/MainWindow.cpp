@@ -124,6 +124,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
                                : audioFormatInfo_ + "\n" + m;
         levelBar_->setToolTip(tr("Bemeneti jelszint. Zajban kb. −40…−25 dBFS az ideális.") + "\n" + audioFormatInfo_);
         statusBar()->showMessage(m, 8000);
+        qInfo().noquote() << m;
     });
     connect(audio_, &PipeWireAudio::error, this, [this](const QString& m) { statusBar()->showMessage(m, 8000); });
     connect(audio_, &PipeWireAudio::playbackFinished, this, [this] {
@@ -589,11 +590,11 @@ void MainWindow::startDecode(qint64 slotStartMs)
     if (decoding_.exchange(true))
         return;   // previous decode still running (very slow machine)
     auto samples = std::make_shared<std::vector<float>>();
-    const bool complete = audio_->readCaptured(slotStartMs, static_cast<int>(kDecodeAtSec * ft8::kSampleRate), *samples);
+    const int missing = audio_->readCaptured(slotStartMs, static_cast<int>(kDecodeAtSec * ft8::kSampleRate), *samples);
     lastSlotAudio_ = samples;
     lastSlotStartMs_ = slotStartMs;
     QPointer<MainWindow> self(this);
-    QThreadPool::globalInstance()->start([this, self, samples, slotStartMs, complete] {
+    QThreadPool::globalInstance()->start([this, self, samples, slotStartMs, missing] {
         QElapsedTimer t;
         t.start();
         auto res = decoder_->decode(samples->data(), static_cast<int>(samples->size()), &hashes_);
@@ -601,15 +602,18 @@ void MainWindow::startDecode(qint64 slotStartMs)
         decoding_ = false;
         if (!self)
             return;
-        QMetaObject::invokeMethod(self, [this, res = std::move(res), slotStartMs, ms, complete] {
+        QMetaObject::invokeMethod(self, [this, res = std::move(res), slotStartMs, ms, missing] {
             handleDecodes(slotStartMs, res, true);
+            const QString msg = tr("%1 UTC: %2 dekód, %3 ms%4")
+                                    .arg(QDateTime::fromMSecsSinceEpoch(slotStartMs, Qt::UTC).toString("HH:mm:ss"))
+                                    .arg(res.size())
+                                    .arg(ms)
+                                    .arg(missing > ft8::kSampleRate / 2
+                                             ? tr(" (hiányzó hang: %1 s)").arg(missing / double(ft8::kSampleRate), 0, 'f', 1)
+                                             : QString());
+            qInfo().noquote() << msg;
             if (!transmitting_)
-                statusBar()->showMessage(tr("%1 UTC: %2 dekód, %3 ms%4")
-                                             .arg(QDateTime::fromMSecsSinceEpoch(slotStartMs, Qt::UTC).toString("HH:mm:ss"))
-                                             .arg(res.size())
-                                             .arg(ms)
-                                             .arg(complete ? QString() : tr(" (hiányos hang a szeletben)")),
-                                         12000);
+                statusBar()->showMessage(msg, 12000);
         }, Qt::QueuedConnection);
     });
 }
