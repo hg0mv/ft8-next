@@ -164,6 +164,12 @@ QWidget* SettingsDialog::scrollable(QWidget* page)
     sa->setWidget(page);
     sa->setWidgetResizable(true);
     sa->setFrameShape(QFrame::NoFrame);
+    sa->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);   // wrap text instead of scrolling sideways
+    // Long entries (by-id port names, rig models) must not force the page wider than the dialog.
+    for (auto* c : page->findChildren<QComboBox*>()) {
+        c->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        c->setMinimumContentsLength(20);
+    }
     return sa;
 }
 
