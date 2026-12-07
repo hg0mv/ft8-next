@@ -21,6 +21,9 @@ add_executable(ft8next
 target_include_directories(ft8next PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(ft8next PRIVATE ft8core Qt6::Widgets Qt6::Network PkgConfig::PIPEWIRE PkgConfig::HAMLIB)
 target_compile_definitions(ft8next PRIVATE FT8NEXT_VERSION="${PROJECT_VERSION}")
+if(HAMLIB_VERSION VERSION_GREATER_EQUAL 4.5)
+  target_compile_definitions(ft8next PRIVATE FT8NEXT_HAVE_RIGERROR2)
+endif()
 
 include(GNUInstallDirs)
 install(TARGETS ft8next RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

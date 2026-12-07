@@ -1,4 +1,5 @@
 /build*/
 *.wav
+!tests/data/*.wav
 .cache/
 compile_commands.json

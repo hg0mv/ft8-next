@@ -63,6 +63,7 @@ private:
     void setDialFrequency(double hz, bool commandRig);
     void openSettings();
     void openWav();
+    void saveLastSlot();
     void toggleTune(bool on);
     void setTxEnabled(bool on);
     void rowActivated(const QModelIndex& index, bool qsoView);
@@ -127,6 +128,9 @@ private:
     qint64 lastWaterfallMs_ = 0;
     int heartbeatCounter_ = 0;
     std::vector<float> dtHistory_;
+    std::shared_ptr<std::vector<float>> lastSlotAudio_;
+    qint64 lastSlotStartMs_ = 0;
+    QString audioFormatInfo_;
 
     // waterfall FFT
     float* wfIn_ = nullptr;

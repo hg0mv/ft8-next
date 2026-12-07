@@ -51,10 +51,15 @@ public:
 
     float inputLevelDb() const { return inputLevelDb_.load(); }
 
+    // Formats actually negotiated with PipeWire (0 = not yet known).
+    int captureDeviceRate() const { return rxNegotiatedRate_.load(); }
+    int playbackRate() const { return txNegotiatedRate_.load() > 0 ? txNegotiatedRate_.load() : kTxRate; }
+
 signals:
     void devicesChanged();
     void error(const QString& message);
     void playbackFinished();
+    void formatInfo(const QString& message);
 
 private:
     struct Impl;
@@ -63,6 +68,8 @@ private:
     QString error_;
     std::atomic<bool> playing_{false};
     std::atomic<float> inputLevelDb_{-120.0f};
+    std::atomic<int> rxNegotiatedRate_{0};
+    std::atomic<int> txNegotiatedRate_{0};
 
     friend struct PipeWireCallbacks;
 };

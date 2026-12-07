@@ -5,6 +5,11 @@
 #include "core/message.hpp"
 #include "core/qso.hpp"
 #include "core/synth.hpp"
+#include "core/wav.hpp"
+
+#include <fstream>
+#include <set>
+#include <sstream>
 
 #include <cmath>
 #include <cstdio>
@@ -198,8 +203,41 @@ static void testQso()
     CHECK(!pm.cq && pm.to == "HA/K1ABC" && pm.from == "W9XYZ" && pm.extra == "RR73");
 }
 
+static void testRealRecording()
+{
+    const std::string dir = FT8NEXT_TEST_DATA;
+    WavData w;
+    std::string err;
+    CHECK(readWav(dir + "/20m_busy_01.wav", w, &err));
+    if (w.samples.empty())
+        return;
+    const auto audio = resample(w.samples, w.sampleRate, kSampleRate);
+    Decoder dec;
+    CallsignHashTable ht;
+    std::set<std::string> ours;
+    for (const auto& d : dec.decode(audio.data(), static_cast<int>(audio.size()), &ht))
+        ours.insert(d.text);
+    // Reference lines: "000000 -16  0.8  338 ~  MESSAGE"
+    std::ifstream ref(dir + "/20m_busy_01.wsjtx.txt");
+    std::string line;
+    int total = 0, matched = 0;
+    while (std::getline(ref, line)) {
+        const auto p = line.find("~  ");
+        if (p == std::string::npos)
+            continue;
+        std::string msg = line.substr(p + 3);
+        while (!msg.empty() && msg.back() == ' ')
+            msg.pop_back();
+        ++total;
+        matched += ours.count(msg) > 0;
+    }
+    std::printf("real recording: %d of %d WSJT-X decodes found (%zu decodes in total)\n", matched, total, ours.size());
+    CHECK(total > 0 && matched * 4 >= total * 3);   // at least 75 %
+}
+
 int main()
 {
+    testRealRecording();
     testQso();
     testMessages();
     testCodec();

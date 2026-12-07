@@ -17,6 +17,7 @@
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDesktopServices>
+#include <QElapsedTimer>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGroupBox>
@@ -117,13 +118,21 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
             audio_->startPlayback(settings_.audioOut);
         last = names;
     });
+    connect(audio_, &PipeWireAudio::formatInfo, this, [this](const QString& m) {
+        audioFormatInfo_ = audioFormatInfo_.isEmpty() || m.startsWith(audioFormatInfo_.section(':', 0, 0))
+                               ? m
+                               : audioFormatInfo_ + "\n" + m;
+        levelBar_->setToolTip(tr("Bemeneti jelszint. Zajban kb. −40…−25 dBFS az ideális.") + "\n" + audioFormatInfo_);
+        statusBar()->showMessage(m, 8000);
+    });
     connect(audio_, &PipeWireAudio::error, this, [this](const QString& m) { statusBar()->showMessage(m, 8000); });
     connect(audio_, &PipeWireAudio::playbackFinished, this, [this] {
         if (transmitting_ && !tuning_)
             QTimer::singleShot(80, this, [this] { stopTransmission(true); });   // let the last buffer leave
     });
     connect(rig_, &RigControl::statusChanged, this, [this](bool open, const QString& msg) {
-        rigLabel_->setText(msg);
+        rigLabel_->setToolTip(msg);
+        rigLabel_->setText(rigLabel_->fontMetrics().elidedText(msg, Qt::ElideRight, rigLabel_->maximumWidth()));
         rigLabel_->setStyleSheet(open ? "color: #5cd65c" : (settings_.rig.model > 0 ? "color: #e06060" : ""));
     });
     connect(rig_, &RigControl::frequencyChanged, this, [this](double hz) { setDialFrequency(hz, false); });
@@ -174,6 +183,7 @@ void MainWindow::buildUi()
     // ---- menu
     auto* file = menuBar()->addMenu(tr("&Fájl"));
     file->addAction(tr("WAV fájl dekódolása…"), this, &MainWindow::openWav);
+    file->addAction(tr("Utolsó vételi szelet mentése WAV-ba…"), this, &MainWindow::saveLastSlot);
     file->addAction(tr("Napló mappájának megnyitása"), this, [this] {
         QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(logger_.path()).absolutePath()));
     });
@@ -207,6 +217,8 @@ void MainWindow::buildUi()
     ff.setBold(true);
     freqLabel_->setFont(ff);
     rigLabel_ = new QLabel(tr("Nincs rigvezérlés"));
+    rigLabel_->setMaximumWidth(420);
+    rigLabel_->setWordWrap(false);
     clockLabel_ = new QLabel;
     QFont cf = clockLabel_->font();
     cf.setPointSizeF(cf.pointSizeF() * 1.4);
@@ -577,15 +589,28 @@ void MainWindow::startDecode(qint64 slotStartMs)
     if (decoding_.exchange(true))
         return;   // previous decode still running (very slow machine)
     auto samples = std::make_shared<std::vector<float>>();
-    audio_->readCaptured(slotStartMs, static_cast<int>(kDecodeAtSec * ft8::kSampleRate), *samples);
+    const bool complete = audio_->readCaptured(slotStartMs, static_cast<int>(kDecodeAtSec * ft8::kSampleRate), *samples);
+    lastSlotAudio_ = samples;
+    lastSlotStartMs_ = slotStartMs;
     QPointer<MainWindow> self(this);
-    QThreadPool::globalInstance()->start([this, self, samples, slotStartMs] {
+    QThreadPool::globalInstance()->start([this, self, samples, slotStartMs, complete] {
+        QElapsedTimer t;
+        t.start();
         auto res = decoder_->decode(samples->data(), static_cast<int>(samples->size()), &hashes_);
+        const qint64 ms = t.elapsed();
         decoding_ = false;
         if (!self)
             return;
-        QMetaObject::invokeMethod(self, [this, res = std::move(res), slotStartMs] { handleDecodes(slotStartMs, res, true); },
-                                  Qt::QueuedConnection);
+        QMetaObject::invokeMethod(self, [this, res = std::move(res), slotStartMs, ms, complete] {
+            handleDecodes(slotStartMs, res, true);
+            if (!transmitting_)
+                statusBar()->showMessage(tr("%1 UTC: %2 dekód, %3 ms%4")
+                                             .arg(QDateTime::fromMSecsSinceEpoch(slotStartMs, Qt::UTC).toString("HH:mm:ss"))
+                                             .arg(res.size())
+                                             .arg(ms)
+                                             .arg(complete ? QString() : tr(" (hiányos hang a szeletben)")),
+                                         12000);
+        }, Qt::QueuedConnection);
     });
 }
 
@@ -719,8 +744,8 @@ void MainWindow::startTransmission(const QString& message, double delaySec)
         return;
     }
     const auto tones = ft8::payloadToTones(*payload);
-    auto wave = ft8::synthesize(tones, settings_.txFreq, PipeWireAudio::kTxRate);
-    const int pad = static_cast<int>(delaySec * PipeWireAudio::kTxRate);
+    auto wave = ft8::synthesize(tones, settings_.txFreq, audio_->playbackRate());
+    const int pad = static_cast<int>(delaySec * audio_->playbackRate());
     wave.insert(wave.begin(), pad, 0.0f);
     transmitting_ = true;
     currentTxMessage_ = message;
@@ -774,10 +799,10 @@ void MainWindow::toggleTune(bool on)
         tuning_ = true;
         transmitting_ = true;
         // 10 s steady carrier at the TX audio frequency.
-        const int n = 10 * PipeWireAudio::kTxRate;
+        const int n = 10 * audio_->playbackRate();
         std::vector<float> w(n);
         for (int i = 0; i < n; ++i)
-            w[i] = static_cast<float>(std::sin(2.0 * M_PI * (settings_.txFreq + 25) * i / PipeWireAudio::kTxRate));
+            w[i] = static_cast<float>(std::sin(2.0 * M_PI * (settings_.txFreq + 25) * i / audio_->playbackRate()));
         rig_->setPtt(true);
         audio_->play(std::move(w), static_cast<float>(std::pow(10.0, settings_.txLevelDb / 20.0)));
         connect(audio_, &PipeWireAudio::playbackFinished, this, [this] {
@@ -873,6 +898,22 @@ void MainWindow::openWav()
                                                             tr("WAV fájlok (*.wav)"));
     for (const QString& f : files)
         decodeFile(f);
+}
+
+void MainWindow::saveLastSlot()
+{
+    if (!lastSlotAudio_ || lastSlotAudio_->empty()) {
+        statusBar()->showMessage(tr("Még nincs rögzített vételi szelet."), 6000);
+        return;
+    }
+    const QString name = QDateTime::fromMSecsSinceEpoch(lastSlotStartMs_, Qt::UTC).toString("yyMMdd_HHmmss") + ".wav";
+    const QString path = QFileDialog::getSaveFileName(this, tr("Vételi szelet mentése"), name, tr("WAV fájlok (*.wav)"));
+    if (path.isEmpty())
+        return;
+    if (ft8::writeWav16(path.toStdString(), *lastSlotAudio_, ft8::kSampleRate))
+        statusBar()->showMessage(tr("Mentve: %1").arg(path), 8000);
+    else
+        statusBar()->showMessage(tr("Nem sikerült menteni: %1").arg(path), 8000);
 }
 
 void MainWindow::decodeFile(const QString& path)

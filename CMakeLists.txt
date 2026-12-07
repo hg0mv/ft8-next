@@ -37,6 +37,7 @@ if(FT8NEXT_BUILD_TESTS)
   enable_testing()
   add_executable(ft8core-tests tests/core_tests.cpp)
   target_link_libraries(ft8core-tests PRIVATE ft8core)
+  target_compile_definitions(ft8core-tests PRIVATE FT8NEXT_TEST_DATA="${CMAKE_SOURCE_DIR}/tests/data")
   add_test(NAME ft8core-tests COMMAND ft8core-tests)
 endif()
 

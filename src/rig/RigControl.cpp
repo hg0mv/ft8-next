@@ -11,6 +11,24 @@
 
 Q_DECLARE_METATYPE(RigSettings)
 
+namespace {
+
+// Short error text. rigerror() in Hamlib 4.5+ appends its whole debug trace,
+// rigerror2() returns only the message.
+QString rigError(int rc)
+{
+#ifdef FT8NEXT_HAVE_RIGERROR2
+    const char* e = rigerror2(rc);
+#else
+    const char* e = rigerror(rc);
+#endif
+    QString text = QString::fromUtf8(e ? e : "").trimmed();
+    const QStringList lines = text.split('\n', Qt::SkipEmptyParts);
+    return lines.isEmpty() ? QObject::tr("ismeretlen hiba (%1)").arg(rc) : lines.last().trimmed();
+}
+
+} // namespace
+
 class RigWorker : public QObject {
     Q_OBJECT
 public:
@@ -26,40 +44,80 @@ public slots:
     {
         closeRig();
         settings_ = s;
+        failures_ = 0;
         if (s.model <= 0 && s.pttMethod == "CAT") {
             emit status(false, tr("Nincs rigvezérlés"));
             return;
         }
         // Model 0 with RTS/DTR PTT: use the "dummy" rig so we still get PTT.
         const rig_model_t model = s.model > 0 ? s.model : RIG_MODEL_DUMMY;
-        rig_ = rig_init(model);
-        if (!rig_) {
-            emit status(false, tr("Ismeretlen rig modell: %1").arg(s.model));
-            return;
+        const bool serial = s.model > 0 && s.port.startsWith("/dev/");
+        QVector<int> rates;
+        if (s.baud > 0 || !serial) {
+            rates = {s.baud};
+        } else {
+            // Automatic speed detection: try the rates the backend supports.
+            const rig_caps* caps = rig_get_caps(model);
+            for (int r : {4800, 9600, 38400, 19200, 57600, 115200})
+                if (!caps || (r >= caps->serial_rate_min && r <= caps->serial_rate_max))
+                    rates.push_back(r);
+            emit status(false, tr("Rig keresése, sebesség felismerése…"));
         }
+        QString lastErr;
+        for (int baud : rates) {
+            const QString err = tryOpen(model, s, baud, serial && rates.size() > 1);
+            if (err.isEmpty()) {
+                const QString how = rates.size() > 1 ? tr(" (%1 baud, automatikusan felismerve)").arg(baud) : QString();
+                emit status(true, tr("Rig csatlakoztatva") + how);
+                pollRig();
+                poll_.start();
+                return;
+            }
+            lastErr = err;
+        }
+        if (rates.size() > 1)
+            emit status(false, tr("A rig nem válaszol egyik sebességen sem (%1). Ellenőrizd a portot, a kábelt és a "
+                                  "rádió CAT beállítását.").arg(lastErr));
+        else
+            emit status(false, tr("Rig megnyitása sikertelen: %1").arg(lastErr));
+    }
+
+    // Returns an empty string on success.
+    QString tryOpen(rig_model_t model, const RigSettings& s, int baud, bool verify)
+    {
+        rig_ = rig_init(model);
+        if (!rig_)
+            return tr("ismeretlen rig modell: %1").arg(s.model);
         auto conf = [&](const char* key, const QString& value) {
             if (!value.isEmpty())
                 rig_set_conf(rig_, rig_token_lookup(rig_, key), value.toUtf8().constData());
         };
         conf("rig_pathname", s.port);
-        if (s.baud > 0)
-            conf("serial_speed", QString::number(s.baud));
+        if (baud > 0)
+            conf("serial_speed", QString::number(baud));
+        if (verify)
+            conf("retry", "0");
         const QString ptt = s.pttMethod == "RTS" ? "RTS" : s.pttMethod == "DTR" ? "DTR" : s.pttMethod == "VOX" ? "None" : "RIG";
         conf("ptt_type", ptt);
         if (ptt == "RTS" || ptt == "DTR")
             conf("ptt_pathname", s.pttPort.isEmpty() ? s.port : s.pttPort);
 
-        const int rc = rig_open(rig_);
+        int rc = rig_open(rig_);
+        if (rc == RIG_OK && verify) {
+            freq_t f = 0;
+            rc = rig_get_freq(rig_, RIG_VFO_CURR, &f);
+            if (rc == RIG_OK && f <= 0)
+                rc = -RIG_EPROTO;
+            if (rc != RIG_OK)
+                rig_close(rig_);
+        }
         if (rc != RIG_OK) {
-            const QString err = QString::fromUtf8(rigerror(rc));
+            const QString err = rigError(rc);
             rig_cleanup(rig_);
             rig_ = nullptr;
-            emit status(false, tr("Rig megnyitása sikertelen: %1").arg(err));
-            return;
+            return err;
         }
-        emit status(true, tr("Rig csatlakoztatva"));
-        pollRig();
-        poll_.start();
+        return {};
     }
 
     void closeRig()
@@ -80,7 +138,7 @@ public slots:
             return;
         const int rc = rig_set_freq(rig_, RIG_VFO_CURR, hz);
         if (rc != RIG_OK)
-            emit status(true, tr("Frekvencia beállítása sikertelen: %1").arg(QString::fromUtf8(rigerror(rc))));
+            emit status(true, tr("Frekvencia beállítása sikertelen: %1").arg(rigError(rc)));
         rig_set_mode(rig_, RIG_VFO_CURR, RIG_MODE_PKTUSB, RIG_PASSBAND_NOCHANGE);
         pollRig();
     }
@@ -93,7 +151,7 @@ public slots:
         }
         const int rc = rig_set_ptt(rig_, RIG_VFO_CURR, on ? RIG_PTT_ON : RIG_PTT_OFF);
         if (rc != RIG_OK) {
-            emit status(true, tr("PTT hiba: %1").arg(QString::fromUtf8(rigerror(rc))));
+            emit status(true, tr("PTT hiba: %1").arg(rigError(rc)));
             if (on) {
                 emit ptt(false);
                 return;
@@ -118,7 +176,8 @@ private slots:
             failures_ = 0;
             emit frequency(static_cast<double>(f));
         } else if (++failures_ == 3) {
-            emit status(true, tr("A rig nem válaszol: %1").arg(QString::fromUtf8(rigerror(rc))));
+            emit status(false, tr("A rig nem válaszol (%1). Ellenőrizd a portot és a sebességet (baud) a rádió "
+                                  "CAT menüjében és a Beállításokban.").arg(rigError(rc)));
         }
     }
 

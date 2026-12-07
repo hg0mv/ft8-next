@@ -86,11 +86,13 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, QWidg
     rgf->addRow(QString(), refresh);
     auto* pnote = new QLabel(tr("A /dev/serial/by-id útvonal a rádió USB-azonosítóját tartalmazza, ezért nem "
                                 "„vándorol” újraindításkor, mint a /dev/ttyUSB0. rigctld használatához válaszd a "
-                                "„Hamlib NET rigctl” típust és add meg: localhost:4532."));
+                                "„Hamlib NET rigctl” típust és add meg: localhost:4532. A sebességnek egyeznie kell a rádió CAT "
+                                "menüjében beállítottal (pl. FT-897: 019 CAT RATE); automatikus módban a program "
+                                "végigpróbálja a lehetséges értékeket."));
     pnote->setWordWrap(true);
     rgf->addRow(pnote);
     baud_ = new QComboBox;
-    baud_->addItem(tr("Alapértelmezett"), 0);
+    baud_->addItem(tr("Automatikus felismerés"), 0);
     for (int b : {4800, 9600, 19200, 38400, 57600, 115200})
         baud_->addItem(QString::number(b), b);
     baud_->setCurrentIndex(std::max(0, baud_->findData(s.rig.baud)));

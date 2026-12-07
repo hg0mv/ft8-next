@@ -20,6 +20,55 @@ int64_t nowUtcMs()
     return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
 }
 
+// Streaming windowed-sinc resampler, used when PipeWire hands us audio at a
+// rate other than the one we asked for (some setups disable the converter).
+class StreamResampler {
+public:
+    void configure(int inRate, int outRate)
+    {
+        if (inRate == in_ && outRate == out_)
+            return;
+        in_ = inRate;
+        out_ = outRate;
+        step_ = double(inRate) / outRate;
+        fc_ = 0.45 * std::min(1.0, double(outRate) / inRate);   // cycles per input sample
+        buf_.assign(kHalf, 0.0f);
+        pos_ = kHalf;
+    }
+    bool active() const { return in_ > 0 && in_ != out_; }
+
+    template <typename Sink>
+    void process(const float* x, size_t n, size_t stride, Sink&& sink)
+    {
+        for (size_t i = 0; i < n; ++i)
+            buf_.push_back(x[i * stride]);
+        while (pos_ + kHalf + 1 < buf_.size()) {
+            const long c = static_cast<long>(pos_);
+            const double frac = pos_ - c;
+            double acc = 0;
+            for (int k = -kHalf + 1; k <= kHalf; ++k) {
+                const double t = k - frac;
+                const double sinc = t == 0 ? 2 * fc_ : std::sin(2 * M_PI * fc_ * t) / (M_PI * t);
+                const double w = 0.5 * (1 + std::cos(M_PI * t / kHalf));
+                acc += buf_[c + k] * sinc * w;
+            }
+            sink(static_cast<float>(acc));
+            pos_ += step_;
+        }
+        const size_t drop = static_cast<size_t>(pos_) > 4 * kHalf ? static_cast<size_t>(pos_) - 2 * kHalf : 0;
+        if (drop) {
+            buf_.erase(buf_.begin(), buf_.begin() + static_cast<long>(drop));
+            pos_ -= drop;
+        }
+    }
+
+private:
+    static constexpr int kHalf = 32;
+    int in_ = 0, out_ = 0;
+    double step_ = 1, fc_ = 0.45, pos_ = kHalf;
+    std::vector<float> buf_;
+};
+
 } // namespace
 
 struct PipeWireAudio::Impl {
@@ -47,6 +96,12 @@ struct PipeWireAudio::Impl {
     double refUtcMs = 0;          // ... and the wall-clock time it was captured
     float peak = 0;
     int peakCount = 0;
+
+    // Negotiated formats
+    int rxRate = PipeWireAudio::kRxRate;
+    int rxChannels = 1;
+    int txChannels = 1;
+    StreamResampler rxResampler;
 
     // Playback
     std::mutex txMutex;
@@ -115,16 +170,22 @@ struct PipeWireCallbacks {
         if (buf->datas[0].data && buf->datas[0].chunk) {
             const auto* s = reinterpret_cast<const float*>(static_cast<const uint8_t*>(buf->datas[0].data) +
                                                            buf->datas[0].chunk->offset);
-            const uint32_t n = buf->datas[0].chunk->size / sizeof(float);
+            const int ch = std::max(1, d->rxChannels);
+            const uint32_t frames = buf->datas[0].chunk->size / sizeof(float) / static_cast<uint32_t>(ch);
             const double t = static_cast<double>(nowUtcMs());
             float peak = 0;
             {
                 std::lock_guard<std::mutex> lock(d->rxMutex);
-                for (uint32_t i = 0; i < n; ++i) {
-                    d->ring[d->written % PipeWireAudio::Impl::kRing] = s[i];
+                auto put = [&](float v) {
+                    d->ring[d->written % PipeWireAudio::Impl::kRing] = v;
                     ++d->written;
-                    peak = std::max(peak, std::fabs(s[i]));
-                }
+                    peak = std::max(peak, std::fabs(v));
+                };
+                if (d->rxResampler.active())
+                    d->rxResampler.process(s, frames, static_cast<size_t>(ch), put);
+                else
+                    for (uint32_t i = 0; i < frames; ++i)
+                        put(s[i * ch]);   // first channel
                 // The last sample of this buffer was captured "now".
                 // Smooth the reference to avoid jitter from scheduling.
                 const int64_t last = d->written - 1;
@@ -147,6 +208,55 @@ struct PipeWireCallbacks {
         pw_stream_queue_buffer(d->capture, b);
     }
 
+    static bool parseFormat(const spa_pod* param, spa_audio_info_raw& raw)
+    {
+        uint32_t mediaType = 0, mediaSubtype = 0;
+        if (!param || spa_format_parse(param, &mediaType, &mediaSubtype) < 0)
+            return false;
+        if (mediaType != SPA_MEDIA_TYPE_audio || mediaSubtype != SPA_MEDIA_SUBTYPE_raw)
+            return false;
+        raw = spa_audio_info_raw{};
+        return spa_format_audio_raw_parse(param, &raw) >= 0;
+    }
+
+    static void captureParamChanged(void* data, uint32_t id, const spa_pod* param)
+    {
+        auto* self = static_cast<PipeWireAudio*>(data);
+        spa_audio_info_raw raw{};
+        if (id != SPA_PARAM_Format || !parseFormat(param, raw))
+            return;
+        auto* d = self->d_.get();
+        {
+            std::lock_guard<std::mutex> lock(d->rxMutex);
+            d->rxRate = static_cast<int>(raw.rate);
+            d->rxChannels = static_cast<int>(std::max(1u, raw.channels));
+            d->rxResampler.configure(d->rxRate, PipeWireAudio::kRxRate);
+            d->refSample = -1;
+        }
+        self->rxNegotiatedRate_.store(static_cast<int>(raw.rate));
+        QString msg = QObject::tr("Vétel: %1 Hz, %2 csatorna").arg(raw.rate).arg(raw.channels);
+        if (raw.rate != PipeWireAudio::kRxRate)
+            msg += QObject::tr(" (átmintavételezés %1 Hz-re)").arg(PipeWireAudio::kRxRate);
+        if (raw.format != SPA_AUDIO_FORMAT_F32)
+            msg += QObject::tr(" – FIGYELEM: nem lebegőpontos formátum (%1)").arg(raw.format);
+        QMetaObject::invokeMethod(self, [self, msg] { emit self->formatInfo(msg); }, Qt::QueuedConnection);
+    }
+
+    static void playbackParamChanged(void* data, uint32_t id, const spa_pod* param)
+    {
+        auto* self = static_cast<PipeWireAudio*>(data);
+        spa_audio_info_raw raw{};
+        if (id != SPA_PARAM_Format || !parseFormat(param, raw))
+            return;
+        {
+            std::lock_guard<std::mutex> lock(self->d_->txMutex);
+            self->d_->txChannels = static_cast<int>(std::max(1u, raw.channels));
+        }
+        self->txNegotiatedRate_.store(static_cast<int>(raw.rate));
+        const QString msg = QObject::tr("Adás: %1 Hz, %2 csatorna").arg(raw.rate).arg(raw.channels);
+        QMetaObject::invokeMethod(self, [self, msg] { emit self->formatInfo(msg); }, Qt::QueuedConnection);
+    }
+
     static void playbackProcess(void* data)
     {
         auto* self = static_cast<PipeWireAudio*>(data);
@@ -160,17 +270,17 @@ struct PipeWireCallbacks {
             pw_stream_queue_buffer(d->playback, b);
             return;
         }
-        uint32_t n = buf->datas[0].maxsize / sizeof(float);
+        const int ch = std::max(1, d->txChannels);
+        uint32_t n = buf->datas[0].maxsize / sizeof(float) / static_cast<uint32_t>(ch);
         if (b->requested > 0)
             n = std::min<uint32_t>(n, static_cast<uint32_t>(b->requested));
         bool finished = false;
         {
             std::lock_guard<std::mutex> lock(d->txMutex);
             for (uint32_t i = 0; i < n; ++i) {
-                if (d->txPos < d->tx.size())
-                    dst[i] = d->tx[d->txPos++] * d->txGain;
-                else
-                    dst[i] = 0.0f;
+                const float v = d->txPos < d->tx.size() ? d->tx[d->txPos++] * d->txGain : 0.0f;
+                for (int c = 0; c < ch; ++c)
+                    dst[i * ch + c] = v;   // same signal on every channel
             }
             if (self->playing_.load() && d->txPos >= d->tx.size()) {
                 finished = true;
@@ -178,8 +288,8 @@ struct PipeWireCallbacks {
             }
         }
         buf->datas[0].chunk->offset = 0;
-        buf->datas[0].chunk->stride = sizeof(float);
-        buf->datas[0].chunk->size = n * sizeof(float);
+        buf->datas[0].chunk->stride = static_cast<int32_t>(sizeof(float) * ch);
+        buf->datas[0].chunk->size = n * sizeof(float) * static_cast<uint32_t>(ch);
         pw_stream_queue_buffer(d->playback, b);
         if (finished)
             QMetaObject::invokeMethod(self, "playbackFinished", Qt::QueuedConnection);
@@ -205,6 +315,7 @@ static const pw_stream_events kCaptureEvents = [] {
     pw_stream_events e{};
     e.version = PW_VERSION_STREAM_EVENTS;
     e.process = PipeWireCallbacks::captureProcess;
+    e.param_changed = PipeWireCallbacks::captureParamChanged;
     return e;
 }();
 
@@ -212,6 +323,7 @@ static const pw_stream_events kPlaybackEvents = [] {
     pw_stream_events e{};
     e.version = PW_VERSION_STREAM_EVENTS;
     e.process = PipeWireCallbacks::playbackProcess;
+    e.param_changed = PipeWireCallbacks::playbackParamChanged;
     return e;
 }();
 
