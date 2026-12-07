@@ -17,6 +17,19 @@
 #include <QTabWidget>
 #include <QVBoxLayout>
 
+namespace {
+
+// Long entries (by-id port names, rig models) must not force the dialog wider.
+QComboBox* makeCombo()
+{
+    auto* c = new QComboBox;
+    c->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    c->setMinimumContentsLength(16);
+    return c;
+}
+
+} // namespace
+
 SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, QWidget* parent)
     : QDialog(parent), s_(s), audio_(audio)
 {
@@ -41,8 +54,8 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, QWidg
     // Audio
     auto* au = new QWidget;
     auto* auf = new QFormLayout(au);
-    audioIn_ = new QComboBox;
-    audioOut_ = new QComboBox;
+    audioIn_ = makeCombo();
+    audioOut_ = makeCombo();
     auf->addRow(tr("Bemenet (rádióból):"), audioIn_);
     auf->addRow(tr("Kimenet (rádióba):"), audioOut_);
     auto* note = new QLabel(tr("Az eszközöket a PipeWire stabil neve azonosítja, így újraindítás vagy USB "
@@ -64,7 +77,7 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, QWidg
     // Radio
     auto* rg = new QWidget;
     auto* rgf = new QFormLayout(rg);
-    rigModel_ = new QComboBox;
+    rigModel_ = makeCombo();
     rigModel_->setEditable(true);
     rigModel_->setInsertPolicy(QComboBox::NoInsert);
     rigModel_->addItem(tr("Nincs (csak hang)"), 0);
@@ -75,9 +88,9 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, QWidg
     rigModel_->setCurrentIndex(std::max(0, rigModel_->findData(s.rig.model)));
     rgf->addRow(tr("Rig típus (Hamlib):"), rigModel_);
 
-    port_ = new QComboBox;
+    port_ = makeCombo();
     port_->setEditable(true);
-    pttPort_ = new QComboBox;
+    pttPort_ = makeCombo();
     pttPort_->setEditable(true);
     fillPorts();
     auto* refresh = new QPushButton(tr("Portok frissítése"));
@@ -91,13 +104,13 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, QWidg
                                 "végigpróbálja a lehetséges értékeket."));
     pnote->setWordWrap(true);
     rgf->addRow(pnote);
-    baud_ = new QComboBox;
+    baud_ = makeCombo();
     baud_->addItem(tr("Automatikus felismerés"), 0);
     for (int b : {4800, 9600, 19200, 38400, 57600, 115200})
         baud_->addItem(QString::number(b), b);
     baud_->setCurrentIndex(std::max(0, baud_->findData(s.rig.baud)));
     rgf->addRow(tr("Sebesség (baud):"), baud_);
-    ptt_ = new QComboBox;
+    ptt_ = makeCombo();
     ptt_->addItem(tr("CAT parancs"), "CAT");
     ptt_->addItem(tr("RTS vonal"), "RTS");
     ptt_->addItem(tr("DTR vonal"), "DTR");
@@ -166,10 +179,6 @@ QWidget* SettingsDialog::scrollable(QWidget* page)
     sa->setFrameShape(QFrame::NoFrame);
     sa->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);   // wrap text instead of scrolling sideways
     // Long entries (by-id port names, rig models) must not force the page wider than the dialog.
-    for (auto* c : page->findChildren<QComboBox*>()) {
-        c->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-        c->setMinimumContentsLength(20);
-    }
     return sa;
 }
 
