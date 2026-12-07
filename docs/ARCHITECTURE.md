@@ -1,0 +1,127 @@
+# FT-8 Next – architektúra és P0 terv
+
+## Cél
+
+Natív, grafikus, csak Linuxra készülő FT8 program, amely a meglévő Linuxos
+FT8 programok (WSJT-X és forkjai, JTDX, MSHV, Nexus) visszatérő gyengeségeit
+célozza: hangeszköz-kezelés, HiDPI/Wayland, „vándorló” soros portok, zsúfolt
+felület, külön programokat igénylő munkafolyamat.
+
+Döntések (2026-12-07): **C++20 + Qt6 Widgets**, **GPLv3 vagy újabb**,
+**saját dekóder** a nyilvános FT8 protokollleírás alapján (nem WSJT-X port,
+nem mfsk-core), név: **FT-8 Next**.
+
+## Rétegek
+
+```
+┌──────────────────────────── src/app (Qt6 Widgets) ────────────────────────────┐
+│ MainWindow: időzítés (15 s-os UTC szeletek), dekód-ütemezés, adásvezérlés      │
+│ WaterfallWidget · DecodeTableModel (sáv + QSO nézet) · SettingsDialog          │
+│ AdifLogger (ADIF 3) · WsjtxUdp (WSJT-X UDP protokoll) · TimeSync               │
+├──────────────────────────────┬────────────────────────────────────────────────┤
+│ src/audio/PipeWireAudio       │ src/rig/RigControl                             │
+│ natív PipeWire (libpipewire)  │ libhamlib, külön szálon; /dev/serial/by-id      │
+│ 12 kHz RX gyűrűpuffer + UTC   │ CAT / RTS / DTR / VOX PTT, rigctld (NET rigctl) │
+│ időbélyeg, 48 kHz TX           │                                                │
+├──────────────────────────────┴────────────────────────────────────────────────┤
+│ src/core (Qt-független, egységtesztelt)                                        │
+│ message: 77 bites üzenetek (i3=0.0, 0.1, 0.5, 1, 2, 4), hívójel-hash tábla     │
+│ protocol: CRC-14, LDPC(174,91) kódolás, Costas + Gray tónusleképezés           │
+│ synth: folytonos fázisú GFSK (BT=2) · ldpc: BP + OSD dekódoló                  │
+│ decoder: saját többmenetes dekóder · qso: automatikus QSO-léptetés · wav        │
+└────────────────────────────────────────────────────────────────────────────────┘
+```
+
+A `src/core` könyvtár nem függ a Qt-tól: a `ft8next-cli` parancssori eszköz és
+az egységtesztek is erre épülnek, később egy headless/távoli mód (P2) is.
+
+## A dekóder (saját fejlesztés)
+
+1. **Durva keresés.** Negyed szimbólumos lépésű, 3,125 Hz-es felbontású
+   spektrogram; minden (idő, frekvencia) cellára a három Costas-tömb
+   teljesítményaránya; robusztus (40. percentilis) normalizálás, helyi
+   maximumok, legfeljebb 300 jelölt.
+2. **Alapsávra keverés.** A teljes 15 s-os szelet egyetlen 192 000 pontos
+   FFT-je; jelöltenként a környező sáv kivágása és 3200 pontos inverz FFT
+   → 200 Hz-es komplex alapsáv, szimbólumonként 32 minta.
+3. **Finom szinkron.** Frekvencia 0,5 Hz, majd 0,1 Hz lépésben, idő 5 ms
+   lépésben, a Costas-szimbólumok koherens energiájára.
+4. **Lágy bitek.** 1, 2 és 3 szimbólumos koherens metrikák (az FT8
+   tónusai szimbólumonként egész periódust tesznek meg, így a szomszédos
+   szimbólumok fázisa összeadható), normalizálás, LLR skálázás.
+5. **LDPC.** Log-tartományú belief propagation (30 iteráció); ha nem
+   konvergál és a szinkron elég erős, rendezett statisztikájú dekódolás (OSD,
+   1. rend + részleges 2. rend) távolságkorláttal.
+6. **Ellenőrzés.** CRC-14, újrakódolt tónusok és a vett szimbólumok
+   egyezése, SNR becslés 2500 Hz-es referenciasávra.
+7. **Kivonás.** A sikeres dekódok jelét újraszintetizáljuk, lassan változó
+   komplex amplitúdót becslünk, kivonjuk, és a keresés újraindul (3 menet).
+8. **Többszálúság.** A jelöltek feldolgozása szálkészleten fut.
+
+Mérés (`ft8next-cli bench`, AWGN, 2500 Hz-es SNR, 60 próba / pont):
+
+| SNR (dB) | −19 | −20 | −21 | −22 |
+|---|---|---|---|---|
+| Sikeres dekód | 95 % | 70 % | 25 % | 3 % |
+
+300 zajszeletben 0 hamis dekód; 31 egymásra lógó jel egy szeletben: 31/31.
+
+Valódi, zsúfolt 20 m-es felvételeken (az ft8_lib tesztkészlete, WSJT-X
+referenciadekódokkal) a WSJT-X által dekódolt 1289 üzenetből 1078-at (84 %)
+találunk meg. Egy ilyen felvétel a `tests/data` mappában regressziós teszt.
+Az 50 %-os küszöb kb. −20,4 dB. A következő lépés a WSJT-X-szel azonos
+felvételeken végzett nyilvános összehasonlítás (lásd P1).
+
+## Időzítés
+
+* Szeletek: UTC 0/15/30/45 s. A vétel 14,4 s-nál dekódol, így a válasz a
+  következő szelet 0,5 s-ánál időben indulhat.
+* A PipeWire RX puffer minden blokkhoz rögzíti a rendszeróra idejét, ebből
+  számoljuk, melyik minta melyik UTC pillanathoz tartozik.
+* Adás: a PTT a szelet elején kapcsol, a hang 0,5 s-nál indul; ha az adást a
+  szelet első 2 másodpercében engedélyezik, késve még elindul.
+* Óraellenőrzés: `timedatectl` (NTPSynchronized) és `chronyc tracking`, plusz
+  a dekódok DT-mediánja a fejlécben (piros, ha 0,5 s fölött van).
+
+## QSO-léptetés
+
+`CQ → hívás lokátorral → riport → R+riport → RR73 → 73`. Dupla kattintás
+(vagy Enter) bármely dekódon elindítja vagy folytatja a QSO-t és bekapcsolja
+az adást, a válasz a hallott szelettel ellentétes periódusban megy. A QSO
+automatikusan naplózódik (ADIF) RR73 küldésekor vagy RRR/RR73 vételekor, és
+WSJT-X `QSOLogged` + `LoggedADIF` UDP üzenet is megy a naplóprogramoknak.
+Csak hivatalos 77 bites üzenettípusokat küldünk.
+
+## P0 mérföldkő állapota
+
+| Funkció | Állapot |
+|---|---|
+| FT8 vétel: vízesés, dekódlisták, többszálú dekódolás | kész |
+| FT8 adás, automatikus QSO-léptetés | kész (valós rádióval tesztelendő) |
+| PipeWire hang, szintmérő, stabil eszköznév, újracsatlakozás | kész (valós eszközzel tesztelendő) |
+| Hangolás gomb + adási szint csúszka (ALC beállításhoz) | kész; lépésenkénti varázsló: P0b |
+| Hamlib CAT + PTT (CAT, RTS/DTR, VOX), `/dev/serial/by-id` | kész (valós rádióval tesztelendő) |
+| Wayland/HiDPI (töredék skálázás), sötét téma, betűméret | kész |
+| ADIF napló, WSJT-X UDP (Heartbeat, Status, Decode, Reply, Halt, QSOLogged) | kész |
+| PSK Reporter feltöltés | P0b |
+| Időszinkron-ellenőrzés, első indítási beállítás | kész (alapszint) |
+| Rig és USB hangkártya automatikus párosítása (ugyanaz az USB hub) | P0b |
+
+## Következő lépések
+
+* **P0b:** PSK Reporter (IPFIX), adási szint varázsló, rig–hangkártya
+  párosítás, AP (a priori) dekódolás a saját QSO-hoz, tesztelés valós
+  rádiókkal (IC-7300, FT-710, …).
+* **P1:** FT4, riasztások (új DXCC/lokátor/sáv, LoTW-felhasználó), térkép,
+  LoTW/QRZ/Wavelog feltöltés, rádiónkénti profilok, Flatpak/.deb/.rpm/AUR,
+  aarch64; dekóder-benchmark WSJT-X felvételeken.
+* **P2:** több vevő/sáv egyszerre (TCI, Flex, SoapySDR), Fox/Hound,
+  versenymódok, headless + böngészős távkezelés.
+
+## Protokolladatok forrása
+
+Minden programkód saját. Az LDPC(174,91) kód generátor- és paritásmátrixa
+protokolladat (a kódot definiálja); ezeket a MIT licencű ft8_lib projekt
+tábláiból vettük át (`src/core/ldpc_tables.cpp`), a licencfeltételek
+megtartásával. A Costas-tömb, a Gray-leképezés, a CRC-polinom és az üzenet
+bitkiosztása a nyilvános FT8 protokollleírást követi.

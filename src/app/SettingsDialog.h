@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "AppSettings.h"
+#include <QDialog>
+
+class QComboBox;
+class QLineEdit;
+class QSpinBox;
+class QCheckBox;
+class PipeWireAudio;
+
+class SettingsDialog : public QDialog {
+    Q_OBJECT
+public:
+    SettingsDialog(const AppSettings& s, PipeWireAudio* audio, QWidget* parent = nullptr);
+    AppSettings result() const;
+
+private:
+    void fillAudio();
+    void fillPorts();
+    QWidget* scrollable(QWidget* page);
+
+    AppSettings s_;
+    PipeWireAudio* audio_;
+    QLineEdit *call_, *grid_, *udpHost_;
+    QComboBox *audioIn_, *audioOut_, *rigModel_, *port_, *ptt_, *pttPort_, *baud_;
+    QSpinBox *fontPt_, *udpPort_, *retries_, *fMin_, *fMax_;
+    QCheckBox *dark_, *udpOn_;
+};

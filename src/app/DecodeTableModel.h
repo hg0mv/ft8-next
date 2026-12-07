@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// FT-8 Next - model for the decode lists (band activity and QSO window).
+#pragma once
+#include <QAbstractTableModel>
+#include <QDateTime>
+#include <QSortFilterProxyModel>
+#include <QVector>
+
+struct DecodeRow {
+    QDateTime slotUtc;
+    int snr = 0;
+    float dt = 0;
+    int freq = 0;
+    QString text;
+    bool isCq = false;
+    bool toMe = false;
+    bool fromDx = false;
+    bool transmitted = false;   // our own TX line
+    bool slotStart = false;     // first row of a new receive period
+};
+
+class DecodeTableModel : public QAbstractTableModel {
+    Q_OBJECT
+public:
+    enum Column { Time, Snr, Dt, Freq, Message, ColumnCount };
+    using QAbstractTableModel::QAbstractTableModel;
+
+    int rowCount(const QModelIndex& = {}) const override { return rows_.size(); }
+    int columnCount(const QModelIndex& = {}) const override { return ColumnCount; }
+    QVariant data(const QModelIndex& idx, int role) const override;
+    QVariant headerData(int section, Qt::Orientation o, int role) const override;
+
+    void append(const QVector<DecodeRow>& rows);
+    void clear();
+    const DecodeRow& row(int r) const { return rows_[r]; }
+    void setDarkTheme(bool dark) { dark_ = dark; }
+
+private:
+    QVector<DecodeRow> rows_;
+    bool dark_ = true;
+    static constexpr int kMaxRows = 5000;
+};
+
+// QSO window: decodes near the RX frequency, plus anything to/from us or the DX.
+class QsoFilterModel : public QSortFilterProxyModel {
+    Q_OBJECT
+public:
+    using QSortFilterProxyModel::QSortFilterProxyModel;
+    void setRxFreq(int hz)
+    {
+        rx_ = hz;
+        invalidateFilter();
+    }
+    void setText(const QString& t)
+    {
+        text_ = t.trimmed().toUpper();
+        invalidateFilter();
+    }
+    void setQsoMode(bool on) { qsoMode_ = on; }
+
+protected:
+    bool filterAcceptsRow(int row, const QModelIndex& parent) const override;
+
+private:
+    int rx_ = 1500;
+    QString text_;
+    bool qsoMode_ = false;
+};

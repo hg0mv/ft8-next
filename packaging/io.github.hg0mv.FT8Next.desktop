@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=FT-8 Next
+GenericName=FT8 digital mode
+Comment=Native FT8 weak-signal program for amateur radio
+Comment[hu]=Natív FT8 program rádióamatőröknek
+Exec=ft8next %F
+Icon=io.github.hg0mv.FT8Next
+Terminal=false
+Categories=HamRadio;Network;
+Keywords=FT8;ham;amateur radio;WSJT;digital;

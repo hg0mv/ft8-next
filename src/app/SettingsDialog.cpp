@@ -1,0 +1,261 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "SettingsDialog.h"
+#include "audio/PipeWireAudio.h"
+#include "rig/RigControl.h"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QCompleter>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QRegularExpressionValidator>
+#include <QScrollArea>
+#include <QSpinBox>
+#include <QTabWidget>
+#include <QVBoxLayout>
+
+namespace {
+
+// Long entries (by-id port names, rig models) must not force the dialog wider.
+QComboBox* makeCombo()
+{
+    auto* c = new QComboBox;
+    c->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    c->setMinimumContentsLength(16);
+    return c;
+}
+
+} // namespace
+
+SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, QWidget* parent)
+    : QDialog(parent), s_(s), audio_(audio)
+{
+    setWindowTitle(tr("Beállítások"));
+    auto* tabs = new QTabWidget;
+
+    // Station
+    auto* st = new QWidget;
+    auto* stf = new QFormLayout(st);
+    call_ = new QLineEdit(s.myCall);
+    call_->setValidator(new QRegularExpressionValidator(QRegularExpression("[A-Za-z0-9/]{3,11}"), call_));
+    grid_ = new QLineEdit(s.myGrid);
+    grid_->setValidator(new QRegularExpressionValidator(QRegularExpression("[A-Ra-r]{2}[0-9]{2}([A-Xa-x]{2})?"), grid_));
+    stf->addRow(tr("Hívójel:"), call_);
+    stf->addRow(tr("Lokátor (4 vagy 6 karakter):"), grid_);
+    retries_ = new QSpinBox;
+    retries_->setRange(1, 20);
+    retries_->setValue(s.maxRetries);
+    stf->addRow(tr("Ismétlések válasz nélkül:"), retries_);
+    tabs->addTab(scrollable(st), tr("Állomás"));
+
+    // Audio
+    auto* au = new QWidget;
+    auto* auf = new QFormLayout(au);
+    audioIn_ = makeCombo();
+    audioOut_ = makeCombo();
+    auf->addRow(tr("Bemenet (rádióból):"), audioIn_);
+    auf->addRow(tr("Kimenet (rádióba):"), audioOut_);
+    auto* note = new QLabel(tr("Az eszközöket a PipeWire stabil neve azonosítja, így újraindítás vagy USB "
+                               "újracsatlakoztatás után is ugyanazt találjuk meg. Új eszköz bedugásakor a lista "
+                               "magától frissül."));
+    note->setWordWrap(true);
+    auf->addRow(note);
+    if (audio_ && !audio_->isConnected()) {
+        auto* err = new QLabel(audio_->lastError());
+        err->setStyleSheet("color: #e06060");
+        err->setWordWrap(true);
+        auf->addRow(err);
+    }
+    fillAudio();
+    if (audio_)
+        connect(audio_, &PipeWireAudio::devicesChanged, this, &SettingsDialog::fillAudio);
+    tabs->addTab(scrollable(au), tr("Hang"));
+
+    // Radio
+    auto* rg = new QWidget;
+    auto* rgf = new QFormLayout(rg);
+    rigModel_ = makeCombo();
+    rigModel_->setEditable(true);
+    rigModel_->setInsertPolicy(QComboBox::NoInsert);
+    rigModel_->addItem(tr("Nincs (csak hang)"), 0);
+    for (const auto& m : RigControl::models())
+        rigModel_->addItem(QString("%1  [%2]").arg(m.name).arg(m.id), m.id);
+    rigModel_->completer()->setFilterMode(Qt::MatchContains);
+    rigModel_->completer()->setCompletionMode(QCompleter::PopupCompletion);
+    rigModel_->setCurrentIndex(std::max(0, rigModel_->findData(s.rig.model)));
+    rgf->addRow(tr("Rig típus (Hamlib):"), rigModel_);
+
+    port_ = makeCombo();
+    port_->setEditable(true);
+    pttPort_ = makeCombo();
+    pttPort_->setEditable(true);
+    fillPorts();
+    auto* refresh = new QPushButton(tr("Portok frissítése"));
+    connect(refresh, &QPushButton::clicked, this, &SettingsDialog::fillPorts);
+    rgf->addRow(tr("CAT port:"), port_);
+    rgf->addRow(QString(), refresh);
+    auto* pnote = new QLabel(tr("A /dev/serial/by-id útvonal a rádió USB-azonosítóját tartalmazza, ezért nem "
+                                "„vándorol” újraindításkor, mint a /dev/ttyUSB0. rigctld használatához válaszd a "
+                                "„Hamlib NET rigctl” típust és add meg: localhost:4532. A sebességnek egyeznie kell a rádió CAT "
+                                "menüjében beállítottal (pl. FT-897: 019 CAT RATE); automatikus módban a program "
+                                "végigpróbálja a lehetséges értékeket."));
+    pnote->setWordWrap(true);
+    rgf->addRow(pnote);
+    baud_ = makeCombo();
+    baud_->addItem(tr("Automatikus felismerés"), 0);
+    for (int b : {4800, 9600, 19200, 38400, 57600, 115200})
+        baud_->addItem(QString::number(b), b);
+    baud_->setCurrentIndex(std::max(0, baud_->findData(s.rig.baud)));
+    rgf->addRow(tr("Sebesség (baud):"), baud_);
+    ptt_ = makeCombo();
+    ptt_->addItem(tr("CAT parancs"), "CAT");
+    ptt_->addItem(tr("RTS vonal"), "RTS");
+    ptt_->addItem(tr("DTR vonal"), "DTR");
+    ptt_->addItem(tr("VOX (nincs PTT vezérlés)"), "VOX");
+    ptt_->setCurrentIndex(std::max(0, ptt_->findData(s.rig.pttMethod)));
+    rgf->addRow(tr("PTT módja:"), ptt_);
+    rgf->addRow(tr("PTT port (ha eltér):"), pttPort_);
+    tabs->addTab(scrollable(rg), tr("Rádió"));
+
+    // Display + decoder
+    auto* ui = new QWidget;
+    auto* uif = new QFormLayout(ui);
+    dark_ = new QCheckBox(tr("Sötét téma"));
+    dark_->setChecked(s.darkTheme);
+    uif->addRow(dark_);
+    fontPt_ = new QSpinBox;
+    fontPt_->setRange(7, 28);
+    fontPt_->setValue(s.decodeFontPt);
+    fontPt_->setSuffix(" pt");
+    uif->addRow(tr("Dekódlista betűmérete:"), fontPt_);
+    fMin_ = new QSpinBox;
+    fMax_ = new QSpinBox;
+    for (auto* sb : {fMin_, fMax_}) {
+        sb->setRange(0, 5000);
+        sb->setSingleStep(100);
+        sb->setSuffix(" Hz");
+    }
+    fMin_->setValue(static_cast<int>(s.decoderMinFreq));
+    fMax_->setValue(static_cast<int>(s.decoderMaxFreq));
+    uif->addRow(tr("Dekódolás alsó határa:"), fMin_);
+    uif->addRow(tr("Dekódolás felső határa:"), fMax_);
+    tabs->addTab(scrollable(ui), tr("Megjelenés"));
+
+    // Network
+    auto* nw = new QWidget;
+    auto* nwf = new QFormLayout(nw);
+    udpOn_ = new QCheckBox(tr("WSJT-X kompatibilis UDP üzenetek küldése"));
+    udpOn_->setChecked(s.udpEnabled);
+    udpHost_ = new QLineEdit(s.udpHost);
+    udpPort_ = new QSpinBox;
+    udpPort_->setRange(1, 65535);
+    udpPort_->setValue(s.udpPort);
+    nwf->addRow(udpOn_);
+    nwf->addRow(tr("Cím:"), udpHost_);
+    nwf->addRow(tr("Port:"), udpPort_);
+    auto* nnote = new QLabel(tr("GridTracker2, naplóprogramok és más kiegészítők ugyanúgy kapcsolódnak, mint a "
+                                "WSJT-X-hez (alapértelmezés: 127.0.0.1:2237)."));
+    nnote->setWordWrap(true);
+    nwf->addRow(nnote);
+    tabs->addTab(scrollable(nw), tr("Hálózat"));
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    auto* lay = new QVBoxLayout(this);
+    lay->addWidget(tabs);
+    lay->addWidget(buttons);   // always visible, outside the scroll areas
+    resize(620, 460);
+}
+
+QWidget* SettingsDialog::scrollable(QWidget* page)
+{
+    auto* sa = new QScrollArea;
+    sa->setWidget(page);
+    sa->setWidgetResizable(true);
+    sa->setFrameShape(QFrame::NoFrame);
+    sa->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);   // wrap text instead of scrolling sideways
+    // Long entries (by-id port names, rig models) must not force the page wider than the dialog.
+    return sa;
+}
+
+void SettingsDialog::fillAudio()
+{
+    const QString in = audioIn_->count() ? audioIn_->currentData().toString() : s_.audioIn;
+    const QString out = audioOut_->count() ? audioOut_->currentData().toString() : s_.audioOut;
+    audioIn_->clear();
+    audioOut_->clear();
+    audioIn_->addItem(tr("Rendszer alapértelmezett"), QString());
+    audioOut_->addItem(tr("Rendszer alapértelmezett"), QString());
+    if (audio_)
+        for (const auto& d : audio_->devices())
+            (d.isSource ? audioIn_ : audioOut_)->addItem(d.description, d.name);
+    auto select = [](QComboBox* c, const QString& name) {
+        int i = c->findData(name);
+        if (i < 0 && !name.isEmpty()) {   // remembered device is unplugged right now
+            c->addItem(QObject::tr("%1 (nincs csatlakoztatva)").arg(name), name);
+            i = c->count() - 1;
+        }
+        c->setCurrentIndex(std::max(0, i));
+    };
+    select(audioIn_, in);
+    select(audioOut_, out);
+}
+
+void SettingsDialog::fillPorts()
+{
+    const QString cur = port_->count() ? port_->currentText() : s_.rig.port;
+    const QString curPtt = pttPort_->count() ? pttPort_->currentText() : s_.rig.pttPort;
+    port_->clear();
+    pttPort_->clear();
+    pttPort_->addItem(QString());
+    for (const auto& p : RigControl::serialPorts()) {
+        port_->addItem(p.label, p.stablePath);
+        pttPort_->addItem(p.label, p.stablePath);
+    }
+    auto select = [](QComboBox* c, const QString& v) {
+        int i = c->findData(v);
+        if (i < 0)
+            i = c->findText(v);
+        if (i < 0 && !v.isEmpty()) {
+            c->addItem(v, v);
+            i = c->count() - 1;
+        }
+        c->setCurrentIndex(std::max(0, i));
+    };
+    select(port_, cur);
+    select(pttPort_, curPtt);
+}
+
+AppSettings SettingsDialog::result() const
+{
+    AppSettings r = s_;
+    r.myCall = call_->text().trimmed().toUpper();
+    QString g = grid_->text().trimmed();
+    if (g.size() >= 4)
+        g = g.left(2).toUpper() + g.mid(2, 2) + g.mid(4).toLower();
+    r.myGrid = g;
+    r.maxRetries = retries_->value();
+    r.audioIn = audioIn_->currentData().toString();
+    r.audioOut = audioOut_->currentData().toString();
+    r.rig.model = rigModel_->currentData().toInt();
+    auto portValue = [](QComboBox* c) {
+        const QString data = c->currentData().toString();
+        return data.isEmpty() || c->currentText() != c->itemText(c->currentIndex()) ? c->currentText().trimmed() : data;
+    };
+    r.rig.port = portValue(port_);
+    r.rig.pttPort = portValue(pttPort_);
+    r.rig.baud = baud_->currentData().toInt();
+    r.rig.pttMethod = ptt_->currentData().toString();
+    r.darkTheme = dark_->isChecked();
+    r.decodeFontPt = fontPt_->value();
+    r.decoderMinFreq = fMin_->value();
+    r.decoderMaxFreq = std::max(fMin_->value() + 200, fMax_->value());
+    r.udpEnabled = udpOn_->isChecked();
+    r.udpHost = udpHost_->text().trimmed();
+    r.udpPort = udpPort_->value();
+    return r;
+}

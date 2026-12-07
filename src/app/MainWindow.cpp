@@ -1,0 +1,965 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "MainWindow.h"
+
+#include "SettingsDialog.h"
+#include "TimeSync.h"
+#include "WaterfallWidget.h"
+#include "WsjtxUdp.h"
+#include "audio/PipeWireAudio.h"
+#include "core/synth.hpp"
+#include "core/wav.hpp"
+#include "rig/RigControl.h"
+
+#include <QAction>
+#include <QApplication>
+#include <QButtonGroup>
+#include <QCheckBox>
+#include <QCloseEvent>
+#include <QComboBox>
+#include <QDesktopServices>
+#include <QElapsedTimer>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QPointer>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QRadioButton>
+#include <QScrollBar>
+#include <QSlider>
+#include <QSpinBox>
+#include <QSplitter>
+#include <QStatusBar>
+#include <QStyle>
+#include <QTableView>
+#include <QThreadPool>
+#include <QUrl>
+#include <QVBoxLayout>
+
+#include <fftw3.h>
+
+#include <algorithm>
+#include <cmath>
+
+namespace {
+
+constexpr double kDecodeAtSec = 14.4;   // decode point inside the 15 s slot
+constexpr int kWfFft = 4096;
+
+struct BandPreset {
+    const char* name;
+    double hz;
+};
+const BandPreset kBands[] = {{"160 m", 1840000},  {"80 m", 3573000},   {"60 m", 5357000},  {"40 m", 7074000},
+                             {"30 m", 10136000},  {"20 m", 14074000},  {"17 m", 18100000}, {"15 m", 21074000},
+                             {"12 m", 24915000},  {"10 m", 28074000},  {"6 m", 50313000},  {"2 m", 144174000}};
+
+qint64 utcNowMs()
+{
+    return QDateTime::currentMSecsSinceEpoch();
+}
+
+QString stepName(ft8::QsoSequencer::Step s)
+{
+    using S = ft8::QsoSequencer::Step;
+    switch (s) {
+    case S::Idle: return QObject::tr("Szünet");
+    case S::CallingCq: return QObject::tr("CQ hívás");
+    case S::SendGrid: return QObject::tr("1. Hívás lokátorral");
+    case S::SendReport: return QObject::tr("2. Riport küldése");
+    case S::SendRReport: return QObject::tr("3. R + riport");
+    case S::SendRR73: return QObject::tr("4. RR73");
+    case S::Send73: return QObject::tr("5. 73");
+    case S::Done: return QObject::tr("QSO kész");
+    }
+    return {};
+}
+
+} // namespace
+
+MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
+{
+    settings_.load();
+    decoder_ = std::make_unique<ft8::Decoder>();
+    audio_ = new PipeWireAudio(this);
+    rig_ = new RigControl(this);
+    udp_ = new WsjtxUdp(this);
+    timeSync_ = new TimeSync(this);
+
+    wfIn_ = fftwf_alloc_real(kWfFft);
+    wfOut_ = fftwf_alloc_complex(kWfFft / 2 + 1);
+    wfPlan_ = reinterpret_cast<fftwf_plan_s*>(
+        fftwf_plan_dft_r2c_1d(kWfFft, wfIn_, static_cast<fftwf_complex*>(wfOut_), FFTW_ESTIMATE));
+
+    buildUi();
+    applyTheme();
+    applySettings(true);
+
+    connect(audio_, &PipeWireAudio::devicesChanged, this, [this] {
+        // A USB codec came back: reconnect the streams to the remembered devices.
+        static QStringList last;
+        QStringList names;
+        for (const auto& d : audio_->devices())
+            names << d.name;
+        const bool inBack = !settings_.audioIn.isEmpty() && names.contains(settings_.audioIn) && !last.contains(settings_.audioIn);
+        const bool outBack = !settings_.audioOut.isEmpty() && names.contains(settings_.audioOut) && !last.contains(settings_.audioOut);
+        if (!last.isEmpty() && inBack) {
+            audio_->startCapture(settings_.audioIn);
+            statusBar()->showMessage(tr("A bemeneti hangeszköz újra elérhető, visszacsatlakoztam."), 5000);
+        }
+        if (!last.isEmpty() && outBack)
+            audio_->startPlayback(settings_.audioOut);
+        last = names;
+    });
+    connect(audio_, &PipeWireAudio::formatInfo, this, [this](const QString& m) {
+        audioFormatInfo_ = audioFormatInfo_.isEmpty() || m.startsWith(audioFormatInfo_.section(':', 0, 0))
+                               ? m
+                               : audioFormatInfo_ + "\n" + m;
+        levelBar_->setToolTip(tr("Bemeneti jelszint. Zajban kb. −40…−25 dBFS az ideális.") + "\n" + audioFormatInfo_);
+        statusBar()->showMessage(m, 8000);
+        qInfo().noquote() << m;
+    });
+    connect(audio_, &PipeWireAudio::error, this, [this](const QString& m) { statusBar()->showMessage(m, 8000); });
+    connect(audio_, &PipeWireAudio::playbackFinished, this, [this] {
+        if (transmitting_ && !tuning_)
+            QTimer::singleShot(80, this, [this] { stopTransmission(true); });   // let the last buffer leave
+    });
+    connect(rig_, &RigControl::statusChanged, this, [this](bool open, const QString& msg) {
+        rigLabel_->setToolTip(msg);
+        rigLabel_->setText(rigLabel_->fontMetrics().elidedText(msg, Qt::ElideRight, rigLabel_->maximumWidth()));
+        rigLabel_->setStyleSheet(open ? "color: #5cd65c" : (settings_.rig.model > 0 ? "color: #e06060" : ""));
+    });
+    connect(rig_, &RigControl::frequencyChanged, this, [this](double hz) { setDialFrequency(hz, false); });
+    connect(udp_, &WsjtxUdp::replyRequested, this, [this](const QString& msg, int snr, quint32 df) {
+        DecodeRow r;
+        r.text = msg;
+        r.snr = snr;
+        r.freq = static_cast<int>(df);
+        r.slotUtc = QDateTime::fromMSecsSinceEpoch((utcNowMs() / 15000 - 1) * 15000, Qt::UTC);
+        pickDecode(r);
+    });
+    connect(udp_, &WsjtxUdp::haltRequested, this, [this] { setTxEnabled(false); });
+    connect(timeSync_, &TimeSync::changed, this, [this] {
+        const bool ok = timeSync_->state() == TimeSync::State::Synced;
+        syncLabel_->setText(ok ? tr("Óra: OK") : tr("Óra: ellenőrizd!"));
+        syncLabel_->setStyleSheet(ok ? "color: #5cd65c" : "color: #e06060; font-weight: bold");
+        syncLabel_->setToolTip(timeSync_->detail());
+    });
+    timeSync_->check();
+
+    timer_.setInterval(50);
+    connect(&timer_, &QTimer::timeout, this, &MainWindow::tick);
+    timer_.start();
+
+    if (!settings_.isComplete())
+        QTimer::singleShot(300, this, [this] {
+            QMessageBox::information(this, tr("Üdvözlünk!"),
+                                     tr("Első indítás: add meg a hívójeled és a lokátorod, válaszd ki a rádió "
+                                        "hangeszközeit és a rig típusát."));
+            openSettings();
+        });
+}
+
+MainWindow::~MainWindow()
+{
+    timer_.stop();
+    QThreadPool::globalInstance()->waitForDone();
+    fftwf_destroy_plan(reinterpret_cast<fftwf_plan>(wfPlan_));
+    fftwf_free(wfIn_);
+    fftwf_free(wfOut_);
+}
+
+void MainWindow::buildUi()
+{
+    setWindowTitle("FT-8 Next");
+    resize(1200, 800);
+
+    // ---- menu
+    auto* file = menuBar()->addMenu(tr("&Fájl"));
+    file->addAction(tr("WAV fájl dekódolása…"), this, &MainWindow::openWav);
+    file->addAction(tr("Utolsó vételi szelet mentése WAV-ba…"), this, &MainWindow::saveLastSlot);
+    file->addAction(tr("Napló mappájának megnyitása"), this, [this] {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(logger_.path()).absolutePath()));
+    });
+    file->addSeparator();
+    file->addAction(tr("Kilépés"), QKeySequence::Quit, this, &QWidget::close);
+    auto* setup = menuBar()->addMenu(tr("&Beállítások"));
+    setup->addAction(tr("Beállítások…"), QKeySequence(Qt::Key_F2), this, &MainWindow::openSettings);
+    auto* help = menuBar()->addMenu(tr("&Súgó"));
+    help->addAction(tr("Billentyűparancsok"), this, [this] {
+        QMessageBox::information(this, tr("Billentyűparancsok"),
+                                 tr("F2 – Beállítások\nF6 – CQ hívás\nCtrl+T – Adás engedélyezése\n"
+                                    "Esc – Adás leállítása\nF4 – DX törlése\nEnter a dekódlistán – hívás"));
+    });
+    help->addAction(tr("Névjegy"), this, [this] {
+        QMessageBox::about(this, tr("FT-8 Next"),
+                           tr("<b>FT-8 Next %1</b><br>Natív, Linuxos FT8 program.<br>Licenc: GPLv3 vagy újabb.")
+                               .arg(FT8NEXT_VERSION));
+    });
+
+    // ---- top bar
+    auto* top = new QWidget;
+    auto* topL = new QHBoxLayout(top);
+    topL->setContentsMargins(6, 4, 6, 4);
+    bandCombo_ = new QComboBox;
+    for (const auto& b : kBands)
+        bandCombo_->addItem(b.name, b.hz);
+    connect(bandCombo_, &QComboBox::activated, this, [this](int i) { setDialFrequency(bandCombo_->itemData(i).toDouble(), true); });
+    freqLabel_ = new QLabel;
+    QFont ff = freqLabel_->font();
+    ff.setPointSizeF(ff.pointSizeF() * 1.8);
+    ff.setBold(true);
+    freqLabel_->setFont(ff);
+    rigLabel_ = new QLabel(tr("Nincs rigvezérlés"));
+    rigLabel_->setMaximumWidth(420);
+    rigLabel_->setWordWrap(false);
+    clockLabel_ = new QLabel;
+    QFont cf = clockLabel_->font();
+    cf.setPointSizeF(cf.pointSizeF() * 1.4);
+    clockLabel_->setFont(cf);
+    slotBar_ = new QProgressBar;
+    slotBar_->setRange(0, 150);
+    slotBar_->setTextVisible(false);
+    slotBar_->setMaximumWidth(140);
+    slotBar_->setMaximumHeight(10);
+    syncLabel_ = new QLabel(tr("Óra: ?"));
+    dtLabel_ = new QLabel;
+    dtLabel_->setToolTip(tr("A dekódok átlagos időeltérése (DT). Ha tartósan 0,5 s-nál nagyobb, ellenőrizd az órát."));
+    levelBar_ = new QProgressBar;
+    levelBar_->setRange(-80, 0);
+    levelBar_->setFormat(tr("%v dBFS"));
+    levelBar_->setMaximumWidth(160);
+    levelBar_->setToolTip(tr("Bemeneti jelszint. Zajban kb. −40…−25 dBFS az ideális."));
+    topL->addWidget(new QLabel(tr("Sáv:")));
+    topL->addWidget(bandCombo_);
+    topL->addWidget(freqLabel_);
+    topL->addSpacing(12);
+    topL->addWidget(rigLabel_);
+    topL->addStretch();
+    topL->addWidget(new QLabel(tr("Bemenet:")));
+    topL->addWidget(levelBar_);
+    topL->addSpacing(12);
+    topL->addWidget(syncLabel_);
+    topL->addWidget(dtLabel_);
+    topL->addSpacing(12);
+    auto* clockBox = new QVBoxLayout;
+    clockBox->addWidget(clockLabel_);
+    clockBox->addWidget(slotBar_);
+    topL->addLayout(clockBox);
+
+    // ---- waterfall
+    waterfall_ = new WaterfallWidget;
+    connect(waterfall_, &WaterfallWidget::rxFreqPicked, this, [this](int hz) { rxSpin_->setValue(hz); });
+    connect(waterfall_, &WaterfallWidget::txFreqPicked, this, [this](int hz) { txSpin_->setValue(hz); });
+
+    // ---- decode tables
+    model_ = new DecodeTableModel(this);
+    bandProxy_ = new QsoFilterModel(this);
+    bandProxy_->setSourceModel(model_);
+    qsoProxy_ = new QsoFilterModel(this);
+    qsoProxy_->setQsoMode(true);
+    qsoProxy_->setSourceModel(model_);
+    auto makeView = [this](QAbstractItemModel* m, bool qso) {
+        auto* v = new QTableView;
+        v->setModel(m);
+        v->setSelectionBehavior(QAbstractItemView::SelectRows);
+        v->setSelectionMode(QAbstractItemView::SingleSelection);
+        v->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        v->verticalHeader()->hide();
+        v->setShowGrid(false);
+        v->setWordWrap(false);
+        v->horizontalHeader()->setStretchLastSection(true);
+        v->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        v->horizontalHeader()->setSectionResizeMode(DecodeTableModel::Message, QHeaderView::Stretch);
+        connect(v, &QTableView::doubleClicked, this, [this, qso](const QModelIndex& i) { rowActivated(i, qso); });
+        connect(v, &QTableView::activated, this, [this, qso](const QModelIndex& i) { rowActivated(i, qso); });
+        // Follow new decodes unless the user scrolled up.
+        connect(m, &QAbstractItemModel::rowsInserted, v, [v] {
+            auto* sb = v->verticalScrollBar();
+            if (sb->value() >= sb->maximum() - 3)
+                QTimer::singleShot(0, v, [v] { v->scrollToBottom(); });
+        });
+        return v;
+    };
+    bandView_ = makeView(bandProxy_, false);
+    qsoView_ = makeView(qsoProxy_, true);
+
+    filterEdit_ = new QLineEdit;
+    filterEdit_->setPlaceholderText(tr("Szűrés hívójelre, lokátorra… (pl. CQ, HA, JN97)"));
+    filterEdit_->setClearButtonEnabled(true);
+    connect(filterEdit_, &QLineEdit::textChanged, bandProxy_, &QsoFilterModel::setText);
+    auto* clearBtn = new QPushButton(tr("Törlés"));
+    connect(clearBtn, &QPushButton::clicked, model_, &DecodeTableModel::clear);
+
+    auto* bandBox = new QGroupBox(tr("Sávforgalom"));
+    auto* bandL = new QVBoxLayout(bandBox);
+    auto* fl = new QHBoxLayout;
+    fl->addWidget(filterEdit_);
+    fl->addWidget(clearBtn);
+    bandL->addLayout(fl);
+    bandL->addWidget(bandView_);
+    auto* qsoBox = new QGroupBox(tr("Vételi frekvencia és QSO"));
+    auto* qsoL = new QVBoxLayout(qsoBox);
+    qsoL->addWidget(qsoView_);
+
+    auto* tables = new QSplitter(Qt::Horizontal);
+    tables->addWidget(bandBox);
+    tables->addWidget(qsoBox);
+    tables->setStretchFactor(0, 3);
+    tables->setStretchFactor(1, 2);
+
+    // ---- QSO / TX panel
+    auto* qsoPanel = new QGroupBox(tr("QSO"));
+    auto* qp = new QGridLayout(qsoPanel);
+    dxCallEdit_ = new QLineEdit;
+    dxCallEdit_->setPlaceholderText(tr("DX hívójel"));
+    dxCallEdit_->setMaximumWidth(140);
+    connect(dxCallEdit_, &QLineEdit::editingFinished, this, [this] {
+        const QString c = dxCallEdit_->text().trimmed().toUpper();
+        if (!c.isEmpty() && c.toStdString() != seq_.dxCall()) {
+            seq_.pick(QString("CQ %1").arg(c).toStdString(), -10);
+            qsoStart_ = QDateTime::currentDateTimeUtc();
+            refreshQsoPanel();
+        }
+    });
+    dxInfo_ = new QLabel;
+    stepLabel_ = new QLabel;
+    nextMsgLabel_ = new QLabel;
+    QFont nf = nextMsgLabel_->font();
+    nf.setPointSizeF(nf.pointSizeF() * 1.4);
+    nf.setBold(true);
+    nextMsgLabel_->setFont(nf);
+    nextMsgLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+
+    cqBtn_ = new QPushButton(tr("CQ hívás (F6)"));
+    connect(cqBtn_, &QPushButton::clicked, this, [this] {
+        seq_.callCq();
+        setTxEnabled(true);
+        refreshQsoPanel();
+    });
+    txEnableBtn_ = new QPushButton(tr("Adás engedélyezve"));
+    txEnableBtn_->setCheckable(true);
+    txEnableBtn_->setShortcut(QKeySequence("Ctrl+T"));
+    connect(txEnableBtn_, &QPushButton::toggled, this, &MainWindow::setTxEnabled);
+    haltBtn_ = new QPushButton(tr("Leállítás (Esc)"));
+    connect(haltBtn_, &QPushButton::clicked, this, [this] {
+        setTxEnabled(false);
+        if (transmitting_)
+            stopTransmission(false);
+        seq_.halt();
+        refreshQsoPanel();
+    });
+    tuneBtn_ = new QPushButton(tr("Hangolás"));
+    tuneBtn_->setCheckable(true);
+    tuneBtn_->setToolTip(tr("Folyamatos vivő a TX frekvencián: ezzel állítsd be a meghajtást úgy, hogy az ALC ne mozduljon."));
+    connect(tuneBtn_, &QPushButton::toggled, this, &MainWindow::toggleTune);
+
+    rxSpin_ = new QSpinBox;
+    txSpin_ = new QSpinBox;
+    for (auto* sb : {rxSpin_, txSpin_}) {
+        sb->setRange(100, 4900);
+        sb->setSuffix(" Hz");
+        sb->setSingleStep(10);
+    }
+    connect(rxSpin_, &QSpinBox::valueChanged, this, [this](int v) {
+        settings_.rxFreq = v;
+        waterfall_->setRxFreq(v);
+        qsoProxy_->setRxFreq(v);
+    });
+    connect(txSpin_, &QSpinBox::valueChanged, this, [this](int v) {
+        settings_.txFreq = v;
+        waterfall_->setTxFreq(v);
+    });
+    holdTx_ = new QCheckBox(tr("TX frekvencia rögzítése"));
+    connect(holdTx_, &QCheckBox::toggled, this, [this](bool on) { settings_.holdTxFreq = on; });
+
+    txLevel_ = new QSlider(Qt::Horizontal);
+    txLevel_->setRange(-400, 0);
+    txLevelLabel_ = new QLabel;
+    connect(txLevel_, &QSlider::valueChanged, this, [this](int v) {
+        settings_.txLevelDb = v / 10.0;
+        txLevelLabel_->setText(QString::asprintf("%.1f dB", settings_.txLevelDb));
+    });
+
+    txEven_ = new QRadioButton(tr("Páros (00/30)"));
+    txOdd_ = new QRadioButton(tr("Páratlan (15/45)"));
+    txEven_->setChecked(true);
+    auto* parity = new QButtonGroup(this);
+    parity->addButton(txEven_);
+    parity->addButton(txOdd_);
+
+    freeText_ = new QLineEdit;
+    freeText_->setPlaceholderText(tr("Saját üzenet (max. 13 karakter szabad szöveg vagy szabványos üzenet)"));
+    connect(freeText_, &QLineEdit::returnPressed, this, [this] {
+        const QString t = QString::fromStdString(ft8::normaliseMessage(freeText_->text().toStdString()));
+        if (t.isEmpty()) {
+            pendingFreeText_.clear();
+        } else if (!ft8::packMessage(t.toStdString())) {
+            statusBar()->showMessage(tr("Ez az üzenet nem küldhető FT8-ban (túl hosszú vagy érvénytelen karakter)."), 6000);
+            return;
+        } else {
+            pendingFreeText_ = t;
+            setTxEnabled(true);
+        }
+        refreshQsoPanel();
+    });
+
+    int row = 0;
+    qp->addWidget(new QLabel(tr("DX:")), row, 0);
+    qp->addWidget(dxCallEdit_, row, 1);
+    qp->addWidget(dxInfo_, row, 2, 1, 3);
+    qp->addWidget(new QLabel(tr("Következő:")), ++row, 0);
+    qp->addWidget(nextMsgLabel_, row, 1, 1, 3);
+    qp->addWidget(stepLabel_, row, 4);
+    qp->addWidget(freeText_, ++row, 0, 1, 5);
+    auto* btns = new QHBoxLayout;
+    btns->addWidget(cqBtn_);
+    btns->addWidget(txEnableBtn_);
+    btns->addWidget(haltBtn_);
+    btns->addWidget(tuneBtn_);
+    btns->addStretch();
+    qp->addLayout(btns, ++row, 0, 1, 5);
+
+    auto* txPanel = new QGroupBox(tr("Frekvencia és adás"));
+    auto* tp = new QGridLayout(txPanel);
+    tp->addWidget(new QLabel(tr("RX:")), 0, 0);
+    tp->addWidget(rxSpin_, 0, 1);
+    tp->addWidget(new QLabel(tr("TX:")), 1, 0);
+    tp->addWidget(txSpin_, 1, 1);
+    tp->addWidget(holdTx_, 2, 0, 1, 2);
+    tp->addWidget(txEven_, 0, 2);
+    tp->addWidget(txOdd_, 1, 2);
+    tp->addWidget(new QLabel(tr("Adási szint:")), 3, 0);
+    tp->addWidget(txLevel_, 3, 1, 1, 1);
+    tp->addWidget(txLevelLabel_, 3, 2);
+
+    auto* bottom = new QWidget;
+    auto* bl = new QHBoxLayout(bottom);
+    bl->setContentsMargins(0, 0, 0, 0);
+    bl->addWidget(qsoPanel, 3);
+    bl->addWidget(txPanel, 2);
+
+    auto* vsplit = new QSplitter(Qt::Vertical);
+    vsplit->addWidget(waterfall_);
+    vsplit->addWidget(tables);
+    vsplit->setStretchFactor(0, 1);
+    vsplit->setStretchFactor(1, 3);
+
+    auto* central = new QWidget;
+    auto* cl = new QVBoxLayout(central);
+    cl->setContentsMargins(4, 0, 4, 4);
+    cl->addWidget(top);
+    cl->addWidget(vsplit, 1);
+    cl->addWidget(bottom);
+    setCentralWidget(central);
+    statusBar()->showMessage(tr("Napló: %1").arg(logger_.path()));
+}
+
+void MainWindow::applyTheme()
+{
+    qApp->setStyle("Fusion");
+    QPalette p;
+    if (settings_.darkTheme) {
+        p.setColor(QPalette::Window, QColor(37, 39, 46));
+        p.setColor(QPalette::WindowText, QColor(225, 225, 230));
+        p.setColor(QPalette::Base, QColor(27, 29, 35));
+        p.setColor(QPalette::AlternateBase, QColor(45, 48, 56));
+        p.setColor(QPalette::Text, QColor(225, 225, 230));
+        p.setColor(QPalette::Button, QColor(50, 53, 62));
+        p.setColor(QPalette::ButtonText, QColor(225, 225, 230));
+        p.setColor(QPalette::Highlight, QColor(60, 110, 200));
+        p.setColor(QPalette::HighlightedText, Qt::white);
+        p.setColor(QPalette::ToolTipBase, QColor(50, 53, 62));
+        p.setColor(QPalette::ToolTipText, QColor(225, 225, 230));
+        p.setColor(QPalette::PlaceholderText, QColor(140, 140, 150));
+        p.setColor(QPalette::Disabled, QPalette::Text, QColor(120, 120, 130));
+        p.setColor(QPalette::Disabled, QPalette::ButtonText, QColor(120, 120, 130));
+    } else {
+        p = qApp->style()->standardPalette();
+    }
+    qApp->setPalette(p);
+    model_->setDarkTheme(settings_.darkTheme);
+    QFont f = bandView_->font();
+    f.setFamily("monospace");
+    f.setStyleHint(QFont::Monospace);
+    f.setPointSize(settings_.decodeFontPt);
+    for (auto* v : {bandView_, qsoView_}) {
+        v->setFont(f);
+        v->verticalHeader()->setDefaultSectionSize(QFontMetrics(f).height() + 4);
+    }
+}
+
+void MainWindow::applySettings(bool reopenDevices)
+{
+    seq_.setStation(settings_.myCall.toStdString(), settings_.myGrid.toStdString());
+    seq_.setMaxRetries(settings_.maxRetries);
+    auto opt = decoder_->options();
+    opt.minFreq = static_cast<float>(settings_.decoderMinFreq);
+    opt.maxFreq = static_cast<float>(settings_.decoderMaxFreq);
+    decoder_->setOptions(opt);
+    waterfall_->setRange(std::max(0.0, settings_.decoderMinFreq - 100), settings_.decoderMaxFreq + 100);
+    rxSpin_->setValue(settings_.rxFreq);
+    txSpin_->setValue(settings_.txFreq);
+    holdTx_->setChecked(settings_.holdTxFreq);
+    txLevel_->setValue(static_cast<int>(std::lround(settings_.txLevelDb * 10)));
+    txLevelLabel_->setText(QString::asprintf("%.1f dB", settings_.txLevelDb));
+    udp_->setTarget(settings_.udpHost, static_cast<quint16>(settings_.udpPort), settings_.udpEnabled);
+    setDialFrequency(settings_.dialFreq, false);
+    if (reopenDevices) {
+        if (audio_->isConnected()) {
+            audio_->startCapture(settings_.audioIn);
+            audio_->startPlayback(settings_.audioOut);
+        } else {
+            statusBar()->showMessage(audio_->lastError(), 15000);
+        }
+        rig_->open(settings_.rig);
+    }
+    setWindowTitle(settings_.myCall.isEmpty() ? "FT-8 Next" : QString("FT-8 Next – %1").arg(settings_.myCall));
+    refreshQsoPanel();
+}
+
+void MainWindow::setDialFrequency(double hz, bool commandRig)
+{
+    settings_.dialFreq = hz;
+    freqLabel_->setText(QString::asprintf("%.3f MHz", hz / 1e6));
+    int best = -1;
+    for (int i = 0; i < bandCombo_->count(); ++i)
+        if (std::fabs(bandCombo_->itemData(i).toDouble() - hz) < 30000)
+            best = i;
+    bandCombo_->setCurrentIndex(best);
+    if (commandRig)
+        rig_->setFrequency(hz);
+}
+
+void MainWindow::tick()
+{
+    const qint64 now = utcNowMs();
+    const qint64 slot = now / 15000;
+    const qint64 slotStart = slot * 15000;
+    const double sec = (now - slotStart) / 1000.0;
+
+    clockLabel_->setText(QDateTime::fromMSecsSinceEpoch(now, Qt::UTC).toString("HH:mm:ss") + " UTC");
+    slotBar_->setValue(static_cast<int>(sec * 10));
+    levelBar_->setValue(static_cast<int>(std::max(-80.0f, audio_->inputLevelDb())));
+
+    if (slot != lastSlot_) {
+        lastSlot_ = slot;
+        waterfall_->addSlotMarker();
+        if (++heartbeatCounter_ % 1 == 0)
+            udp_->sendHeartbeat();
+        if (heartbeatCounter_ % 40 == 0)
+            timeSync_->check();
+    }
+    if (now - lastWaterfallMs_ >= 160) {
+        lastWaterfallMs_ = now;
+        updateWaterfall();
+    }
+    if (sec >= kDecodeAtSec && decodedSlot_ != slot && audio_->isConnected()) {
+        decodedSlot_ = slot;
+        if (txSlot_ != slot)   // we cannot hear while transmitting
+            startDecode(slotStart);
+    }
+    maybeStartTx(slotStart, sec);
+}
+
+void MainWindow::updateWaterfall()
+{
+    std::vector<float> s;
+    audio_->latestSamples(kWfFft, s);
+    for (int i = 0; i < kWfFft; ++i) {
+        const float w = 0.5f - 0.5f * std::cos(2.0f * float(M_PI) * i / (kWfFft - 1));
+        wfIn_[i] = s[i] * w;
+    }
+    fftwf_execute(reinterpret_cast<fftwf_plan>(wfPlan_));
+    auto* out = static_cast<fftwf_complex*>(wfOut_);
+    std::vector<float> db(kWfFft / 2);
+    for (int b = 0; b < kWfFft / 2; ++b)
+        db[b] = 10.0f * std::log10(out[b][0] * out[b][0] + out[b][1] * out[b][1] + 1e-12f);
+    waterfall_->addLine(db, double(ft8::kSampleRate) / kWfFft);
+}
+
+void MainWindow::startDecode(qint64 slotStartMs)
+{
+    if (decoding_.exchange(true))
+        return;   // previous decode still running (very slow machine)
+    auto samples = std::make_shared<std::vector<float>>();
+    const int missing = audio_->readCaptured(slotStartMs, static_cast<int>(kDecodeAtSec * ft8::kSampleRate), *samples);
+    lastSlotAudio_ = samples;
+    lastSlotStartMs_ = slotStartMs;
+    QPointer<MainWindow> self(this);
+    QThreadPool::globalInstance()->start([this, self, samples, slotStartMs, missing] {
+        QElapsedTimer t;
+        t.start();
+        auto res = decoder_->decode(samples->data(), static_cast<int>(samples->size()), &hashes_);
+        const qint64 ms = t.elapsed();
+        decoding_ = false;
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(self, [this, res = std::move(res), slotStartMs, ms, missing] {
+            handleDecodes(slotStartMs, res, true);
+            const QString msg = tr("%1 UTC: %2 dekód, %3 ms%4")
+                                    .arg(QDateTime::fromMSecsSinceEpoch(slotStartMs, Qt::UTC).toString("HH:mm:ss"))
+                                    .arg(res.size())
+                                    .arg(ms)
+                                    .arg(missing > ft8::kSampleRate / 2
+                                             ? tr(" (hiányzó hang: %1 s)").arg(missing / double(ft8::kSampleRate), 0, 'f', 1)
+                                             : QString());
+            qInfo().noquote() << msg;
+            if (!transmitting_)
+                statusBar()->showMessage(msg, 12000);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void MainWindow::handleDecodes(qint64 slotStartMs, const std::vector<ft8::Decode>& decodes, bool live)
+{
+    const QDateTime slotUtc = QDateTime::fromMSecsSinceEpoch(slotStartMs, Qt::UTC);
+    QVector<DecodeRow> rows;
+    const std::string me = settings_.myCall.toUpper().toStdString();
+    bool first = true;
+    for (const auto& d : decodes) {
+        DecodeRow r;
+        r.slotUtc = slotUtc;
+        r.snr = static_cast<int>(d.snr);
+        r.dt = d.dt;
+        r.freq = static_cast<int>(std::lround(d.freq));
+        r.text = QString::fromStdString(d.text);
+        const auto pm = ft8::parseMessage(d.text);
+        r.isCq = pm.cq;
+        r.toMe = !me.empty() && pm.to == me;
+        r.fromDx = !seq_.dxCall().empty() && pm.from == seq_.dxCall();
+        r.slotStart = first;
+        first = false;
+        rows.push_back(r);
+        if (live)
+            udp_->sendDecode(slotUtc.time(), r.snr, r.dt, static_cast<quint32>(r.freq), r.text);
+        dtHistory_.push_back(d.dt);
+    }
+    model_->append(rows);
+
+    // DT health: median of recent decodes.
+    if (dtHistory_.size() > 200)
+        dtHistory_.erase(dtHistory_.begin(), dtHistory_.end() - 200);
+    if (dtHistory_.size() >= 5) {
+        auto tmp = dtHistory_;
+        std::nth_element(tmp.begin(), tmp.begin() + tmp.size() / 2, tmp.end());
+        const float med = tmp[tmp.size() / 2];
+        dtLabel_->setText(QString::asprintf("DT %+.2f s", med));
+        dtLabel_->setStyleSheet(std::fabs(med) > 0.5f ? "color: #e06060; font-weight: bold" : "");
+    }
+
+    if (!live)
+        return;
+    // Feed the sequencer: our DX first (strongest evidence), then the rest.
+    const int parity = slotParity(slotStartMs);
+    for (const auto& d : decodes) {
+        const auto before = seq_.step();
+        const auto res = seq_.onReceived(d.text, static_cast<int>(d.snr));
+        if (res.changed) {
+            if (before == ft8::QsoSequencer::Step::CallingCq) {
+                qsoStart_ = QDateTime::currentDateTimeUtc();
+                txEven_->setChecked(parity == 1);
+                txOdd_->setChecked(parity == 0);
+            }
+            if (!settings_.holdTxFreq && before == ft8::QsoSequencer::Step::CallingCq)
+                rxSpin_->setValue(static_cast<int>(std::lround(d.freq)));
+        }
+        if (res.logQso)
+            logQso();
+    }
+    refreshQsoPanel();
+    sendUdpStatus();
+}
+
+void MainWindow::rowActivated(const QModelIndex& index, bool qsoView)
+{
+    const QModelIndex src = qsoView ? qsoProxy_->mapToSource(index) : bandProxy_->mapToSource(index);
+    if (src.isValid())
+        pickDecode(model_->row(src.row()));
+}
+
+void MainWindow::pickDecode(const DecodeRow& row)
+{
+    if (row.transmitted || settings_.myCall.isEmpty())
+        return;
+    const auto res = seq_.pick(row.text.toStdString(), row.snr);
+    if (!res.changed)
+        return;
+    qsoStart_ = QDateTime::currentDateTimeUtc();
+    // Answer in the opposite period from the one we heard them in.
+    const int parity = slotParity(row.slotUtc.toMSecsSinceEpoch());
+    txEven_->setChecked(parity == 1);
+    txOdd_->setChecked(parity == 0);
+    rxSpin_->setValue(row.freq);
+    if (!settings_.holdTxFreq)
+        txSpin_->setValue(row.freq);
+    pendingFreeText_.clear();
+    if (res.logQso)
+        logQso();
+    setTxEnabled(true);
+    refreshQsoPanel();
+}
+
+void MainWindow::setTxEnabled(bool on)
+{
+    txEnabled_ = on;
+    if (txEnableBtn_->isChecked() != on) {
+        QSignalBlocker b(txEnableBtn_);
+        txEnableBtn_->setChecked(on);
+    }
+    txEnableBtn_->setStyleSheet(on ? "background-color: #b03030; color: white; font-weight: bold" : "");
+    sendUdpStatus();
+}
+
+void MainWindow::maybeStartTx(qint64 slotStartMs, double sec)
+{
+    const qint64 slot = slotStartMs / 15000;
+    if (transmitting_ || !txEnabled_ || txSlot_ == slot || sec > 2.0)
+        return;
+    const int wanted = txEven_->isChecked() ? 0 : 1;
+    if (slotParity(slotStartMs) != wanted)
+        return;
+    QString msg;
+    if (!pendingFreeText_.isEmpty())
+        msg = pendingFreeText_;
+    else if (seq_.wantsToTransmit())
+        msg = QString::fromStdString(seq_.currentMessage());
+    if (msg.isEmpty()) {
+        setTxEnabled(false);
+        return;
+    }
+    txSlot_ = slot;
+    startTransmission(msg, std::max(0.0, ft8::kTxStartOffset - sec));
+}
+
+void MainWindow::startTransmission(const QString& message, double delaySec)
+{
+    auto payload = ft8::packMessage(message.toStdString(), &hashes_);
+    if (!payload) {
+        statusBar()->showMessage(tr("Nem kódolható üzenet: %1").arg(message), 6000);
+        setTxEnabled(false);
+        return;
+    }
+    const auto tones = ft8::payloadToTones(*payload);
+    auto wave = ft8::synthesize(tones, settings_.txFreq, audio_->playbackRate());
+    const int pad = static_cast<int>(delaySec * audio_->playbackRate());
+    wave.insert(wave.begin(), pad, 0.0f);
+    transmitting_ = true;
+    currentTxMessage_ = message;
+    rig_->setPtt(true);
+    audio_->play(std::move(wave), static_cast<float>(std::pow(10.0, settings_.txLevelDb / 20.0)));
+
+    DecodeRow r;
+    r.slotUtc = QDateTime::fromMSecsSinceEpoch((utcNowMs() / 15000) * 15000, Qt::UTC);
+    r.freq = settings_.txFreq;
+    r.text = message;
+    r.transmitted = true;
+    model_->append({r});
+    statusBar()->showMessage(tr("Adás: %1").arg(message));
+    sendUdpStatus();
+}
+
+void MainWindow::stopTransmission(bool completed)
+{
+    audio_->stopPlayback();
+    rig_->setPtt(false);
+    const bool wasTuning = tuning_;
+    transmitting_ = false;
+    tuning_ = false;
+    if (wasTuning) {
+        QSignalBlocker b(tuneBtn_);
+        tuneBtn_->setChecked(false);
+    }
+    if (completed && !wasTuning) {
+        if (!pendingFreeText_.isEmpty() && currentTxMessage_ == pendingFreeText_) {
+            pendingFreeText_.clear();
+            if (!seq_.wantsToTransmit())
+                setTxEnabled(false);
+        } else {
+            const auto res = seq_.onTransmitted();
+            if (res.logQso)
+                logQso();
+            if (!seq_.wantsToTransmit())
+                setTxEnabled(false);
+        }
+    }
+    statusBar()->clearMessage();
+    refreshQsoPanel();
+    sendUdpStatus();
+}
+
+void MainWindow::toggleTune(bool on)
+{
+    if (on) {
+        if (transmitting_)
+            stopTransmission(false);
+        tuning_ = true;
+        transmitting_ = true;
+        // 10 s steady carrier at the TX audio frequency.
+        const int n = 10 * audio_->playbackRate();
+        std::vector<float> w(n);
+        for (int i = 0; i < n; ++i)
+            w[i] = static_cast<float>(std::sin(2.0 * M_PI * (settings_.txFreq + 25) * i / audio_->playbackRate()));
+        rig_->setPtt(true);
+        audio_->play(std::move(w), static_cast<float>(std::pow(10.0, settings_.txLevelDb / 20.0)));
+        connect(audio_, &PipeWireAudio::playbackFinished, this, [this] {
+            if (tuning_)
+                stopTransmission(false);
+        }, Qt::SingleShotConnection);
+    } else if (tuning_) {
+        stopTransmission(false);
+    }
+}
+
+void MainWindow::logQso()
+{
+    QsoRecord q;
+    q.call = QString::fromStdString(seq_.dxCall());
+    q.grid = QString::fromStdString(seq_.dxGrid());
+    q.rstSent = QString::fromStdString(ft8::QsoSequencer::formatReport(seq_.reportSent()));
+    q.rstRcvd = QString::fromStdString(seq_.reportReceived());
+    q.myCall = settings_.myCall;
+    q.myGrid = settings_.myGrid;
+    q.on = qsoStart_.isValid() ? qsoStart_ : QDateTime::currentDateTimeUtc();
+    q.off = QDateTime::currentDateTimeUtc();
+    q.freqHz = settings_.dialFreq + settings_.txFreq;
+    QString adif;
+    if (logger_.append(q, &adif)) {
+        statusBar()->showMessage(tr("QSO naplózva: %1 (%2)").arg(q.call, AdifLogger::bandFor(q.freqHz)), 10000);
+        udp_->sendQsoLogged(q.off, q.call, q.grid, static_cast<quint64>(settings_.dialFreq), q.rstSent, q.rstRcvd,
+                            q.on, q.myCall, q.myGrid);
+        udp_->sendLoggedAdif(adif);
+    } else {
+        QMessageBox::warning(this, tr("Naplózási hiba"), tr("Nem sikerült írni: %1").arg(logger_.path()));
+    }
+}
+
+void MainWindow::refreshQsoPanel()
+{
+    const QString dx = QString::fromStdString(seq_.dxCall());
+    if (!dxCallEdit_->hasFocus())
+        dxCallEdit_->setText(dx);
+    QString info;
+    if (!seq_.dxGrid().empty())
+        info += tr("Lokátor: %1  ").arg(QString::fromStdString(seq_.dxGrid()));
+    if (!dx.isEmpty())
+        info += tr("Adott riport: %1  ").arg(QString::fromStdString(ft8::QsoSequencer::formatReport(seq_.reportSent())));
+    if (!seq_.reportReceived().empty())
+        info += tr("Kapott: %1").arg(QString::fromStdString(seq_.reportReceived()));
+    if (!dx.isEmpty() && logger_.workedBefore(dx, AdifLogger::bandFor(settings_.dialFreq)))
+        info += tr("  · már dolgoztunk ezen a sávon");
+    dxInfo_->setText(info);
+    const QString next = !pendingFreeText_.isEmpty() ? pendingFreeText_ : QString::fromStdString(seq_.currentMessage());
+    nextMsgLabel_->setText(next.isEmpty() ? tr("—") : next);
+    stepLabel_->setText(stepName(seq_.step()) +
+                        (seq_.retries() > 0 ? tr(" (%1. ismétlés)").arg(seq_.retries()) : QString()));
+}
+
+void MainWindow::sendUdpStatus()
+{
+    UdpStatus s;
+    s.dialFreq = static_cast<quint64>(settings_.dialFreq);
+    s.dxCall = QString::fromStdString(seq_.dxCall());
+    s.dxGrid = QString::fromStdString(seq_.dxGrid());
+    s.report = seq_.dxCall().empty() ? QString() : QString::fromStdString(ft8::QsoSequencer::formatReport(seq_.reportSent()));
+    s.myCall = settings_.myCall;
+    s.myGrid = settings_.myGrid;
+    s.txEnabled = txEnabled_;
+    s.transmitting = transmitting_;
+    s.decoding = decoding_;
+    s.rxDf = static_cast<quint32>(settings_.rxFreq);
+    s.txDf = static_cast<quint32>(settings_.txFreq);
+    s.txMessage = currentTxMessage_;
+    udp_->sendStatus(s);
+}
+
+void MainWindow::openSettings()
+{
+    SettingsDialog dlg(settings_, audio_, this);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    const AppSettings old = settings_;
+    settings_ = dlg.result();
+    settings_.save();
+    const bool devices = old.audioIn != settings_.audioIn || old.audioOut != settings_.audioOut ||
+                         old.rig.model != settings_.rig.model || old.rig.port != settings_.rig.port ||
+                         old.rig.baud != settings_.rig.baud || old.rig.pttMethod != settings_.rig.pttMethod ||
+                         old.rig.pttPort != settings_.rig.pttPort;
+    applyTheme();
+    applySettings(devices);
+}
+
+void MainWindow::openWav()
+{
+    const QStringList files = QFileDialog::getOpenFileNames(this, tr("WAV fájlok dekódolása"), QString(),
+                                                            tr("WAV fájlok (*.wav)"));
+    for (const QString& f : files)
+        decodeFile(f);
+}
+
+void MainWindow::saveLastSlot()
+{
+    if (!lastSlotAudio_ || lastSlotAudio_->empty()) {
+        statusBar()->showMessage(tr("Még nincs rögzített vételi szelet."), 6000);
+        return;
+    }
+    const QString name = QDateTime::fromMSecsSinceEpoch(lastSlotStartMs_, Qt::UTC).toString("yyMMdd_HHmmss") + ".wav";
+    const QString path = QFileDialog::getSaveFileName(this, tr("Vételi szelet mentése"), name, tr("WAV fájlok (*.wav)"));
+    if (path.isEmpty())
+        return;
+    if (ft8::writeWav16(path.toStdString(), *lastSlotAudio_, ft8::kSampleRate))
+        statusBar()->showMessage(tr("Mentve: %1").arg(path), 8000);
+    else
+        statusBar()->showMessage(tr("Nem sikerült menteni: %1").arg(path), 8000);
+}
+
+void MainWindow::decodeFile(const QString& path)
+{
+    ft8::WavData w;
+    std::string err;
+    if (!ft8::readWav(path.toStdString(), w, &err)) {
+        statusBar()->showMessage(tr("%1: %2").arg(path, QString::fromStdString(err)), 8000);
+        return;
+    }
+    const auto audio = ft8::resample(w.samples, w.sampleRate, ft8::kSampleRate);
+    const auto res = decoder_->decode(audio.data(), static_cast<int>(audio.size()), &hashes_);
+    // Use the file's slot time if the name looks like WSJT-X style "YYMMDD_HHMMSS.wav".
+    QDateTime t = QDateTime::fromString(QFileInfo(path).completeBaseName().right(13), "yyMMdd_HHmmss");
+    if (t.isValid()) {
+        t = t.addYears(100);
+        t.setTimeSpec(Qt::UTC);
+    } else {
+        t = QDateTime::fromMSecsSinceEpoch((utcNowMs() / 15000) * 15000, Qt::UTC);
+    }
+    handleDecodes(t.toMSecsSinceEpoch(), res, false);
+    statusBar()->showMessage(tr("%1: %2 dekód").arg(QFileInfo(path).fileName()).arg(res.size()), 8000);
+}
+
+void MainWindow::keyPressEvent(QKeyEvent* e)
+{
+    switch (e->key()) {
+    case Qt::Key_Escape: haltBtn_->click(); return;
+    case Qt::Key_F6: cqBtn_->click(); return;
+    case Qt::Key_F4:
+        seq_.reset();
+        pendingFreeText_.clear();
+        refreshQsoPanel();
+        return;
+    default: QMainWindow::keyPressEvent(e);
+    }
+}
+
+void MainWindow::closeEvent(QCloseEvent* e)
+{
+    if (transmitting_)
+        stopTransmission(false);
+    settings_.save();
+    e->accept();
+}

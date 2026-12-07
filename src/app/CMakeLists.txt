@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets Network)
+pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
+pkg_check_modules(HAMLIB REQUIRED IMPORTED_TARGET hamlib)
+
+set(CMAKE_AUTOMOC ON)
+
+add_executable(ft8next
+  main.cpp
+  MainWindow.cpp MainWindow.h
+  WaterfallWidget.cpp WaterfallWidget.h
+  DecodeTableModel.cpp DecodeTableModel.h
+  SettingsDialog.cpp SettingsDialog.h
+  AppSettings.cpp AppSettings.h
+  AdifLogger.cpp AdifLogger.h
+  WsjtxUdp.cpp WsjtxUdp.h
+  TimeSync.cpp TimeSync.h
+  ../audio/PipeWireAudio.cpp ../audio/PipeWireAudio.h
+  ../rig/RigControl.cpp ../rig/RigControl.h
+)
+target_include_directories(ft8next PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(ft8next PRIVATE ft8core Qt6::Widgets Qt6::Network PkgConfig::PIPEWIRE PkgConfig::HAMLIB)
+target_compile_definitions(ft8next PRIVATE FT8NEXT_VERSION="${PROJECT_VERSION}")
+if(HAMLIB_VERSION VERSION_GREATER_EQUAL 4.5)
+  target_compile_definitions(ft8next PRIVATE FT8NEXT_HAVE_RIGERROR2)
+endif()
+
+include(GNUInstallDirs)
+install(TARGETS ft8next RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES ${CMAKE_SOURCE_DIR}/packaging/io.github.hg0mv.FT8Next.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)

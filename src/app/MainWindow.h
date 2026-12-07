@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "AdifLogger.h"
+#include "AppSettings.h"
+#include "DecodeTableModel.h"
+#include "core/decoder.hpp"
+#include "core/message.hpp"
+#include "core/qso.hpp"
+
+#include <QDateTime>
+#include <QMainWindow>
+#include <QTimer>
+
+#include <atomic>
+#include <memory>
+
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QProgressBar;
+class QPushButton;
+class QSlider;
+class QSpinBox;
+class QCheckBox;
+class QTableView;
+class QRadioButton;
+class WaterfallWidget;
+class PipeWireAudio;
+class RigControl;
+class WsjtxUdp;
+class TimeSync;
+struct fftwf_plan_s;
+
+class MainWindow : public QMainWindow {
+    Q_OBJECT
+public:
+    explicit MainWindow(QWidget* parent = nullptr);
+    ~MainWindow() override;
+
+    // Decode a WAV file as if it were a received slot (testing / offline use).
+    void decodeFile(const QString& path);
+
+protected:
+    void closeEvent(QCloseEvent* e) override;
+    void keyPressEvent(QKeyEvent* e) override;
+
+private:
+    void buildUi();
+    void applySettings(bool reopenDevices);
+    void applyTheme();
+    void tick();
+    void updateWaterfall();
+    void startDecode(qint64 slotStartMs);
+    void handleDecodes(qint64 slotStartMs, const std::vector<ft8::Decode>& decodes, bool live);
+    void maybeStartTx(qint64 slotStartMs, double secInSlot);
+    void startTransmission(const QString& message, double delaySec);
+    void stopTransmission(bool completed);
+    void logQso();
+    void refreshQsoPanel();
+    void sendUdpStatus();
+    void pickDecode(const DecodeRow& row);
+    void setDialFrequency(double hz, bool commandRig);
+    void openSettings();
+    void openWav();
+    void saveLastSlot();
+    void toggleTune(bool on);
+    void setTxEnabled(bool on);
+    void rowActivated(const QModelIndex& index, bool qsoView);
+    int slotParity(qint64 slotStartMs) const { return static_cast<int>((slotStartMs / 15000) % 2); }
+
+    AppSettings settings_;
+    ft8::CallsignHashTable hashes_;
+    std::unique_ptr<ft8::Decoder> decoder_;
+    std::atomic<bool> decoding_{false};
+    ft8::QsoSequencer seq_;
+    AdifLogger logger_;
+
+    PipeWireAudio* audio_ = nullptr;
+    RigControl* rig_ = nullptr;
+    WsjtxUdp* udp_ = nullptr;
+    TimeSync* timeSync_ = nullptr;
+
+    DecodeTableModel* model_ = nullptr;
+    QsoFilterModel* bandProxy_ = nullptr;
+    QsoFilterModel* qsoProxy_ = nullptr;
+
+    // UI
+    WaterfallWidget* waterfall_ = nullptr;
+    QTableView* bandView_ = nullptr;
+    QTableView* qsoView_ = nullptr;
+    QLineEdit* filterEdit_ = nullptr;
+    QComboBox* bandCombo_ = nullptr;
+    QLabel* freqLabel_ = nullptr;
+    QLabel* rigLabel_ = nullptr;
+    QLabel* clockLabel_ = nullptr;
+    QLabel* syncLabel_ = nullptr;
+    QLabel* dtLabel_ = nullptr;
+    QProgressBar* slotBar_ = nullptr;
+    QProgressBar* levelBar_ = nullptr;
+    QLineEdit* dxCallEdit_ = nullptr;
+    QLabel* dxInfo_ = nullptr;
+    QLabel* nextMsgLabel_ = nullptr;
+    QLabel* stepLabel_ = nullptr;
+    QPushButton* txEnableBtn_ = nullptr;
+    QPushButton* haltBtn_ = nullptr;
+    QPushButton* cqBtn_ = nullptr;
+    QPushButton* tuneBtn_ = nullptr;
+    QSpinBox* rxSpin_ = nullptr;
+    QSpinBox* txSpin_ = nullptr;
+    QCheckBox* holdTx_ = nullptr;
+    QSlider* txLevel_ = nullptr;
+    QLabel* txLevelLabel_ = nullptr;
+    QRadioButton* txEven_ = nullptr;
+    QRadioButton* txOdd_ = nullptr;
+    QLineEdit* freeText_ = nullptr;
+
+    QTimer timer_;
+    qint64 lastSlot_ = -1;
+    qint64 decodedSlot_ = -1;
+    qint64 txSlot_ = -1;          // slot index of the current/last transmission
+    bool txEnabled_ = false;
+    bool transmitting_ = false;
+    bool tuning_ = false;
+    QString pendingFreeText_;
+    QString currentTxMessage_;
+    QDateTime qsoStart_;
+    qint64 lastWaterfallMs_ = 0;
+    int heartbeatCounter_ = 0;
+    std::vector<float> dtHistory_;
+    std::shared_ptr<std::vector<float>> lastSlotAudio_;
+    qint64 lastSlotStartMs_ = 0;
+    QString audioFormatInfo_;
+
+    // waterfall FFT
+    float* wfIn_ = nullptr;
+    void* wfOut_ = nullptr;
+    fftwf_plan_s* wfPlan_ = nullptr;
+};
