@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// FT-8 Next - scrolling waterfall with RX/TX frequency markers.
+#pragma once
+#include <QImage>
+#include <QWidget>
+#include <vector>
+
+class WaterfallWidget : public QWidget {
+    Q_OBJECT
+public:
+    explicit WaterfallWidget(QWidget* parent = nullptr);
+
+    void setRange(double fMin, double fMax);
+    void setRxFreq(int hz);
+    void setTxFreq(int hz);
+    // Power spectrum in dB, bins spanning 0..binHz*size().
+    void addLine(const std::vector<float>& db, double binHz);
+    void addSlotMarker();
+    void setLevels(float floorDb, float spanDb);
+
+signals:
+    void rxFreqPicked(int hz);
+    void txFreqPicked(int hz);
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
+    void mousePressEvent(QMouseEvent*) override;
+    void wheelEvent(QWheelEvent*) override;
+
+private:
+    int freqToX(double f) const;
+    double xToFreq(int x) const;
+    QRgb colour(float v) const;
+
+    QImage image_;
+    double fMin_ = 0, fMax_ = 3000;
+    int rx_ = 1500, tx_ = 1500;
+    float floor_ = -10, span_ = 40;
+    bool autoFloor_ = true;
+    float avgFloor_ = 0;
+    int scaleHeight_ = 22;
+};

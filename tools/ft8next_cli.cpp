@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// FT-8 Next command line tool: encode messages to WAV, decode WAV files,
+// and run the built-in sensitivity benchmark.
+#include "core/decoder.hpp"
+#include "core/message.hpp"
+#include "core/synth.hpp"
+#include "core/wav.hpp"
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <random>
+#include <string>
+#include <vector>
+
+using namespace ft8;
+
+static int usage()
+{
+    std::fprintf(stderr,
+                 "Usage:\n"
+                 "  ft8next-cli tones \"MESSAGE\"\n"
+                 "  ft8next-cli encode out.wav FREQ SNR_dB \"MESSAGE\" [\"MESSAGE2\" FREQ2 ...]\n"
+                 "  ft8next-cli decode file.wav [...]\n"
+                 "  ft8next-cli bench SNR_from SNR_to [trials]\n");
+    return 2;
+}
+
+// Add white Gaussian noise so that SNR is measured in 2500 Hz bandwidth.
+static void addNoise(std::vector<float>& x, double signalRms, double snrDb, std::mt19937& rng)
+{
+    // Signal power P = rms^2. Noise power in 2500 Hz = P / 10^(snr/10).
+    // Total noise power over 6000 Hz (Nyquist) is scaled by 6000/2500.
+    const double pSig = signalRms * signalRms;
+    const double pNoise = pSig / std::pow(10.0, snrDb / 10.0) * (6000.0 / 2500.0);
+    std::normal_distribution<double> n(0.0, std::sqrt(pNoise));
+    for (auto& v : x)
+        v += static_cast<float>(n(rng));
+}
+
+static std::vector<float> makeSlot(const std::vector<std::pair<std::string, double>>& msgs, double snrDb,
+                                   std::mt19937& rng, double dt = 0.0)
+{
+    std::vector<float> slot(kSlotSamples, 0.0f);
+    const double amp = 0.1;
+    for (const auto& [text, freq] : msgs) {
+        auto p = packMessage(text);
+        if (!p) {
+            std::fprintf(stderr, "cannot encode: %s\n", text.c_str());
+            std::exit(1);
+        }
+        const auto wave = synthesize(payloadToTones(*p), freq);
+        const int start = static_cast<int>((kTxStartOffset + dt) * kSampleRate);
+        for (int i = 0; i < static_cast<int>(wave.size()); ++i) {
+            const int k = start + i;
+            if (k >= 0 && k < static_cast<int>(slot.size()))
+                slot[k] += static_cast<float>(amp * wave[i]);
+        }
+    }
+    addNoise(slot, amp / std::sqrt(2.0), snrDb, rng);
+    return slot;
+}
+
+int main(int argc, char** argv)
+{
+    if (argc < 2)
+        return usage();
+    const std::string cmd = argv[1];
+
+    if (cmd == "tones" && argc == 3) {
+        auto p = packMessage(argv[2]);
+        if (!p) {
+            std::fprintf(stderr, "cannot encode\n");
+            return 1;
+        }
+        for (int b : *p)
+            std::printf("%d", b);
+        std::printf("\n");
+        for (int t : payloadToTones(*p))
+            std::printf("%d", t);
+        std::printf("\n%s\n", unpackMessage(*p).text.c_str());
+        return 0;
+    }
+    if (cmd == "encode" && argc >= 6) {
+        std::mt19937 rng(12345);
+        std::vector<std::pair<std::string, double>> msgs;
+        msgs.emplace_back(argv[5], std::atof(argv[3]));
+        for (int i = 6; i + 1 < argc; i += 2)
+            msgs.emplace_back(argv[i], std::atof(argv[i + 1]));
+        const auto slot = makeSlot(msgs, std::atof(argv[4]), rng);
+        return writeWav16(argv[2], slot, kSampleRate) ? 0 : 1;
+    }
+    if (cmd == "decode" && argc >= 3) {
+        Decoder dec;
+        CallsignHashTable hashes;
+        for (int i = 2; i < argc; ++i) {
+            WavData w;
+            std::string err;
+            if (!readWav(argv[i], w, &err)) {
+                std::fprintf(stderr, "%s: %s\n", argv[i], err.c_str());
+                continue;
+            }
+            const auto audio = resample(w.samples, w.sampleRate, kSampleRate);
+            const auto t0 = std::chrono::steady_clock::now();
+            const auto res = dec.decode(audio.data(), static_cast<int>(audio.size()), &hashes);
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            for (const auto& d : res)
+                std::printf("%4.0f %5.1f %6.1f  %s\n", d.snr, d.dt, d.freq, d.text.c_str());
+            std::fprintf(stderr, "%s: %zu decodes in %.0f ms\n", argv[i], res.size(), ms);
+        }
+        return 0;
+    }
+    if (cmd == "bench" && argc >= 4) {
+        const double from = std::atof(argv[2]), to = std::atof(argv[3]);
+        const int trials = argc >= 5 ? std::atoi(argv[4]) : 20;
+        Decoder dec;
+        std::mt19937 rng(777);
+        std::uniform_real_distribution<double> fr(300, 2700), dtd(-0.8, 1.2);
+        std::printf("SNR(dB)  decoded/trials\n");
+        for (double snr = from; snr >= to - 1e-9; snr -= 1.0) {
+            int ok = 0;
+            for (int t = 0; t < trials; ++t) {
+                const std::string msg = "HA" + std::to_string(t % 10) + "ABC K1JT FN42";
+                const double f = fr(rng), dt = dtd(rng);
+                const auto slot = makeSlot({{msg, f}}, snr, rng, dt);
+                const auto res = dec.decode(slot.data(), static_cast<int>(slot.size()));
+                bool hit = false;
+                for (const auto& d : res)
+                    if (d.text == msg)
+                        hit = true;
+                ok += hit;
+                if (!hit && std::getenv("FT8NEXT_BENCH_VERBOSE"))
+                    std::printf("   miss: f=%.1f dt=%.2f (%zu other decodes)\n", f, dt, res.size());
+            }
+            std::printf("%6.1f   %d/%d\n", snr, ok, trials);
+            std::fflush(stdout);
+        }
+        return 0;
+    }
+    if (cmd == "noise" && argc >= 3) {
+        // False-decode check: pure noise slots should give no decodes.
+        const int n = std::atoi(argv[2]);
+        Decoder dec;
+        std::mt19937 rng(4242);
+        std::normal_distribution<float> g(0.0f, 0.05f);
+        int falses = 0;
+        for (int i = 0; i < n; ++i) {
+            std::vector<float> slot(kSlotSamples);
+            for (auto& v : slot)
+                v = g(rng);
+            for (const auto& d : dec.decode(slot.data(), static_cast<int>(slot.size()))) {
+                ++falses;
+                std::printf("false decode: %s (snr %.0f, f %.1f)\n", d.text.c_str(), d.snr, d.freq);
+            }
+        }
+        std::printf("%d false decodes in %d noise slots\n", falses, n);
+        return 0;
+    }
+    return usage();
+}

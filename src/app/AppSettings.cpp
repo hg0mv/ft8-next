@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "AppSettings.h"
+#include <QSettings>
+
+void AppSettings::load()
+{
+    QSettings s;
+    myCall = s.value("station/call").toString();
+    myGrid = s.value("station/grid").toString();
+    audioIn = s.value("audio/in").toString();
+    audioOut = s.value("audio/out").toString();
+    txLevelDb = s.value("audio/txLevelDb", txLevelDb).toDouble();
+    rig.model = s.value("rig/model", 0).toInt();
+    rig.port = s.value("rig/port").toString();
+    rig.baud = s.value("rig/baud", 0).toInt();
+    rig.pttMethod = s.value("rig/ptt", "CAT").toString();
+    rig.pttPort = s.value("rig/pttPort").toString();
+    dialFreq = s.value("radio/dialFreq", dialFreq).toDouble();
+    rxFreq = s.value("radio/rxFreq", rxFreq).toInt();
+    txFreq = s.value("radio/txFreq", txFreq).toInt();
+    holdTxFreq = s.value("radio/holdTx", holdTxFreq).toBool();
+    decodeFontPt = s.value("ui/decodeFontPt", decodeFontPt).toInt();
+    darkTheme = s.value("ui/dark", darkTheme).toBool();
+    udpEnabled = s.value("udp/enabled", udpEnabled).toBool();
+    udpHost = s.value("udp/host", udpHost).toString();
+    udpPort = s.value("udp/port", udpPort).toInt();
+    maxRetries = s.value("qso/maxRetries", maxRetries).toInt();
+    decoderMinFreq = s.value("decoder/minFreq", decoderMinFreq).toDouble();
+    decoderMaxFreq = s.value("decoder/maxFreq", decoderMaxFreq).toDouble();
+}
+
+void AppSettings::save() const
+{
+    QSettings s;
+    s.setValue("station/call", myCall);
+    s.setValue("station/grid", myGrid);
+    s.setValue("audio/in", audioIn);
+    s.setValue("audio/out", audioOut);
+    s.setValue("audio/txLevelDb", txLevelDb);
+    s.setValue("rig/model", rig.model);
+    s.setValue("rig/port", rig.port);
+    s.setValue("rig/baud", rig.baud);
+    s.setValue("rig/ptt", rig.pttMethod);
+    s.setValue("rig/pttPort", rig.pttPort);
+    s.setValue("radio/dialFreq", dialFreq);
+    s.setValue("radio/rxFreq", rxFreq);
+    s.setValue("radio/txFreq", txFreq);
+    s.setValue("radio/holdTx", holdTxFreq);
+    s.setValue("ui/decodeFontPt", decodeFontPt);
+    s.setValue("ui/dark", darkTheme);
+    s.setValue("udp/enabled", udpEnabled);
+    s.setValue("udp/host", udpHost);
+    s.setValue("udp/port", udpPort);
+    s.setValue("qso/maxRetries", maxRetries);
+    s.setValue("decoder/minFreq", decoderMinFreq);
+    s.setValue("decoder/maxFreq", decoderMaxFreq);
+}

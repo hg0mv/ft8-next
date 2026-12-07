@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// FT-8 Next core unit tests (no external framework).
+#include "core/decoder.hpp"
+#include "core/ldpc.hpp"
+#include "core/message.hpp"
+#include "core/qso.hpp"
+#include "core/synth.hpp"
+
+#include <cmath>
+#include <cstdio>
+#include <random>
+#include <string>
+#include <vector>
+
+using namespace ft8;
+
+static int failures = 0;
+#define CHECK(cond)                                                                    \
+    do {                                                                               \
+        if (!(cond)) {                                                                 \
+            std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);       \
+            ++failures;                                                                \
+        }                                                                              \
+    } while (0)
+
+static void roundTrip(const std::string& in, const std::string& expect, MessageType type)
+{
+    CallsignHashTable ht;
+    auto p = packMessage(in, &ht);
+    CHECK(p.has_value());
+    if (!p)
+        return;
+    auto d = unpackMessage(*p, &ht);
+    if (d.text != expect || d.type != type) {
+        std::fprintf(stderr, "FAIL round trip '%s' -> '%s' (type %d), expected '%s'\n", in.c_str(), d.text.c_str(),
+                     static_cast<int>(d.type), expect.c_str());
+        ++failures;
+    }
+}
+
+static void testMessages()
+{
+    roundTrip("CQ K1ABC FN42", "CQ K1ABC FN42", MessageType::Standard);
+    roundTrip("cq  ha5xyz  jn97", "CQ HA5XYZ JN97", MessageType::Standard);
+    roundTrip("K1ABC W9XYZ EN37", "K1ABC W9XYZ EN37", MessageType::Standard);
+    roundTrip("W9XYZ K1ABC -11", "W9XYZ K1ABC -11", MessageType::Standard);
+    roundTrip("K1ABC W9XYZ R-09", "K1ABC W9XYZ R-09", MessageType::Standard);
+    roundTrip("K1ABC W9XYZ +05", "K1ABC W9XYZ +05", MessageType::Standard);
+    roundTrip("W9XYZ K1ABC RRR", "W9XYZ K1ABC RRR", MessageType::Standard);
+    roundTrip("K1ABC W9XYZ RR73", "K1ABC W9XYZ RR73", MessageType::Standard);
+    roundTrip("W9XYZ K1ABC 73", "W9XYZ K1ABC 73", MessageType::Standard);
+    roundTrip("K1ABC W9XYZ R FN42", "K1ABC W9XYZ R FN42", MessageType::Standard);
+    roundTrip("CQ DX HA1AB JN86", "CQ DX HA1AB JN86", MessageType::Standard);
+    roundTrip("CQ POTA HA1AB JN86", "CQ POTA HA1AB JN86", MessageType::Standard);
+    roundTrip("CQ 290 HA1AB JN86", "CQ 290 HA1AB JN86", MessageType::Standard);
+    roundTrip("K1ABC/R W9XYZ EN37", "K1ABC/R W9XYZ EN37", MessageType::Standard);
+    roundTrip("HA1AB/P K1ABC JN86", "HA1AB/P K1ABC JN86", MessageType::Standard);
+    roundTrip("CQ 3DA0XYZ KG53", "CQ 3DA0XYZ KG53", MessageType::Standard);
+    roundTrip("CQ 3XY1Z IJ39", "CQ 3XY1Z IJ39", MessageType::Standard);
+    roundTrip("K1ABC G4A", "K1ABC G4A", MessageType::Standard);
+    roundTrip("CQ HA/K1ABC", "CQ HA/K1ABC", MessageType::NonStandard);
+    roundTrip("HA/K1ABC W9XYZ RR73", "HA/K1ABC <W9XYZ> RR73", MessageType::NonStandard);
+    roundTrip("W9XYZ HA/K1ABC", "<W9XYZ> HA/K1ABC", MessageType::NonStandard);
+    roundTrip("<HA/K1ABC> W9XYZ -10", "<HA/K1ABC> W9XYZ -10", MessageType::Standard);
+    roundTrip("TNX BOB 73 GL", "TNX BOB 73 GL", MessageType::FreeText);
+    roundTrip("HELLO WORLD", "HELLO WORLD", MessageType::FreeText);
+    roundTrip("123456789ABCDEF012", "123456789ABCDEF012", MessageType::Telemetry);
+    CHECK(!packMessage("THIS FREE TEXT IS TOO LONG").has_value());
+
+    // Unknown hashes render as <...>
+    auto p = packMessage("<PJ4/K1ABC> W9XYZ RR73");
+    CHECK(p.has_value());
+    if (p)
+        CHECK(unpackMessage(*p).text == "<...> W9XYZ RR73");
+}
+
+static void testCodec()
+{
+    // Every encoded codeword must satisfy all 83 sparse parity checks: this
+    // ties the generator and the parity-check tables together.
+    std::mt19937 rng(1);
+    for (int n = 0; n < 200; ++n) {
+        Payload p{};
+        for (auto& b : p)
+            b = rng() & 1;
+        const auto cw = encodeCodeword(p);
+        CHECK(parityErrors(cw) == 0);
+        CHECK(crcMatches(cw));
+    }
+    // Tones: Costas arrays at 0, 36, 72.
+    auto t = payloadToTones(*packMessage("CQ K1ABC FN42"));
+    for (int i = 0; i < 7; ++i) {
+        CHECK(t[i] == kCostas[i]);
+        CHECK(t[36 + i] == kCostas[i]);
+        CHECK(t[72 + i] == kCostas[i]);
+    }
+}
+
+static void testLdpcNoisy()
+{
+    std::mt19937 rng(2);
+    std::normal_distribution<float> noise(0.0f, 1.0f);
+    int ok = 0;
+    for (int n = 0; n < 50; ++n) {
+        Payload p{};
+        for (auto& b : p)
+            b = rng() & 1;
+        const auto cw = encodeCodeword(p);
+        Llr llr;
+        const float sigma = 0.7f;   // Eb/N0 about 2.9 dB
+        for (int i = 0; i < 174; ++i) {
+            const float y = (cw[i] ? -1.0f : 1.0f) + sigma * noise(rng);
+            llr[i] = 2.0f * y / (sigma * sigma);
+        }
+        const auto r = ldpcDecode(llr);
+        ok += r.ok && r.bits == cw;
+    }
+    std::printf("LDPC at sigma 0.7: %d/50\n", ok);
+    CHECK(ok >= 45);
+}
+
+static void testDecodeSynthetic()
+{
+    std::mt19937 rng(3);
+    std::vector<float> slot(kSlotSamples, 0.0f);
+    const std::vector<std::pair<std::string, double>> msgs = {
+        {"CQ HA5XYZ JN97", 1000.0}, {"K1ABC W9XYZ -12", 1530.0}, {"W9XYZ K1ABC R-08", 1555.0}, {"CQ DX DL1ABC JO62", 2200.0}};
+    for (const auto& [text, f] : msgs) {
+        auto w = synthesize(payloadToTones(*packMessage(text)), f);
+        for (size_t i = 0; i < w.size(); ++i)
+            slot[6000 + i] += 0.05f * w[i];
+    }
+    std::normal_distribution<float> noise(0.0f, 0.05f);
+    for (auto& v : slot)
+        v += noise(rng);
+    Decoder dec;
+    const auto res = dec.decode(slot.data(), static_cast<int>(slot.size()));
+    for (const auto& [text, f] : msgs) {
+        bool found = false;
+        for (const auto& d : res)
+            if (d.text == text && std::fabs(d.freq - f) < 2.0 && std::fabs(d.dt) < 0.05)
+                found = true;
+        if (!found) {
+            std::fprintf(stderr, "FAIL decode missing: %s\n", text.c_str());
+            ++failures;
+        }
+    }
+    CHECK(res.size() == msgs.size());
+}
+
+static void testQso()
+{
+    using S = QsoSequencer::Step;
+    // We call CQ, W9XYZ answers, full exchange.
+    QsoSequencer q;
+    q.setStation("HA5XYZ", "JN97");
+    q.callCq();
+    CHECK(q.currentMessage() == "CQ HA5XYZ JN97");
+    q.onReceived("K1ABC W9XYZ EN37", -5);           // not for us
+    CHECK(q.dxCall().empty());
+    auto r = q.onReceived("HA5XYZ W9XYZ EN37", -12);
+    CHECK(r.changed && q.step() == S::SendReport && q.dxCall() == "W9XYZ" && q.dxGrid() == "EN37");
+    CHECK(q.currentMessage() == "W9XYZ HA5XYZ -12");
+    r = q.onReceived("HA5XYZ W9XYZ R-08", -11);
+    CHECK(q.step() == S::SendRR73 && r.logQso && q.reportReceived() == "-08");
+    CHECK(q.currentMessage() == "W9XYZ HA5XYZ RR73");
+    q.onTransmitted();
+    CHECK(q.step() == S::Done);
+    r = q.onReceived("HA5XYZ W9XYZ 73", -11);
+    CHECK(q.step() == S::Done && !r.logQso);
+
+    // We answer a CQ.
+    QsoSequencer a;
+    a.setStation("HA5XYZ", "JN97");
+    a.pick("CQ DX K1ABC FN42", -3);
+    CHECK(a.step() == S::SendGrid && a.currentMessage() == "K1ABC HA5XYZ JN97");
+    a.onReceived("HA5XYZ K1ABC -15", -4);
+    CHECK(a.step() == S::SendRReport && a.currentMessage() == "K1ABC HA5XYZ R-04");
+    r = a.onReceived("HA5XYZ K1ABC RR73", -4);
+    CHECK(a.step() == S::Send73 && r.logQso && a.currentMessage() == "K1ABC HA5XYZ 73");
+    a.onTransmitted();
+    CHECK(a.step() == S::Done && !a.wantsToTransmit());
+
+    // Retry limit.
+    QsoSequencer t;
+    t.setStation("HA5XYZ", "JN97");
+    t.setMaxRetries(3);
+    t.pick("CQ K1ABC FN42", -3);
+    t.onTransmitted();
+    t.onTransmitted();
+    CHECK(t.wantsToTransmit());
+    t.onTransmitted();
+    CHECK(!t.wantsToTransmit());
+
+    auto pm = parseMessage("CQ POTA K1ABC FN42");
+    CHECK(pm.cq && pm.cqModifier == "POTA" && pm.from == "K1ABC" && pm.extra == "FN42");
+    pm = parseMessage("<HA/K1ABC> W9XYZ RR73");
+    CHECK(!pm.cq && pm.to == "HA/K1ABC" && pm.from == "W9XYZ" && pm.extra == "RR73");
+}
+
+int main()
+{
+    testQso();
+    testMessages();
+    testCodec();
+    testLdpcNoisy();
+    testDecodeSynthetic();
+    if (failures)
+        std::fprintf(stderr, "%d failure(s)\n", failures);
+    else
+        std::printf("all tests passed\n");
+    return failures ? 1 : 0;
+}
