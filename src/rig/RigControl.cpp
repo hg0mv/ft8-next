@@ -69,6 +69,7 @@ public slots:
             if (err.isEmpty()) {
                 const QString how = rates.size() > 1 ? tr(" (%1 baud, automatikusan felismerve)").arg(baud) : QString();
                 emit status(true, tr("Rig csatlakoztatva") + how);
+                setDataMode();
                 pollRig();
                 poll_.start();
                 return;
@@ -139,7 +140,7 @@ public slots:
         const int rc = rig_set_freq(rig_, RIG_VFO_CURR, hz);
         if (rc != RIG_OK)
             emit status(true, tr("Frekvencia beállítása sikertelen: %1").arg(rigError(rc)));
-        rig_set_mode(rig_, RIG_VFO_CURR, RIG_MODE_PKTUSB, RIG_PASSBAND_NOCHANGE);
+        setDataMode();
         pollRig();
     }
 
@@ -160,6 +161,16 @@ public slots:
         emit ptt(on);
     }
 
+    // FT8 needs upper sideband. Prefer the data variant (DATA-U / USB-D), which
+    // takes audio from the rear data jack and switches off speech processing.
+    void setDataMode()
+    {
+        if (!rig_ || settings_.model <= 0)
+            return;
+        if (rig_set_mode(rig_, RIG_VFO_CURR, RIG_MODE_PKTUSB, RIG_PASSBAND_NOCHANGE) != RIG_OK)
+            rig_set_mode(rig_, RIG_VFO_CURR, RIG_MODE_USB, RIG_PASSBAND_NOCHANGE);
+    }
+
 signals:
     void status(bool open, const QString& message);
     void frequency(double hz);
@@ -173,8 +184,23 @@ private slots:
         freq_t f = 0;
         const int rc = rig_get_freq(rig_, RIG_VFO_CURR, &f);
         if (rc == RIG_OK) {
+            if (failures_ >= 3)
+                emit status(true, tr("Rig csatlakoztatva"));
             failures_ = 0;
             emit frequency(static_cast<double>(f));
+            rmode_t mode = RIG_MODE_NONE;
+            pbwidth_t width = 0;
+            if (rig_get_mode(rig_, RIG_VFO_CURR, &mode, &width) == RIG_OK) {
+                const bool wrong = mode != RIG_MODE_USB && mode != RIG_MODE_PKTUSB;
+                if (wrong != wrongMode_) {
+                    wrongMode_ = wrong;
+                    const QString m = QString::fromUtf8(rig_strrmode(mode));
+                    if (wrong)
+                        emit status(true, tr("A rádió %1 üzemmódban van – FT8-hoz USB / DATA-U kell!").arg(m));
+                    else
+                        emit status(true, tr("Rig csatlakoztatva (%1)").arg(m));
+                }
+            }
         } else if (++failures_ == 3) {
             emit status(false, tr("A rig nem válaszol (%1). Ellenőrizd a portot és a sebességet (baud) a rádió "
                                   "CAT menüjében és a Beállításokban.").arg(rigError(rc)));
@@ -186,6 +212,7 @@ private:
     RigSettings settings_;
     QTimer poll_{this};
     int failures_ = 0;
+    bool wrongMode_ = false;
 };
 
 RigControl::RigControl(QObject* parent) : QObject(parent)
