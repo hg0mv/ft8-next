@@ -6,6 +6,7 @@
 #include "core/qso.hpp"
 #include "core/synth.hpp"
 #include "core/txlevel.hpp"
+#include "core/freqplan.hpp"
 #include "core/wav.hpp"
 
 #include <fstream>
@@ -298,8 +299,31 @@ static void testTxLevel()
     }
 }
 
+static void testFreqPlan()
+{
+    // Already clear: stay.
+    CHECK(findClearFrequency({500, 2000}, 1200, 200, 2900) == 1200);
+    // The screenshot case: TX 1436, RU3KV at 1454 -> must move clear of it.
+    const auto f = findClearFrequency({1454, 1228, 1603}, 1436, 200, 2900);
+    CHECK(f.has_value());
+    if (f) {
+        CHECK(!overlaps(*f, 1454));
+        CHECK(!overlaps(*f, 1228));
+        CHECK(!overlaps(*f, 1603));
+        CHECK(std::abs(*f - 1436) < 200);
+    }
+    // Full band: no answer.
+    std::vector<int> full;
+    for (int x = 200; x <= 2900; x += 40)
+        full.push_back(x);
+    CHECK(!findClearFrequency(full, 1500, 200, 2900).has_value());
+    CHECK(overlaps(1436, 1454));
+    CHECK(!overlaps(1436, 1500));
+}
+
 int main()
 {
+    testFreqPlan();
     testTxLevel();
     testRealRecording();
     testQso();

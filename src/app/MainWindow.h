@@ -129,6 +129,16 @@ private:
     qint64 lastWaterfallMs_ = 0;
     int heartbeatCounter_ = 0;
     std::vector<float> dtHistory_;
+    // Stations heard recently (for choosing a clear TX frequency).
+    struct Heard {
+        qint64 slotMs;
+        int freq;
+        QString text;
+    };
+    QVector<Heard> heard_;
+    QPushButton* clearTxBtn_ = nullptr;
+    void pickClearTxFrequency();
+    void checkTxCollision();
     std::shared_ptr<std::vector<float>> lastSlotAudio_;
     qint64 lastSlotStartMs_ = 0;
     QString audioFormatInfo_;
