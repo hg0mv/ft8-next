@@ -6,6 +6,7 @@
 
 struct QsoRecord {
     QString call, grid, rstSent, rstRcvd, myCall, myGrid, comment;
+    QString mode = "FT8";   // "FT8" or "FT4"
     QDateTime on, off;
     double freqHz = 0;   // dial + audio TX frequency
 };

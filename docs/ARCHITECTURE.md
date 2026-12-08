@@ -151,11 +151,38 @@ Mérés (`ft8next-cli bench`, 40 próba/pont, `FT8NEXT_BENCH_AP`):
 Zajon minden hipotézissel: 0 téves dekód 1000 szeletben. A valós felvételen
 egy WSJT-X listában nem szereplő, de hihető `CQ R7NO KN98` jött ki AP-vel.
 
+## FT4 (P1)
+
+`src/core/ft4.*`: kódoló és 4-GFSK (BT = 1) szintetizátor. Ugyanaz a 77 bites
+üzenet, CRC-14 és LDPC(174,91), mint FT8-ban, de az üzenetet CRC és FEC előtt
+egy rögzített álvéletlen sorozattal XOR-oljuk; 105 szimbólum
+(`R S4 D29 S4 D29 S4 D29 S4 R`), 48 ms-os szimbólumok, 20,83 Hz
+tónustávolság, 7,5 s-os periódus, adáskezdés 0,5 s-nál.
+
+`src/core/ft4decoder.*`: az FT8 dekóder felépítését követi (durva Costas-keresés
+fél-tónusnyi spektrogramon, 666,7 Hz-es alapsáv, finom szinkron), de mivel a
+16 szinkronszimbólum csak 0,77 s-ot fed le, a frekvenciát/időt végül mind a
+105 szimbólumon finomítjuk. Lágy bitek 1–4 szimbólumos koherens metrikából,
+közös LDPC/OSD és AP (a feltételezett biteket a csatornán XOR-olt alakban
+rögzítjük). A közös AP-segédek a `src/core/ap.*` fájlokban vannak.
+
+Mérés (`FT8NEXT_MODE=ft4 ft8next-cli bench`): 50 %-os pont kb. −16,5 dB
+(FT8-cal −20,5 dB; az FT4 elméletileg ~3,5–4 dB-lel érzéketlenebb). AP-vel:
+CQ −17,3, saját + DX −17,6, RR73 −18,5 dB. 1000 zajperiódusban 0 téves dekód
+(AP-vel 500-ban 0).
+
+A programban a Mód választó (FT8/FT4) váltja a periódust, a dekódolási
+pontot (FT4: 6,7 s), a sávlistát (FT4: 3,575 / 7,0475 / 10,140 / 14,080 /
+18,104 / 21,140 / 24,919 / 28,180 / 50,318 MHz), a jelszélességet (84 Hz) a
+szabadhely-keresésben és a vízesés-jelölőn, valamint a módot a PSK Reporter
+spotokban, a WSJT-X UDP üzenetekben és az ADIF naplóban (`MODE=MFSK`,
+`SUBMODE=FT4`).
+
 ## Következő lépések
 
 * **P0b:** kész. Hátra van a tesztelés további valós rádiókkal (IC-7300,
   FT-710, …).
-* **P1:** FT4, riasztások (új DXCC/lokátor/sáv, LoTW-felhasználó), térkép,
+* **P1:** (FT4 és térkép kész) riasztások (új DXCC/lokátor/sáv, LoTW-felhasználó),
   LoTW/QRZ/Wavelog feltöltés, rádiónkénti profilok, Flatpak/.deb/.rpm/AUR,
   aarch64; dekóder-benchmark WSJT-X felvételeken.
 * **P2:** több vevő/sáv egyszerre (TCI, Flex, SoapySDR), Fox/Hound,
@@ -167,4 +194,5 @@ Minden programkód saját. Az LDPC(174,91) kód generátor- és paritásmátrixa
 protokolladat (a kódot definiálja); ezeket a MIT licencű ft8_lib projekt
 tábláiból vettük át (`src/core/ldpc_tables.cpp`), a licencfeltételek
 megtartásával. A Costas-tömb, a Gray-leképezés, a CRC-polinom és az üzenet
-bitkiosztása a nyilvános FT8 protokollleírást követi.
+bitkiosztása a nyilvános FT8 protokollleírást követi; az FT4 Costas-csoportjai,
+Gray-leképezése és XOR-sorozata az ft8_lib `constants.c` értékeivel egyezik.

@@ -20,6 +20,7 @@ public:
     explicit WsjtxUdp(QObject* parent = nullptr);
     void setTarget(const QString& host, quint16 port, bool enabled);
 
+    void setMode(const QString& mode) { mode_ = mode; }   // "FT8" or "FT4"
     void sendHeartbeat();
     void sendStatus(const UdpStatus& s);
     void sendDecode(const QTime& time, int snr, double dt, quint32 df, const QString& message);
@@ -35,6 +36,7 @@ signals:
     void haltRequested();
 
 private:
+    QString mode_ = "FT8";
     QByteArray header(quint32 type) const;
     void send(const QByteArray& data);
     void readPending();

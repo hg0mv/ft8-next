@@ -50,7 +50,13 @@ bool AdifLogger::append(const QsoRecord& q, QString* adifRecord)
     QString rec;
     rec += field("CALL", q.call);
     rec += field("GRIDSQUARE", q.grid);
-    rec += field("MODE", "FT8");
+    // ADIF: FT4 is a submode of MFSK.
+    if (q.mode == "FT4") {
+        rec += field("MODE", "MFSK");
+        rec += field("SUBMODE", "FT4");
+    } else {
+        rec += field("MODE", "FT8");
+    }
     rec += field("RST_SENT", q.rstSent);
     rec += field("RST_RCVD", q.rstRcvd);
     rec += field("QSO_DATE", q.on.toUTC().toString("yyyyMMdd"));

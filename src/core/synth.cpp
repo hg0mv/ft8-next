@@ -13,16 +13,15 @@ double gfskPulse(double bt, double t)
     return 0.5 * (std::erf(c * bt * (t + 0.5)) - std::erf(c * bt * (t - 0.5)));
 }
 
-// Phase trajectory (radians) of the GFSK signal, one value per sample.
-std::vector<double> phaseTrack(const Tones& tones, double baseFreq, int sampleRate)
+// Phase trajectory (radians) of a GFSK signal, one value per sample.
+std::vector<double> phaseTrack(const uint8_t* tones, int nsym, const GfskShape& g, double baseFreq, int sampleRate)
 {
-    const int nsps = static_cast<int>(std::lround(0.16 * sampleRate));
-    const int n = kNumSymbols * nsps;
-    constexpr double bt = 2.0;
+    const int nsps = static_cast<int>(std::lround(g.symbolSec * sampleRate));
+    const int n = nsym * nsps;
 
     std::vector<double> pulse(3 * nsps);
     for (int i = 0; i < 3 * nsps; ++i)
-        pulse[i] = gfskPulse(bt, (i - 1.5 * nsps) / nsps);
+        pulse[i] = gfskPulse(g.bt, (i - 1.5 * nsps) / nsps);
 
     // Frequency deviation in tone units. dev[k] belongs to output sample k - nsps.
     // The first and last tones are extended by one symbol so the smoothing has
@@ -36,17 +35,17 @@ std::vector<double> phaseTrack(const Tones& tones, double baseFreq, int sampleRa
                 dev[k] += tone * pulse[i];
         }
     };
-    for (int s = 0; s < kNumSymbols; ++s)
+    for (int s = 0; s < nsym; ++s)
         addPulse(s, tones[s]);
     addPulse(-1, tones[0]);
-    addPulse(kNumSymbols, tones[kNumSymbols - 1]);
+    addPulse(nsym, tones[nsym - 1]);
 
     std::vector<double> ph(n);
     double phase = 0.0;
     const double twoPi = 2.0 * M_PI;
     for (int i = 0; i < n; ++i) {
         ph[i] = phase;
-        const double f = baseFreq + kToneSpacing * dev[i + nsps];
+        const double f = baseFreq + g.toneSpacing * dev[i + nsps];
         phase += twoPi * f / sampleRate;
         if (phase > twoPi)
             phase -= twoPi;
@@ -56,14 +55,14 @@ std::vector<double> phaseTrack(const Tones& tones, double baseFreq, int sampleRa
 
 } // namespace
 
-std::vector<float> synthesize(const Tones& tones, double baseFreq, int sampleRate)
+std::vector<float> synthesizeGfsk(const uint8_t* tones, int nsym, const GfskShape& g, double baseFreq, int sampleRate)
 {
-    const auto ph = phaseTrack(tones, baseFreq, sampleRate);
+    const auto ph = phaseTrack(tones, nsym, g, baseFreq, sampleRate);
     const int n = static_cast<int>(ph.size());
     std::vector<float> out(n);
     for (int i = 0; i < n; ++i)
         out[i] = static_cast<float>(std::sin(ph[i]));
-    const int ramp = n / kNumSymbols / 8;   // 1/8 symbol raised-cosine ramps
+    const int ramp = static_cast<int>(n / nsym * g.rampSymbols);   // raised-cosine ramps
     for (int i = 0; i < ramp; ++i) {
         const float w = static_cast<float>(0.5 * (1.0 - std::cos(M_PI * i / ramp)));
         out[i] *= w;
@@ -72,13 +71,24 @@ std::vector<float> synthesize(const Tones& tones, double baseFreq, int sampleRat
     return out;
 }
 
-std::vector<std::complex<float>> synthesizeComplex(const Tones& tones, double baseFreq, int sampleRate)
+std::vector<std::complex<float>> synthesizeGfskComplex(const uint8_t* tones, int nsym, const GfskShape& g, double baseFreq,
+                                                       int sampleRate)
 {
-    const auto ph = phaseTrack(tones, baseFreq, sampleRate);
+    const auto ph = phaseTrack(tones, nsym, g, baseFreq, sampleRate);
     std::vector<std::complex<float>> out(ph.size());
     for (size_t i = 0; i < ph.size(); ++i)
         out[i] = {static_cast<float>(std::cos(ph[i])), static_cast<float>(std::sin(ph[i]))};
     return out;
+}
+
+std::vector<float> synthesize(const Tones& tones, double baseFreq, int sampleRate)
+{
+    return synthesizeGfsk(tones.data(), kNumSymbols, kFt8Shape, baseFreq, sampleRate);
+}
+
+std::vector<std::complex<float>> synthesizeComplex(const Tones& tones, double baseFreq, int sampleRate)
+{
+    return synthesizeGfskComplex(tones.data(), kNumSymbols, kFt8Shape, baseFreq, sampleRate);
 }
 
 } // namespace ft8

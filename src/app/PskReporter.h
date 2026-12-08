@@ -21,6 +21,7 @@ public:
     // Station data; uploading starts once call and locator are valid.
     void configure(bool enabled, const QString& call, const QString& locator, const QString& antenna);
     // Queue one reception. Duplicates (same call and band within an hour) are dropped.
+    void setMode(const QString& mode) { mode_ = mode; }   // "FT8" or "FT4"
     void addSpot(const QString& call, const QString& locator, quint64 frequencyHz, int snr, qint64 utcMs);
     // Send what is queued now (e.g. at program exit).
     void flush();
@@ -32,6 +33,7 @@ signals:
     void statusChanged(const QString& text);
 
 private:
+    QString mode_ = "FT8";
     void sendNow();
     void lookup();
 

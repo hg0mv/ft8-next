@@ -60,10 +60,10 @@ void WsjtxUdp::sendStatus(const UdpStatus& st)
     QDataStream s(&b, QIODevice::Append);
     s.setVersion(QDataStream::Qt_5_4);
     s << st.dialFreq;
-    putUtf8(s, "FT8");
+    putUtf8(s, mode_);
     putUtf8(s, st.dxCall);
     putUtf8(s, st.report);
-    putUtf8(s, "FT8");
+    putUtf8(s, mode_);
     s << st.txEnabled << st.transmitting << st.decoding << st.rxDf << st.txDf;
     putUtf8(s, st.myCall);
     putUtf8(s, st.myGrid);
@@ -73,7 +73,7 @@ void WsjtxUdp::sendStatus(const UdpStatus& st)
     s << false;            // fast mode
     s << quint8(0);        // special operation mode
     s << quint32(0);       // frequency tolerance
-    s << quint32(15);      // T/R period
+    s << quint32(mode_ == "FT4" ? 7 : 15);   // T/R period
     putUtf8(s, "Default"); // configuration name
     putUtf8(s, st.txMessage);
     send(b);
@@ -85,7 +85,7 @@ void WsjtxUdp::sendDecode(const QTime& time, int snr, double dt, quint32 df, con
     QDataStream s(&b, QIODevice::Append);
     s.setVersion(QDataStream::Qt_5_4);
     s << true << time << qint32(snr) << dt << df;
-    putUtf8(s, "~");
+    putUtf8(s, mode_ == "FT4" ? "+" : "~");
     putUtf8(s, message);
     s << false << false;
     send(b);
@@ -107,7 +107,7 @@ void WsjtxUdp::sendQsoLogged(const QDateTime& off, const QString& dxCall, const 
     putUtf8(s, dxCall);
     putUtf8(s, dxGrid);
     s << txFreq;
-    putUtf8(s, "FT8");
+    putUtf8(s, mode_);
     putUtf8(s, rstSent);
     putUtf8(s, rstRcvd);
     putUtf8(s, "");   // tx power

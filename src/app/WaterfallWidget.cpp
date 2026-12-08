@@ -101,6 +101,23 @@ void WaterfallWidget::addLine(const std::vector<float>& db, double binHz)
     update();
 }
 
+void WaterfallWidget::addTxLine()
+{
+    const int w = width();
+    const int h = height() - scaleHeight_;
+    if (w <= 0 || h <= 0)
+        return;
+    if (image_.size() != QSize(w, h)) {
+        image_ = QImage(w, h, QImage::Format_RGB32);
+        image_.fill(colour(0));
+    }
+    std::memmove(image_.scanLine(1), image_.scanLine(0), static_cast<size_t>(image_.bytesPerLine()) * (h - 1));
+    auto* row = reinterpret_cast<QRgb*>(image_.scanLine(0));
+    for (int x = 0; x < w; ++x)
+        row[x] = qRgb(42, 18, 24);
+    update();
+}
+
 void WaterfallWidget::addSlotMarker()
 {
     if (image_.isNull())
@@ -130,9 +147,9 @@ void WaterfallWidget::paintEvent(QPaintEvent*)
     if (!image_.isNull())
         p.drawImage(0, scaleHeight_, image_);
 
-    // Markers: FT8 signals are 50 Hz wide starting at the marker frequency.
+    // Markers: a signal is signalWidth_ Hz wide starting at the marker frequency.
     auto marker = [&](int hz, QColor c, int y0, int y1) {
-        const int x0 = freqToX(hz), x1 = freqToX(hz + 50);
+        const int x0 = freqToX(hz), x1 = freqToX(hz + signalWidth_);
         c.setAlpha(200);
         p.setPen(QPen(c, 2));
         p.drawLine(x0, y0, x0, y1);

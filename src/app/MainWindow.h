@@ -4,6 +4,8 @@
 #include "AdifLogger.h"
 #include "AppSettings.h"
 #include "DecodeTableModel.h"
+#include "core/ft4.hpp"
+#include "core/ft4decoder.hpp"
 #include "core/decoder.hpp"
 #include "core/message.hpp"
 #include "core/qso.hpp"
@@ -69,11 +71,19 @@ private:
     void openTxLevelWizard();
     void setTxEnabled(bool on);
     void rowActivated(const QModelIndex& index, bool qsoView);
-    int slotParity(qint64 slotStartMs) const { return static_cast<int>((slotStartMs / 15000) % 2); }
+    // FT8 (15 s periods) or FT4 (7.5 s periods).
+    bool isFt4() const { return settings_.mode == "FT4"; }
+    qint64 periodMs() const { return isFt4() ? 7500 : 15000; }
+    double decodeAtSec() const;
+    int slotParity(qint64 slotStartMs) const { return static_cast<int>((slotStartMs / periodMs()) % 2); }
+    std::vector<ft8::Decode> runDecoder(const float* samples, int count);
+    void setMode(const QString& mode, bool retune);
+    void fillBandCombo();
 
     AppSettings settings_;
     ft8::CallsignHashTable hashes_;
     std::unique_ptr<ft8::Decoder> decoder_;
+    std::unique_ptr<ft8::Ft4Decoder> ft4Decoder_;
     std::atomic<bool> decoding_{false};
     ft8::QsoSequencer seq_;
     AdifLogger logger_;
@@ -104,6 +114,7 @@ private:
     QTableView* qsoView_ = nullptr;
     QLineEdit* filterEdit_ = nullptr;
     QComboBox* bandCombo_ = nullptr;
+    QComboBox* modeCombo_ = nullptr;
     QLabel* freqLabel_ = nullptr;
     QLabel* rigLabel_ = nullptr;
     QLabel* clockLabel_ = nullptr;
@@ -129,6 +140,8 @@ private:
     QLineEdit* freeText_ = nullptr;
 
     QTimer timer_;
+    QString currentMode_;          // mode the UI is set up for
+    qint64 txEndMs_ = 0;           // when PTT was last released
     qint64 lastSlot_ = -1;
     qint64 decodedSlot_ = -1;
     qint64 txSlot_ = -1;          // slot index of the current/last transmission
