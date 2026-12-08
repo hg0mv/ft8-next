@@ -255,9 +255,13 @@ void TxLevelWizard::onMeters(const RigMeters& m)
     const double pw = !std::isnan(m.watts) ? m.watts : m.power;
     if (!std::isnan(pw)) {
         peakPower_ = std::max(peakPower_, pw);
-        powerBar_->setValue(peakPower_ > 0 ? static_cast<int>(std::lround(100 * pw / peakPower_)) : 0);
-        powerLabel_->setText(!std::isnan(m.watts) ? QString::asprintf("%.0f W", m.watts)
-                                                  : QString::asprintf("%.0f %%", 100 * m.power));
+        // Shown relative to the highest reading: the watt figure some backends
+        // derive from the meter is not calibrated (an FT-891 set to 45 W read
+        // "100 W"), but the ratio is what the search uses anyway.
+        const int pct = peakPower_ > 0 ? static_cast<int>(std::lround(100 * pw / peakPower_)) : 0;
+        powerBar_->setValue(pct);
+        powerLabel_->setText(std::isnan(m.setWatts) ? QString::asprintf("%d %%", pct)
+                                                    : tr("%1 % (rádión: %2 W)").arg(pct).arg(m.setWatts, 0, 'f', 0));
     }
     if (!std::isnan(m.swr))
         swrLabel_->setText(QString::asprintf("%.1f", m.swr));

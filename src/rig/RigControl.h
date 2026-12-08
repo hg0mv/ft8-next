@@ -35,6 +35,7 @@ struct RigMeters {
     double power = qQNaN();   // relative 0..1 of the rig's maximum
     double watts = qQNaN();
     double swr = qQNaN();
+    double setWatts = qQNaN();   // power the rig is set to (its RF power control)
 };
 Q_DECLARE_METATYPE(RigMeters)
 
