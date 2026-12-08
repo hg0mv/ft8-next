@@ -22,6 +22,8 @@ void AppSettings::load()
     decodeFontPt = s.value("ui/decodeFontPt", decodeFontPt).toInt();
     darkTheme = s.value("ui/dark", darkTheme).toBool();
     udpEnabled = s.value("udp/enabled", udpEnabled).toBool();
+    pskEnabled = s.value("psk/enabled", pskEnabled).toBool();
+    pskAntenna = s.value("psk/antenna", pskAntenna).toString();
     udpHost = s.value("udp/host", udpHost).toString();
     udpPort = s.value("udp/port", udpPort).toInt();
     maxRetries = s.value("qso/maxRetries", maxRetries).toInt();
@@ -50,6 +52,8 @@ void AppSettings::save() const
     s.setValue("ui/decodeFontPt", decodeFontPt);
     s.setValue("ui/dark", darkTheme);
     s.setValue("udp/enabled", udpEnabled);
+    s.setValue("psk/enabled", pskEnabled);
+    s.setValue("psk/antenna", pskAntenna);
     s.setValue("udp/host", udpHost);
     s.setValue("udp/port", udpPort);
     s.setValue("qso/maxRetries", maxRetries);

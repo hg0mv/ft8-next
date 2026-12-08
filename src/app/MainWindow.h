@@ -80,6 +80,8 @@ private:
     PipeWireAudio* audio_ = nullptr;
     RigControl* rig_ = nullptr;
     WsjtxUdp* udp_ = nullptr;
+    class PskReporter* psk_ = nullptr;
+    QLabel* pskLabel_ = nullptr;
     TimeSync* timeSync_ = nullptr;
 
     DecodeTableModel* model_ = nullptr;

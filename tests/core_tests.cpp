@@ -7,6 +7,7 @@
 #include "core/synth.hpp"
 #include "core/txlevel.hpp"
 #include "core/freqplan.hpp"
+#include "core/pskreporter.hpp"
 #include "core/wav.hpp"
 
 #include <fstream>
@@ -374,8 +375,58 @@ static void testApDecode()
     CHECK(falses == 0);
 }
 
+// The sample datagram from pskreporter.info/pskdev.html must come out byte for byte.
+static void testPskReporter()
+{
+    PskReceiver rx{"N1DQ", "FN42hn", "Homebrew v5.6", ""};
+    std::vector<PskSpot> spots;
+    PskSpot a;
+    a.call = "N1DQ";
+    a.frequencyHz = 14070567;
+    a.mode = "PSK";
+    a.timeUtc = 1200960084;
+    spots.push_back(a);
+    PskSpot b = a;
+    b.call = "KB1MBX";
+    b.frequencyHz = 14070987;
+    b.timeUtc = 1200960104;
+    spots.push_back(b);
+    const auto pkt = PskReporterPacket::build(rx, spots, 1200960114, 1, 0, true, PskReporterPacket::Layout::Basic);
+    const char* hex =
+        "000A00AC479532720000000100000000"
+        "0003002499920003000180 02FFFF0000768F8004FFFF0000768F8008FFFF0000768F0000"
+        "0002002C9993000580 01FFFF0000768F800500040000768F800AFFFF0000768F800B00010000768F00960004"
+        "99920020044E314451064 64E3432686E0D486F6D656272657720763 52E360000"
+        "9993002C044E31445100D6B3270350534B0147953254"
+        "064B42314D425800D6B4CB0350534B01479532680000";
+    std::vector<uint8_t> want;
+    std::string h;
+    for (const char* p = hex; *p; ++p)
+        if (*p != ' ')
+            h += *p;
+    for (size_t i = 0; i + 1 < h.size(); i += 2)
+        want.push_back(static_cast<uint8_t>(std::stoi(h.substr(i, 2), nullptr, 16)));
+    CHECK(want.size() == 172);
+    CHECK(pkt == want);
+    if (pkt != want)
+        for (size_t i = 0; i < std::min(pkt.size(), want.size()); ++i)
+            if (pkt[i] != want[i]) {
+                std::fprintf(stderr, "  first difference at byte %zu: %02X vs %02X (sizes %zu/%zu)\n", i, pkt[i],
+                             want[i], pkt.size(), want.size());
+                break;
+            }
+
+    // Full layout: lengths are multiples of 4 and the header length is right.
+    a.locator = "JN97";
+    a.snr = -15;
+    const auto full = PskReporterPacket::build({"HG0MV", "KN07", "FT-8 Next", "dipól"}, {a}, 1, 1, 7, true);
+    CHECK(full.size() % 4 == 0);
+    CHECK(((full[2] << 8) | full[3]) == static_cast<int>(full.size()));
+}
+
 int main()
 {
+    testPskReporter();
     testFreqPlan();
     testApDecode();
     testTxLevel();

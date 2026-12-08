@@ -16,6 +16,7 @@ add_executable(ft8next
   WsjtxUdp.cpp WsjtxUdp.h
   TimeSync.cpp TimeSync.h
   TxLevelWizard.cpp TxLevelWizard.h
+  PskReporter.cpp PskReporter.h
   ../audio/PipeWireAudio.cpp ../audio/PipeWireAudio.h
   ../rig/RigControl.cpp ../rig/RigControl.h
 )
