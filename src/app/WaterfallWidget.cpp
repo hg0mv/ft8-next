@@ -3,6 +3,7 @@
 
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -130,9 +131,16 @@ void WaterfallWidget::addSlotMarker()
 void WaterfallWidget::paintEvent(QPaintEvent*)
 {
     QPainter p(this);
-    p.fillRect(rect(), QColor(20, 22, 30));
+    p.setRenderHint(QPainter::Antialiasing);
+    const QColor chrome = darkChrome_ ? QColor(0x1f, 0x22, 0x2a) : QColor(0xff, 0xff, 0xff);
+    const QColor tick = darkChrome_ ? QColor(0x8d, 0x94, 0xa3) : QColor(0x63, 0x6b, 0x7a);
+    QPainterPath clip;
+    clip.addRoundedRect(QRectF(rect()), 8, 8);
+    p.setClipPath(clip);
+    p.fillRect(rect(), chrome);
+    p.fillRect(QRect(0, scaleHeight_, width(), height() - scaleHeight_), QColor(10, 12, 26));
     // Frequency scale
-    p.setPen(QColor(200, 200, 210));
+    p.setPen(tick);
     QFont f = font();
     f.setPointSizeF(f.pointSizeF() * 0.85);
     p.setFont(f);
@@ -148,9 +156,18 @@ void WaterfallWidget::paintEvent(QPaintEvent*)
         p.drawImage(0, scaleHeight_, image_);
 
     // Markers: a signal is signalWidth_ Hz wide starting at the marker frequency.
+    // A faint column over the waterfall shows where RX / TX sit.
+    auto column = [&](int hz, QColor c) {
+        const int x0 = freqToX(hz), x1 = freqToX(hz + signalWidth_);
+        c.setAlpha(26);
+        p.fillRect(QRect(x0, scaleHeight_, std::max(1, x1 - x0), height() - scaleHeight_), c);
+    };
+    column(rx_, QColor(80, 220, 120));
+    if (tx_ != rx_)
+        column(tx_, QColor(240, 80, 80));
     auto marker = [&](int hz, QColor c, int y0, int y1) {
         const int x0 = freqToX(hz), x1 = freqToX(hz + signalWidth_);
-        c.setAlpha(200);
+        c.setAlpha(220);
         p.setPen(QPen(c, 2));
         p.drawLine(x0, y0, x0, y1);
         p.drawLine(x1, y0, x1, y1);

@@ -22,13 +22,13 @@ QVariant DecodeTableModel::data(const QModelIndex& idx, int role) const
         return idx.column() == Message ? int(Qt::AlignLeft | Qt::AlignVCenter) : int(Qt::AlignRight | Qt::AlignVCenter);
     if (role == Qt::BackgroundRole) {
         if (r.transmitted)
-            return QBrush(dark_ ? QColor(90, 70, 20) : QColor(255, 235, 170));
+            return QBrush(dark_ ? QColor(0x4a, 0x3c, 0x18) : QColor(0xfb, 0xee, 0xc8));
         if (r.toMe)
-            return QBrush(dark_ ? QColor(110, 35, 40) : QColor(255, 190, 190));
+            return QBrush(dark_ ? QColor(0x5a, 0x24, 0x2b) : QColor(0xfb, 0xd5, 0xd8));
         if (r.fromDx)
-            return QBrush(dark_ ? QColor(40, 60, 110) : QColor(200, 215, 255));
+            return QBrush(dark_ ? QColor(0x22, 0x37, 0x5e) : QColor(0xd6, 0xe4, 0xfb));
         if (r.isCq)
-            return QBrush(dark_ ? QColor(30, 75, 45) : QColor(200, 240, 200));
+            return QBrush(dark_ ? QColor(0x1b, 0x3a, 0x29) : QColor(0xdc, 0xf3, 0xe3));
     }
     if (role == Qt::FontRole && r.slotStart) {
         QFont f;

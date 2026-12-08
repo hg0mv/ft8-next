@@ -9,6 +9,7 @@ set(CMAKE_AUTORCC ON)
 add_executable(ft8next
   main.cpp
   MainWindow.cpp MainWindow.h
+  Theme.cpp Theme.h
   WaterfallWidget.cpp WaterfallWidget.h
   DecodeTableModel.cpp DecodeTableModel.h
   SettingsDialog.cpp SettingsDialog.h
@@ -21,6 +22,7 @@ add_executable(ft8next
   MapWidget.cpp MapWidget.h
   MapWindow.cpp MapWindow.h
   map.qrc
+  ui.qrc
   ../audio/PipeWireAudio.cpp ../audio/PipeWireAudio.h
   ../rig/RigControl.cpp ../rig/RigControl.h
 )
