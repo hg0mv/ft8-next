@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <map>
 
 namespace {
@@ -86,6 +87,8 @@ struct PipeWireAudio::Impl {
 
     mutable std::mutex devMutex;
     std::map<uint32_t, AudioDevice> devices;
+    std::map<uint32_t, uint32_t> nodeDevice;   // node id -> device id
+    std::map<uint32_t, int> deviceCard;        // device id -> ALSA card
 
     // Capture ring buffer (60 s at 12 kHz) with a time reference.
     static constexpr int kRing = 60 * PipeWireAudio::kRxRate;
@@ -114,7 +117,23 @@ struct PipeWireCallbacks {
     static void registryGlobal(void* data, uint32_t id, uint32_t, const char* type, uint32_t, const spa_dict* props)
     {
         auto* self = static_cast<PipeWireAudio*>(data);
-        if (!props || std::string(type) != PW_TYPE_INTERFACE_Node)
+        if (!props)
+            return;
+        auto cardOf = [&]() {
+            for (const char* key : {"api.alsa.card", "alsa.card", "api.alsa.pcm.card"})
+                if (const char* v = spa_dict_lookup(props, key))
+                    return std::atoi(v);
+            return -1;
+        };
+        if (std::string(type) == PW_TYPE_INTERFACE_Device) {
+            const int card = cardOf();
+            if (card >= 0) {
+                std::lock_guard<std::mutex> lock(self->d_->devMutex);
+                self->d_->deviceCard[id] = card;
+            }
+            return;
+        }
+        if (std::string(type) != PW_TYPE_INTERFACE_Node)
             return;
         const char* cls = spa_dict_lookup(props, PW_KEY_MEDIA_CLASS);
         if (!cls)
@@ -131,8 +150,11 @@ struct PipeWireCallbacks {
         dev.name = QString::fromUtf8(name ? name : "");
         dev.description = QString::fromUtf8(desc ? desc : (name ? name : "?"));
         dev.isSource = source;
+        dev.alsaCard = cardOf();
         {
             std::lock_guard<std::mutex> lock(self->d_->devMutex);
+            if (const char* devId = spa_dict_lookup(props, PW_KEY_DEVICE_ID))
+                self->d_->nodeDevice[id] = static_cast<uint32_t>(std::atoi(devId));
             self->d_->devices[id] = dev;
         }
         QMetaObject::invokeMethod(self, "devicesChanged", Qt::QueuedConnection);
@@ -145,6 +167,8 @@ struct PipeWireCallbacks {
         {
             std::lock_guard<std::mutex> lock(self->d_->devMutex);
             removed = self->d_->devices.erase(id) > 0;
+            self->d_->nodeDevice.erase(id);
+            self->d_->deviceCard.erase(id);
         }
         if (removed)
             QMetaObject::invokeMethod(self, "devicesChanged", Qt::QueuedConnection);
@@ -373,8 +397,18 @@ QVector<AudioDevice> PipeWireAudio::devices() const
 {
     std::lock_guard<std::mutex> lock(d_->devMutex);
     QVector<AudioDevice> out;
-    for (const auto& [id, dev] : d_->devices)
-        out.push_back(dev);
+    for (const auto& [id, dev] : d_->devices) {
+        AudioDevice d = dev;
+        if (d.alsaCard < 0) {
+            const auto nd = d_->nodeDevice.find(id);
+            if (nd != d_->nodeDevice.end()) {
+                const auto dc = d_->deviceCard.find(nd->second);
+                if (dc != d_->deviceCard.end())
+                    d.alsaCard = dc->second;
+            }
+        }
+        out.push_back(d);
+    }
     std::sort(out.begin(), out.end(), [](const AudioDevice& a, const AudioDevice& b) { return a.description < b.description; });
     return out;
 }

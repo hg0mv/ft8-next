@@ -8,6 +8,7 @@
 #include "core/txlevel.hpp"
 #include "core/freqplan.hpp"
 #include "core/pskreporter.hpp"
+#include "core/usbtopo.hpp"
 #include "core/wav.hpp"
 
 #include <fstream>
@@ -424,8 +425,28 @@ static void testPskReporter()
     CHECK(((full[2] << 8) | full[3]) == static_cast<int>(full.size()));
 }
 
+static void testUsbTopology()
+{
+    const auto serial = usbLocationFromSysfs("/sys/devices/pci0000:00/0000:00:14.0/usb1/1-2/1-2.1/1-2.1:1.0/ttyUSB0");
+    CHECK(serial.bus == 1 && serial.ports == std::vector<int>({2, 1}));
+    // Built-in codec on the radio's own hub (IC-7300 style): siblings on hub 1-2.
+    const auto codec = usbLocationFromSysfs("/sys/devices/pci0000:00/0000:00:14.0/usb1/1-2/1-2.2/1-2.2:1.0/sound/card2");
+    CHECK(sharedHubDepth(serial, codec) == 1);
+    // A webcam microphone on another root port: no shared hub.
+    const auto cam = usbLocationFromSysfs("/sys/devices/pci0000:00/0000:00:14.0/usb1/1-5/1-5:1.2/sound/card3");
+    CHECK(sharedHubDepth(serial, cam) == 0);
+    // Composite device (serial and audio interfaces of one USB device).
+    const auto comp = usbLocationFromSysfs("/sys/devices/pci0000:00/0000:00:14.0/usb3/3-4/3-4:1.0/sound/card1");
+    const auto compSer = usbLocationFromSysfs("/sys/devices/pci0000:00/0000:00:14.0/usb3/3-4/3-4:1.3/ttyACM0");
+    CHECK(sharedHubDepth(comp, compSer) == 1);
+    // Different buses.
+    CHECK(sharedHubDepth(serial, comp) == -1);
+    CHECK(!usbLocationFromSysfs("/sys/devices/pci0000:00/0000:00:1f.3/sound/card0").valid());
+}
+
 int main()
 {
+    testUsbTopology();
     testPskReporter();
     testFreqPlan();
     testApDecode();

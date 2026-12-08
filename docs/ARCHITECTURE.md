@@ -106,7 +106,7 @@ Csak hivatalos 77 bites üzenettípusokat küldünk.
 | AP (a priori) dekódolás: CQ, saját hívójel, saját + partner hívójel, RRR/73/RR73 | kész (lásd lent) |
 | PSK Reporter feltöltés (IPFIX, `core/pskreporter`, 5 percenként, óránként egyszer hívójelenként és sávonként) | kész |
 | Időszinkron-ellenőrzés, első indítási beállítás | kész (alapszint) |
-| Rig és USB hangkártya automatikus párosítása (ugyanaz az USB hub) | P0b |
+| Rig és USB hangkártya automatikus párosítása (ugyanaz az USB hub, `core/usbtopo`) | kész |
 
 ## AP dekódolás
 
@@ -139,9 +139,8 @@ egy WSJT-X listában nem szereplő, de hihető `CQ R7NO KN98` jött ki AP-vel.
 
 ## Következő lépések
 
-* **P0b:** rig–hangkártya
-  párosítás, tesztelés valós
-  rádiókkal (IC-7300, FT-710, …).
+* **P0b:** kész. Hátra van a tesztelés további valós rádiókkal (IC-7300,
+  FT-710, …).
 * **P1:** FT4, riasztások (új DXCC/lokátor/sáv, LoTW-felhasználó), térkép,
   LoTW/QRZ/Wavelog feltöltés, rádiónkénti profilok, Flatpak/.deb/.rpm/AUR,
   aarch64; dekóder-benchmark WSJT-X felvételeken.
