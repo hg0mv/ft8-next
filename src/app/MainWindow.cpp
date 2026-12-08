@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "MainWindow.h"
 #include "TxLevelWizard.h"
+#include "Theme.h"
 #include "PskReporter.h"
 #include "MapWindow.h"
 #include "core/freqplan.hpp"
@@ -103,7 +104,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     udp_ = new WsjtxUdp(this);
     psk_ = new PskReporter(this);
     pskLabel_ = new QLabel;
-    pskLabel_->setStyleSheet("color: gray");
+    pskLabel_->setObjectName("fieldLabel");
     connect(psk_, &PskReporter::statusChanged, this, [this](const QString& t) { pskLabel_->setText(t); });
     timeSync_ = new TimeSync(this);
 
@@ -149,7 +150,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     connect(rig_, &RigControl::statusChanged, this, [this](bool open, const QString& msg) {
         rigLabel_->setToolTip(msg);
         rigLabel_->setText(rigLabel_->fontMetrics().elidedText(msg, Qt::ElideRight, rigLabel_->maximumWidth()));
-        rigLabel_->setStyleSheet(open ? "color: #5cd65c" : (settings_.rig.model > 0 ? "color: #e06060" : ""));
+        setStyleState(rigLabel_, "state", open ? "ok" : (settings_.rig.model > 0 ? "bad" : ""));
     });
     connect(rig_, &RigControl::frequencyChanged, this, [this](double hz) { setDialFrequency(hz, false); });
     connect(udp_, &WsjtxUdp::replyRequested, this, [this](const QString& msg, int snr, quint32 df) {
@@ -164,7 +165,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     connect(timeSync_, &TimeSync::changed, this, [this] {
         const bool ok = timeSync_->state() == TimeSync::State::Synced;
         syncLabel_->setText(ok ? tr("Óra: OK") : tr("Óra: ellenőrizd!"));
-        syncLabel_->setStyleSheet(ok ? "color: #5cd65c" : "color: #e06060; font-weight: bold");
+        setStyleState(syncLabel_, "state", ok ? "ok" : "bad");
         syncLabel_->setToolTip(timeSync_->detail());
     });
     timeSync_->check();
@@ -228,8 +229,11 @@ void MainWindow::buildUi()
 
     // ---- top bar
     auto* top = new QWidget;
+    top->setObjectName("topBar");
+    top->setAttribute(Qt::WA_StyledBackground);
     auto* topL = new QHBoxLayout(top);
-    topL->setContentsMargins(6, 4, 6, 4);
+    topL->setContentsMargins(12, 8, 12, 8);
+    topL->setSpacing(8);
     modeCombo_ = new QComboBox;
     modeCombo_->addItems({"FT8", "FT4"});
     modeCombo_->setToolTip(tr("FT8: 15 s-os periódus, a legérzékenyebb.\nFT4: 7,5 s-os periódus, gyorsabb (versenyekhez), kb. 3,5 dB-lel kevésbé érzékeny."));
@@ -238,6 +242,7 @@ void MainWindow::buildUi()
     fillBandCombo();
     connect(bandCombo_, &QComboBox::activated, this, [this](int i) { setDialFrequency(bandCombo_->itemData(i).toDouble(), true); });
     freqLabel_ = new QLabel;
+    freqLabel_->setObjectName("freqLabel");
     QFont ff = freqLabel_->font();
     ff.setPointSizeF(ff.pointSizeF() * 1.8);
     ff.setBold(true);
@@ -245,7 +250,10 @@ void MainWindow::buildUi()
     rigLabel_ = new QLabel(tr("Nincs rigvezérlés"));
     rigLabel_->setMaximumWidth(420);
     rigLabel_->setWordWrap(false);
+    rigLabel_->setProperty("chip", true);
     clockLabel_ = new QLabel;
+    clockLabel_->setObjectName("clockLabel");
+    clockLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     QFont cf = clockLabel_->font();
     cf.setPointSizeF(cf.pointSizeF() * 1.4);
     clockLabel_->setFont(cf);
@@ -253,25 +261,34 @@ void MainWindow::buildUi()
     slotBar_->setRange(0, 150);
     slotBar_->setTextVisible(false);
     slotBar_->setMaximumWidth(140);
-    slotBar_->setMaximumHeight(10);
+    slotBar_->setMaximumHeight(4);
+    slotBar_->setObjectName("slotBar");
     syncLabel_ = new QLabel(tr("Óra: ?"));
+    syncLabel_->setProperty("chip", true);
     dtLabel_ = new QLabel;
+    dtLabel_->setProperty("chip", true);
     dtLabel_->setToolTip(tr("A dekódok átlagos időeltérése (DT). Ha tartósan 0,5 s-nál nagyobb, ellenőrizd az órát."));
     levelBar_ = new QProgressBar;
     levelBar_->setRange(-80, 0);
     levelBar_->setFormat(tr("%v dBFS"));
     levelBar_->setMaximumWidth(160);
+    levelBar_->setMaximumHeight(20);
     levelBar_->setToolTip(tr("Bemeneti jelszint. Zajban kb. −40…−25 dBFS az ideális."));
-    topL->addWidget(new QLabel(tr("Mód:")));
+    auto field = [](const QString& t) {
+        auto* l = new QLabel(t);
+        l->setObjectName("fieldLabel");
+        return l;
+    };
+    topL->addWidget(field(tr("Mód")));
     topL->addWidget(modeCombo_);
     topL->addSpacing(8);
-    topL->addWidget(new QLabel(tr("Sáv:")));
+    topL->addWidget(field(tr("Sáv")));
     topL->addWidget(bandCombo_);
     topL->addWidget(freqLabel_);
-    topL->addSpacing(12);
+    topL->addSpacing(16);
     topL->addWidget(rigLabel_);
     topL->addStretch();
-    topL->addWidget(new QLabel(tr("Bemenet:")));
+    topL->addWidget(field(tr("Bemenet")));
     topL->addWidget(levelBar_);
     topL->addSpacing(12);
     topL->addWidget(syncLabel_);
@@ -363,13 +380,17 @@ void MainWindow::buildUi()
     dxInfo_ = new QLabel;
     stepLabel_ = new QLabel;
     nextMsgLabel_ = new QLabel;
+    nextMsgLabel_->setObjectName("nextMsg");
     QFont nf = nextMsgLabel_->font();
+    nf.setFamily("monospace");
+    nf.setStyleHint(QFont::Monospace);
     nf.setPointSizeF(nf.pointSizeF() * 1.4);
     nf.setBold(true);
     nextMsgLabel_->setFont(nf);
     nextMsgLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
     cqBtn_ = new QPushButton(tr("CQ hívás (F6)"));
+    cqBtn_->setProperty("role", "primary");
     connect(cqBtn_, &QPushButton::clicked, this, [this] {
         seq_.callCq();
         setTxEnabled(true);
@@ -377,9 +398,11 @@ void MainWindow::buildUi()
     });
     txEnableBtn_ = new QPushButton(tr("Adás engedélyezve"));
     txEnableBtn_->setCheckable(true);
+    txEnableBtn_->setProperty("role", "tx");
     txEnableBtn_->setShortcut(QKeySequence("Ctrl+T"));
     connect(txEnableBtn_, &QPushButton::toggled, this, &MainWindow::setTxEnabled);
     haltBtn_ = new QPushButton(tr("Leállítás (Esc)"));
+    haltBtn_->setProperty("role", "danger");
     connect(haltBtn_, &QPushButton::clicked, this, [this] {
         setTxEnabled(false);
         if (transmitting_)
@@ -445,10 +468,12 @@ void MainWindow::buildUi()
     });
 
     int row = 0;
-    qp->addWidget(new QLabel(tr("DX:")), row, 0);
+    qp->setHorizontalSpacing(10);
+    qp->setVerticalSpacing(8);
+    qp->addWidget(field(tr("DX")), row, 0);
     qp->addWidget(dxCallEdit_, row, 1);
     qp->addWidget(dxInfo_, row, 2, 1, 3);
-    qp->addWidget(new QLabel(tr("Következő:")), ++row, 0);
+    qp->addWidget(field(tr("Következő")), ++row, 0);
     qp->addWidget(nextMsgLabel_, row, 1, 1, 3);
     qp->addWidget(stepLabel_, row, 4);
     qp->addWidget(freeText_, ++row, 0, 1, 5);
@@ -462,9 +487,11 @@ void MainWindow::buildUi()
 
     auto* txPanel = new QGroupBox(tr("Frekvencia és adás"));
     auto* tp = new QGridLayout(txPanel);
-    tp->addWidget(new QLabel(tr("RX:")), 0, 0);
+    tp->setHorizontalSpacing(10);
+    tp->setVerticalSpacing(8);
+    tp->addWidget(field(tr("RX")), 0, 0);
     tp->addWidget(rxSpin_, 0, 1);
-    tp->addWidget(new QLabel(tr("TX:")), 1, 0);
+    tp->addWidget(field(tr("TX")), 1, 0);
     tp->addWidget(txSpin_, 1, 1);
     tp->addWidget(holdTx_, 2, 0, 1, 2);
     clearTxBtn_ = new QPushButton(tr("Szabad hely"));
@@ -474,9 +501,11 @@ void MainWindow::buildUi()
     tp->addWidget(clearTxBtn_, 2, 2);
     tp->addWidget(txEven_, 0, 2);
     tp->addWidget(txOdd_, 1, 2);
-    tp->addWidget(new QLabel(tr("Adási szint:")), 3, 0);
+    tp->addWidget(field(tr("Adási szint")), 3, 0);
     tp->addWidget(txLevel_, 3, 1, 1, 1);
     auto* lvl = new QHBoxLayout;
+    lvl->setSpacing(10);
+    txLevelLabel_->setMinimumWidth(QFontMetrics(txLevelLabel_->font()).horizontalAdvance("-60.0 dB") + 4);
     lvl->addWidget(txLevelLabel_);
     auto* wizBtn = new QPushButton(tr("Varázsló…"));
     wizBtn->setToolTip(tr("A rádió ALC és teljesítmény mérője alapján automatikusan beállítja az adási szintet."));
@@ -487,6 +516,7 @@ void MainWindow::buildUi()
     auto* bottom = new QWidget;
     auto* bl = new QHBoxLayout(bottom);
     bl->setContentsMargins(0, 0, 0, 0);
+    bl->setSpacing(8);
     bl->addWidget(qsoPanel, 3);
     bl->addWidget(txPanel, 2);
 
@@ -498,7 +528,8 @@ void MainWindow::buildUi()
 
     auto* central = new QWidget;
     auto* cl = new QVBoxLayout(central);
-    cl->setContentsMargins(4, 0, 4, 4);
+    cl->setContentsMargins(8, 4, 8, 6);
+    cl->setSpacing(6);
     cl->addWidget(top);
     cl->addWidget(vsplit, 1);
     cl->addWidget(bottom);
@@ -509,26 +540,10 @@ void MainWindow::buildUi()
 void MainWindow::applyTheme()
 {
     qApp->setStyle("Fusion");
-    QPalette p;
-    if (settings_.darkTheme) {
-        p.setColor(QPalette::Window, QColor(37, 39, 46));
-        p.setColor(QPalette::WindowText, QColor(225, 225, 230));
-        p.setColor(QPalette::Base, QColor(27, 29, 35));
-        p.setColor(QPalette::AlternateBase, QColor(45, 48, 56));
-        p.setColor(QPalette::Text, QColor(225, 225, 230));
-        p.setColor(QPalette::Button, QColor(50, 53, 62));
-        p.setColor(QPalette::ButtonText, QColor(225, 225, 230));
-        p.setColor(QPalette::Highlight, QColor(60, 110, 200));
-        p.setColor(QPalette::HighlightedText, Qt::white);
-        p.setColor(QPalette::ToolTipBase, QColor(50, 53, 62));
-        p.setColor(QPalette::ToolTipText, QColor(225, 225, 230));
-        p.setColor(QPalette::PlaceholderText, QColor(140, 140, 150));
-        p.setColor(QPalette::Disabled, QPalette::Text, QColor(120, 120, 130));
-        p.setColor(QPalette::Disabled, QPalette::ButtonText, QColor(120, 120, 130));
-    } else {
-        p = qApp->style()->standardPalette();
-    }
-    qApp->setPalette(p);
+    const Theme theme = Theme::make(settings_.darkTheme);
+    qApp->setPalette(theme.palette());
+    qApp->setStyleSheet(theme.styleSheet());
+    waterfall_->setDarkChrome(settings_.darkTheme);
     model_->setDarkTheme(settings_.darkTheme);
     QFont f = bandView_->font();
     f.setFamily("monospace");
@@ -536,7 +551,7 @@ void MainWindow::applyTheme()
     f.setPointSize(settings_.decodeFontPt);
     for (auto* v : {bandView_, qsoView_}) {
         v->setFont(f);
-        v->verticalHeader()->setDefaultSectionSize(QFontMetrics(f).height() + 4);
+        v->verticalHeader()->setDefaultSectionSize(QFontMetrics(f).height() + 8);
         const QFontMetrics fm(f);
         const int pad = 2 * fm.horizontalAdvance(' ') + 4;
         const QFontMetrics hm(v->horizontalHeader()->font());
@@ -815,7 +830,7 @@ void MainWindow::handleDecodes(qint64 slotStartMs, const std::vector<ft8::Decode
         std::nth_element(tmp.begin(), tmp.begin() + tmp.size() / 2, tmp.end());
         const float med = tmp[tmp.size() / 2];
         dtLabel_->setText(QString::asprintf("DT %+.2f s", med));
-        dtLabel_->setStyleSheet(std::fabs(med) > 0.5f ? "color: #e06060; font-weight: bold" : "");
+        setStyleState(dtLabel_, "state", std::fabs(med) > 0.5f ? "bad" : "");
     }
 
     if (!live)
@@ -877,7 +892,6 @@ void MainWindow::setTxEnabled(bool on)
         QSignalBlocker b(txEnableBtn_);
         txEnableBtn_->setChecked(on);
     }
-    txEnableBtn_->setStyleSheet(on ? "background-color: #b03030; color: white; font-weight: bold" : "");
     sendUdpStatus();
 }
 
@@ -1019,11 +1033,11 @@ void MainWindow::checkTxCollision()
             if (h.slotMs == last && ft8::overlaps(settings_.txFreq, h.freq, 10, isFt4() ? ft8::kFt4SignalWidthHz : ft8::kSignalWidthHz))
                 who << QString("%1 Hz: %2").arg(h.freq).arg(h.text);
     if (who.isEmpty()) {
-        txSpin_->setStyleSheet(QString());
+        setStyleState(txSpin_, "state", "");
         txSpin_->setToolTip(QString());
         return;
     }
-    txSpin_->setStyleSheet("QSpinBox { color: #ff8080; font-weight: bold }");
+    setStyleState(txSpin_, "state", "bad");
     txSpin_->setToolTip(tr("Valaki a TX frekvenciádon ad a te periódusodban:\n%1\nA „Szabad hely” gomb arrébb tesz.")
                             .arg(who.join("\n")));
     statusBar()->showMessage(tr("Foglalt a TX frekvencia (%1) – „Szabad hely” gomb").arg(who.first()), 8000);
