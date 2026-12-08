@@ -9,6 +9,7 @@
 #include "core/freqplan.hpp"
 #include "core/pskreporter.hpp"
 #include "core/usbtopo.hpp"
+#include "core/geo.hpp"
 #include "core/wav.hpp"
 
 #include <fstream>
@@ -444,8 +445,37 @@ static void testUsbTopology()
     CHECK(!usbLocationFromSysfs("/sys/devices/pci0000:00/0000:00:1f.3/sound/card0").valid());
 }
 
+static void testGeo()
+{
+    const auto kn07 = gridToLatLon("KN07");
+    const auto jn97 = gridToLatLon("JN97");
+    CHECK(kn07 && std::fabs(kn07->lat - 47.5) < 1e-9 && std::fabs(kn07->lon - 21.0) < 1e-9);
+    CHECK(jn97 && std::fabs(jn97->lon - 19.0) < 1e-9);
+    // 2 degrees of longitude at 47.5 N: about 150 km, due east.
+    const double d = distanceKm(*jn97, *kn07);
+    CHECK(d > 148 && d < 152);
+    const double b = bearingDeg(*jn97, *kn07);
+    CHECK(b > 88 && b < 92);
+    CHECK(latLonToGrid(*gridToLatLon("JN97hm"), 6) == "JN97hm");
+    CHECK(!gridToLatLon("ZZ99").has_value());
+    // London -> New York about 5570 km.
+    const double ln = distanceKm({51.507, -0.128}, {40.713, -74.006});
+    CHECK(ln > 5540 && ln < 5600);
+    // Projection round trip.
+    const LatLon c{47.5, 21.0}, p{-33.9, 151.2};
+    const auto q = azimuthalUnproject(c, azimuthalProject(c, p));
+    CHECK(q && std::fabs(q->lat - p.lat) < 1e-6 && std::fabs(q->lon - p.lon) < 1e-6);
+    const auto gc = greatCircle(c, p, 11);
+    CHECK(gc.size() == 11 && std::fabs(gc.back().lat - p.lat) < 1e-6);
+    // June solstice noon UTC: sun near 23.4 N, near 0 E.
+    const auto sun = subsolarPoint(1781179200.0);   // 2026-06-11 12:00 UTC
+    CHECK(sun.lat > 22.5 && sun.lat < 23.5);
+    CHECK(std::fabs(sun.lon) < 3.0);
+}
+
 int main()
 {
+    testGeo();
     testUsbTopology();
     testPskReporter();
     testFreqPlan();

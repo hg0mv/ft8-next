@@ -108,6 +108,20 @@ Csak hivatalos 77 bites üzenettípusokat küldünk.
 | Időszinkron-ellenőrzés, első indítási beállítás | kész (alapszint) |
 | Rig és USB hangkártya automatikus párosítása (ugyanaz az USB hub, `core/usbtopo`) | kész |
 
+## Térkép (P1)
+
+Nézet → Térkép (F3), külön ablak. Offline: a Natural Earth (közkincs) partvonal-
+és határadatai be vannak fordítva a programba (`data/map/world.bin`).
+
+* Vetület: azimutális a saját lokátorról (valódi irány és távolság, ahogy az
+  antennát forgatni kell) vagy világtérkép.
+* Rajta: a hallott állomások (lokátor a CQ/hívó üzenetekből), színük szerint CQ /
+  neked szól / QSO partner / egyéb, a jel erőssége szerinti mérettel, a régebbiek
+  halványulnak. A QSO partnerhez nagygömbi vonal, rámutatásra távolság és irány.
+* Nappal/éjszaka árnyék (szürkevonal), Maidenhead mezőháló, távolsággyűrűk.
+* Dupla kattintás egy állomásra: hívás (mint a listában), üres helyre:
+  illesztés a hallott állomásokra.
+
 ## AP dekódolás
 
 Ha egy jelölt a normál BP/OSD lépésben nem dekódolható (és legalább 5 Costas

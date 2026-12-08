@@ -2,6 +2,7 @@
 #include "MainWindow.h"
 #include "TxLevelWizard.h"
 #include "PskReporter.h"
+#include "MapWindow.h"
 #include "core/freqplan.hpp"
 
 #include "SettingsDialog.h"
@@ -205,6 +206,8 @@ void MainWindow::buildUi()
     auto* setup = menuBar()->addMenu(tr("&Beállítások"));
     setup->addAction(tr("Beállítások…"), QKeySequence(Qt::Key_F2), this, &MainWindow::openSettings);
     setup->addAction(tr("TX szint varázsló…"), this, &MainWindow::openTxLevelWizard);
+    auto* view = menuBar()->addMenu(tr("&Nézet"));
+    view->addAction(tr("Térkép"), QKeySequence(Qt::Key_F3), this, &MainWindow::openMap);
     auto* help = menuBar()->addMenu(tr("&Súgó"));
     help->addAction(tr("Billentyűparancsok"), this, [this] {
         QMessageBox::information(this, tr("Billentyűparancsok"),
@@ -551,6 +554,7 @@ void MainWindow::applySettings(bool reopenDevices)
     txLevel_->setValue(static_cast<int>(std::lround(settings_.txLevelDb * 10)));
     txLevelLabel_->setText(QString::asprintf("%.1f dB", settings_.txLevelDb));
     udp_->setTarget(settings_.udpHost, static_cast<quint16>(settings_.udpPort), settings_.udpEnabled);
+    updateMap();
     psk_->configure(settings_.pskEnabled, settings_.myCall, settings_.myGrid, settings_.pskAntenna);
     setDialFrequency(settings_.dialFreq, false);
     if (reopenDevices) {
@@ -689,6 +693,12 @@ void MainWindow::handleDecodes(qint64 slotStartMs, const std::vector<ft8::Decode
         r.isCq = pm.cq;
         r.toMe = !me.empty() && pm.to == me;
         r.fromDx = !seq_.dxCall().empty() && pm.from == seq_.dxCall();
+        if (pm.valid && !pm.from.empty() && pm.from.front() != '<') {
+            auto& hs = stations_[QString::fromStdString(pm.from)];
+            if (ft8::isGrid4(pm.extra))
+                hs.grid = QString::fromStdString(pm.extra);
+            hs.row = r;
+        }
         r.slotStart = first;
         first = false;
         rows.push_back(r);
@@ -710,6 +720,7 @@ void MainWindow::handleDecodes(qint64 slotStartMs, const std::vector<ft8::Decode
     if (live)
         checkTxCollision();
     model_->append(rows);
+    updateMap();
 
     // DT health: median of recent decodes.
     if (dtHistory_.size() > 200)
@@ -973,8 +984,55 @@ void MainWindow::logQso()
     }
 }
 
+void MainWindow::openMap()
+{
+    if (!mapWin_) {
+        mapWin_ = new MapWindow(this);
+        connect(mapWin_->map(), &MapWidget::stationActivated, this, [this](const QString& call) {
+            const auto it = stations_.constFind(call);
+            if (it != stations_.constEnd())
+                pickDecode(it->row);
+        });
+    }
+    mapWin_->show();
+    updateMap();
+    mapWin_->raise();
+    mapWin_->activateWindow();
+}
+
+void MainWindow::updateMap()
+{
+    if (!mapWin_ || !mapWin_->isVisible())
+        return;
+    auto* map = mapWin_->map();
+    map->setHome(settings_.myGrid);
+    const QString dx = QString::fromStdString(seq_.dxCall());
+    const std::string me = settings_.myCall.toUpper().toStdString();
+    QVector<MapStation> list;
+    list.reserve(stations_.size());
+    for (auto it = stations_.cbegin(); it != stations_.cend(); ++it) {
+        MapStation m;
+        m.call = it.key();
+        m.grid = it->grid;
+        if (m.call == dx && m.grid.isEmpty())
+            m.grid = QString::fromStdString(seq_.dxGrid());
+        if (m.grid.isEmpty())
+            continue;
+        const auto pm = ft8::parseMessage(it->row.text.toStdString());
+        m.snr = it->row.snr;
+        m.lastMs = it->row.slotUtc.toMSecsSinceEpoch();
+        m.cq = pm.cq;
+        m.toMe = !me.empty() && pm.to == me;
+        m.partner = !dx.isEmpty() && m.call == dx;
+        m.lastText = it->row.text;
+        list.push_back(m);
+    }
+    map->setStations(list);
+}
+
 void MainWindow::refreshQsoPanel()
 {
+    updateMap();
     const QString dx = QString::fromStdString(seq_.dxCall());
     if (!dxCallEdit_->hasFocus())
         dxCallEdit_->setText(dx);

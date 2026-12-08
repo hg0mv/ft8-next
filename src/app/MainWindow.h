@@ -9,6 +9,7 @@
 #include "core/qso.hpp"
 
 #include <QDateTime>
+#include <QHash>
 #include <QMainWindow>
 #include <QTimer>
 
@@ -82,6 +83,15 @@ private:
     WsjtxUdp* udp_ = nullptr;
     class PskReporter* psk_ = nullptr;
     QLabel* pskLabel_ = nullptr;
+    // Map: what we know about each station heard.
+    struct HeardStation {
+        QString grid;
+        DecodeRow row;   // last message from it
+    };
+    QHash<QString, HeardStation> stations_;
+    class MapWindow* mapWin_ = nullptr;
+    void openMap();
+    void updateMap();
     TimeSync* timeSync_ = nullptr;
 
     DecodeTableModel* model_ = nullptr;

@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/map">
+    <file alias="world.bin">../../data/map/world.bin</file>
+  </qresource>
+</RCC>

@@ -4,6 +4,7 @@ pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
 pkg_check_modules(HAMLIB REQUIRED IMPORTED_TARGET hamlib)
 
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
 
 add_executable(ft8next
   main.cpp
@@ -17,6 +18,9 @@ add_executable(ft8next
   TimeSync.cpp TimeSync.h
   TxLevelWizard.cpp TxLevelWizard.h
   PskReporter.cpp PskReporter.h
+  MapWidget.cpp MapWidget.h
+  MapWindow.cpp MapWindow.h
+  map.qrc
   ../audio/PipeWireAudio.cpp ../audio/PipeWireAudio.h
   ../rig/RigControl.cpp ../rig/RigControl.h
 )
