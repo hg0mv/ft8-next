@@ -13,6 +13,7 @@ public:
     void setRange(double fMin, double fMax);
     void setRxFreq(int hz);
     void setTxFreq(int hz);
+    void setSignalWidth(int hz) { signalWidth_ = hz; update(); }
     // Power spectrum in dB, bins spanning 0..binHz*size().
     void addLine(const std::vector<float>& db, double binHz);
     void addSlotMarker();
@@ -35,6 +36,7 @@ private:
 
     QImage image_;
     double fMin_ = 0, fMax_ = 3000;
+    int signalWidth_ = 50;   // Hz, width of the RX/TX markers
     int rx_ = 1500, tx_ = 1500;
     float floor_ = -10, span_ = 40;
     bool autoFloor_ = true;

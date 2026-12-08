@@ -6,19 +6,19 @@
 
 namespace ft8 {
 
-bool overlaps(int tx, int other, int guard)
+bool overlaps(int tx, int other, int guard, int width)
 {
     // Two signals [a, a+W) and [b, b+W) plus guard collide when |a-b| < W + guard.
-    return std::abs(tx - other) < kSignalWidthHz + guard;
+    return std::abs(tx - other) < width + guard;
 }
 
-std::optional<int> findClearFrequency(const std::vector<int>& occupied, int current, int lo, int hi, int guard)
+std::optional<int> findClearFrequency(const std::vector<int>& occupied, int current, int lo, int hi, int guard, int width)
 {
-    hi -= kSignalWidthHz;   // tone 0 must leave room for the whole signal
+    hi -= width;   // tone 0 must leave room for the whole signal
     if (hi < lo)
         return std::nullopt;
     auto clear = [&](int f) {
-        return std::none_of(occupied.begin(), occupied.end(), [&](int o) { return overlaps(f, o, guard); });
+        return std::none_of(occupied.begin(), occupied.end(), [&](int o) { return overlaps(f, o, guard, width); });
     };
     // Walk outwards from the current frequency in 5 Hz steps; the first clear
     // spot is the nearest one. Prefer staying put if already clear.

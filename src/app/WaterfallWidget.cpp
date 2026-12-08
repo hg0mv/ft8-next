@@ -130,9 +130,9 @@ void WaterfallWidget::paintEvent(QPaintEvent*)
     if (!image_.isNull())
         p.drawImage(0, scaleHeight_, image_);
 
-    // Markers: FT8 signals are 50 Hz wide starting at the marker frequency.
+    // Markers: a signal is signalWidth_ Hz wide starting at the marker frequency.
     auto marker = [&](int hz, QColor c, int y0, int y1) {
-        const int x0 = freqToX(hz), x1 = freqToX(hz + 50);
+        const int x0 = freqToX(hz), x1 = freqToX(hz + signalWidth_);
         c.setAlpha(200);
         p.setPen(QPen(c, 2));
         p.drawLine(x0, y0, x0, y1);

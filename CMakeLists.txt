@@ -23,6 +23,9 @@ add_library(ft8core STATIC
   src/core/message.cpp
   src/core/synth.cpp
   src/core/decoder.cpp
+  src/core/ap.cpp
+  src/core/ft4.cpp
+  src/core/ft4decoder.cpp
   src/core/wav.cpp
   src/core/qso.cpp
   src/core/txlevel.cpp

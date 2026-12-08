@@ -16,6 +16,7 @@ void AppSettings::load()
     rig.pttMethod = s.value("rig/ptt", "CAT").toString();
     rig.pttPort = s.value("rig/pttPort").toString();
     dialFreq = s.value("radio/dialFreq", dialFreq).toDouble();
+    mode = s.value("radio/mode", mode).toString() == "FT4" ? "FT4" : "FT8";
     rxFreq = s.value("radio/rxFreq", rxFreq).toInt();
     txFreq = s.value("radio/txFreq", txFreq).toInt();
     holdTxFreq = s.value("radio/holdTx", holdTxFreq).toBool();
@@ -46,6 +47,7 @@ void AppSettings::save() const
     s.setValue("rig/ptt", rig.pttMethod);
     s.setValue("rig/pttPort", rig.pttPort);
     s.setValue("radio/dialFreq", dialFreq);
+    s.setValue("radio/mode", mode);
     s.setValue("radio/rxFreq", rxFreq);
     s.setValue("radio/txFreq", txFreq);
     s.setValue("radio/holdTx", holdTxFreq);

@@ -10,6 +10,7 @@ struct AppSettings {
     QString audioOut;
     RigSettings rig;
     double dialFreq = 14074000;
+    QString mode = "FT8";       // "FT8" or "FT4"
     int rxFreq = 1500;
     int txFreq = 1500;
     bool holdTxFreq = false;

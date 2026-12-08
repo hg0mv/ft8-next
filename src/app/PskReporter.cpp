@@ -91,7 +91,7 @@ void PskReporter::addSpot(const QString& call, const QString& locator, quint64 f
     s.locator = locator.toStdString();
     s.frequencyHz = static_cast<uint32_t>(frequencyHz);
     s.snr = snr;
-    s.mode = "FT8";
+    s.mode = mode_.toStdString();
     s.timeUtc = static_cast<uint32_t>(utcMs / 1000);
     queue_.push_back(s);
     if (static_cast<int>(queue_.size()) >= ft8::PskReporterPacket::kMaxSpotsPerPacket)

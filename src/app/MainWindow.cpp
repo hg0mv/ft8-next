@@ -54,7 +54,8 @@
 
 namespace {
 
-constexpr double kDecodeAtSec = 14.4;   // decode point inside the 15 s slot
+constexpr double kDecodeAtSec = 14.4;      // FT8 decode point inside the 15 s period
+constexpr double kFt4DecodeAtSec = 6.7;    // FT4: signals end by ~6.5 s, TX starts at 7.5 + 0.5 s
 constexpr int kWfFft = 4096;
 
 struct BandPreset {
@@ -64,6 +65,10 @@ struct BandPreset {
 const BandPreset kBands[] = {{"160 m", 1840000},  {"80 m", 3573000},   {"60 m", 5357000},  {"40 m", 7074000},
                              {"30 m", 10136000},  {"20 m", 14074000},  {"17 m", 18100000}, {"15 m", 21074000},
                              {"12 m", 24915000},  {"10 m", 28074000},  {"6 m", 50313000},  {"2 m", 144174000}};
+// Customary FT4 dial frequencies (no established FT4 channel on 160 m / 60 m).
+const BandPreset kFt4Bands[] = {{"80 m", 3575000},   {"40 m", 7047500},   {"30 m", 10140000}, {"20 m", 14080000},
+                                {"17 m", 18104000},  {"15 m", 21140000},  {"12 m", 24919000}, {"10 m", 28180000},
+                                {"6 m", 50318000},   {"2 m", 144170000}};
 
 qint64 utcNowMs()
 {
@@ -92,6 +97,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 {
     settings_.load();
     decoder_ = std::make_unique<ft8::Decoder>();
+    ft4Decoder_ = std::make_unique<ft8::Ft4Decoder>();
     audio_ = new PipeWireAudio(this);
     rig_ = new RigControl(this);
     udp_ = new WsjtxUdp(this);
@@ -151,7 +157,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
         r.text = msg;
         r.snr = snr;
         r.freq = static_cast<int>(df);
-        r.slotUtc = QDateTime::fromMSecsSinceEpoch((utcNowMs() / 15000 - 1) * 15000, Qt::UTC);
+        r.slotUtc = QDateTime::fromMSecsSinceEpoch((utcNowMs() / periodMs() - 1) * periodMs(), Qt::UTC);
         pickDecode(r);
     });
     connect(udp_, &WsjtxUdp::haltRequested, this, [this] { setTxEnabled(false); });
@@ -224,9 +230,12 @@ void MainWindow::buildUi()
     auto* top = new QWidget;
     auto* topL = new QHBoxLayout(top);
     topL->setContentsMargins(6, 4, 6, 4);
+    modeCombo_ = new QComboBox;
+    modeCombo_->addItems({"FT8", "FT4"});
+    modeCombo_->setToolTip(tr("FT8: 15 s-os periódus, a legérzékenyebb.\nFT4: 7,5 s-os periódus, gyorsabb (versenyekhez), kb. 3,5 dB-lel kevésbé érzékeny."));
+    connect(modeCombo_, &QComboBox::activated, this, [this](int i) { setMode(modeCombo_->itemText(i), true); });
     bandCombo_ = new QComboBox;
-    for (const auto& b : kBands)
-        bandCombo_->addItem(b.name, b.hz);
+    fillBandCombo();
     connect(bandCombo_, &QComboBox::activated, this, [this](int i) { setDialFrequency(bandCombo_->itemData(i).toDouble(), true); });
     freqLabel_ = new QLabel;
     QFont ff = freqLabel_->font();
@@ -253,6 +262,9 @@ void MainWindow::buildUi()
     levelBar_->setFormat(tr("%v dBFS"));
     levelBar_->setMaximumWidth(160);
     levelBar_->setToolTip(tr("Bemeneti jelszint. Zajban kb. −40…−25 dBFS az ideális."));
+    topL->addWidget(new QLabel(tr("Mód:")));
+    topL->addWidget(modeCombo_);
+    topL->addSpacing(8);
     topL->addWidget(new QLabel(tr("Sáv:")));
     topL->addWidget(bandCombo_);
     topL->addWidget(freqLabel_);
@@ -408,8 +420,8 @@ void MainWindow::buildUi()
         txLevelLabel_->setText(QString::asprintf("%.1f dB", settings_.txLevelDb));
     });
 
-    txEven_ = new QRadioButton(tr("Páros (00/30)"));
-    txOdd_ = new QRadioButton(tr("Páratlan (15/45)"));
+    txEven_ = new QRadioButton(tr("Páros"));
+    txOdd_ = new QRadioButton(tr("Páratlan"));
     txEven_->setChecked(true);
     connect(txEven_, &QRadioButton::toggled, this, [this] { checkTxCollision(); });
     auto* parity = new QButtonGroup(this);
@@ -547,6 +559,8 @@ void MainWindow::applySettings(bool reopenDevices)
     opt.minFreq = static_cast<float>(settings_.decoderMinFreq);
     opt.maxFreq = static_cast<float>(settings_.decoderMaxFreq);
     decoder_->setOptions(opt);
+    ft4Decoder_->setOptions(opt);
+    setMode(settings_.mode, false);
     waterfall_->setRange(std::max(0.0, settings_.decoderMinFreq - 100), settings_.decoderMaxFreq + 100);
     rxSpin_->setValue(settings_.rxFreq);
     txSpin_->setValue(settings_.txFreq);
@@ -570,10 +584,73 @@ void MainWindow::applySettings(bool reopenDevices)
     refreshQsoPanel();
 }
 
+double MainWindow::decodeAtSec() const
+{
+    return isFt4() ? kFt4DecodeAtSec : kDecodeAtSec;
+}
+
+std::vector<ft8::Decode> MainWindow::runDecoder(const float* samples, int count)
+{
+    return isFt4() ? ft4Decoder_->decode(samples, count, &hashes_) : decoder_->decode(samples, count, &hashes_);
+}
+
+void MainWindow::fillBandCombo()
+{
+    QSignalBlocker b(bandCombo_);
+    bandCombo_->clear();
+    if (isFt4())
+        for (const auto& p : kFt4Bands)
+            bandCombo_->addItem(p.name, p.hz);
+    else
+        for (const auto& p : kBands)
+            bandCombo_->addItem(p.name, p.hz);
+}
+
+// Switch between FT8 and FT4. With retune, a dial sitting on one mode's
+// channel moves to the other mode's channel on the same band.
+void MainWindow::setMode(const QString& mode, bool retune)
+{
+    const QString m = mode == "FT4" ? "FT4" : "FT8";
+    {
+        QSignalBlocker b(modeCombo_);
+        modeCombo_->setCurrentText(m);
+    }
+    if (m == currentMode_)
+        return;
+    const QString band = bandCombo_->currentIndex() >= 0 ? bandCombo_->currentText() : QString();
+    settings_.mode = m;
+    currentMode_ = m;
+    fillBandCombo();
+    slotBar_->setRange(0, static_cast<int>(periodMs() / 100));
+    waterfall_->setSignalWidth(isFt4() ? ft8::kFt4SignalWidthHz : ft8::kSignalWidthHz);
+    txEven_->setText(isFt4() ? tr("Páros (00/15/30/45)") : tr("Páros (00/30)"));
+    txOdd_->setText(isFt4() ? tr("Páratlan (07,5/22,5/…)") : tr("Páratlan (15/45)"));
+    udp_->setMode(m);
+    psk_->setMode(m);
+    // Period indices and history of the other mode mean nothing now.
+    if (transmitting_)
+        stopTransmission(false);
+    setTxEnabled(false);
+    lastSlot_ = decodedSlot_ = txSlot_ = -1;
+    heard_.clear();
+    if (retune) {
+        const int i = bandCombo_->findText(band);
+        if (i >= 0)
+            setDialFrequency(bandCombo_->itemData(i).toDouble(), true);
+        else
+            setDialFrequency(settings_.dialFreq, false);
+        settings_.save();
+        statusBar()->showMessage(m == "FT4" ? tr("FT4 mód: 7,5 s-os periódusok") : tr("FT8 mód: 15 s-os periódusok"), 6000);
+    } else {
+        setDialFrequency(settings_.dialFreq, false);
+    }
+    sendUdpStatus();
+}
+
 void MainWindow::setDialFrequency(double hz, bool commandRig)
 {
     settings_.dialFreq = hz;
-    freqLabel_->setText(QString::asprintf("%.3f MHz", hz / 1e6));
+    freqLabel_->setText(QString::asprintf(std::fmod(hz, 1000.0) != 0.0 ? "%.4f MHz" : "%.3f MHz", hz / 1e6));
     int best = -1;
     for (int i = 0; i < bandCombo_->count(); ++i)
         if (std::fabs(bandCombo_->itemData(i).toDouble() - hz) < 30000)
@@ -586,8 +663,8 @@ void MainWindow::setDialFrequency(double hz, bool commandRig)
 void MainWindow::tick()
 {
     const qint64 now = utcNowMs();
-    const qint64 slot = now / 15000;
-    const qint64 slotStart = slot * 15000;
+    const qint64 slot = now / periodMs();
+    const qint64 slotStart = slot * periodMs();
     const double sec = (now - slotStart) / 1000.0;
 
     clockLabel_->setText(QDateTime::fromMSecsSinceEpoch(now, Qt::UTC).toString("HH:mm:ss") + " UTC");
@@ -606,7 +683,7 @@ void MainWindow::tick()
         lastWaterfallMs_ = now;
         updateWaterfall();
     }
-    if (sec >= kDecodeAtSec && decodedSlot_ != slot && audio_->isConnected()) {
+    if (sec >= decodeAtSec() && decodedSlot_ != slot && audio_->isConnected()) {
         decodedSlot_ = slot;
         if (txSlot_ != slot)   // we cannot hear while transmitting
             startDecode(slotStart);
@@ -645,16 +722,19 @@ void MainWindow::startDecode(qint64 slotStartMs)
                            st != ft8::QsoSequencer::Step::CallingCq;
         opt.apDxCall = inQso ? seq_.dxCall() : std::string();
         decoder_->setOptions(opt);
+        ft4Decoder_->setOptions(opt);
     }
     auto samples = std::make_shared<std::vector<float>>();
-    const int missing = audio_->readCaptured(slotStartMs, static_cast<int>(kDecodeAtSec * ft8::kSampleRate), *samples);
+    const int missing = audio_->readCaptured(slotStartMs, static_cast<int>(decodeAtSec() * ft8::kSampleRate), *samples);
     lastSlotAudio_ = samples;
     lastSlotStartMs_ = slotStartMs;
     QPointer<MainWindow> self(this);
-    QThreadPool::globalInstance()->start([this, self, samples, slotStartMs, missing] {
+    const bool ft4 = isFt4();
+    QThreadPool::globalInstance()->start([this, self, samples, slotStartMs, missing, ft4] {
         QElapsedTimer t;
         t.start();
-        auto res = decoder_->decode(samples->data(), static_cast<int>(samples->size()), &hashes_);
+        auto res = ft4 ? ft4Decoder_->decode(samples->data(), static_cast<int>(samples->size()), &hashes_)
+                       : decoder_->decode(samples->data(), static_cast<int>(samples->size()), &hashes_);
         const qint64 ms = t.elapsed();
         decoding_ = false;
         if (!self)
@@ -798,8 +878,8 @@ void MainWindow::setTxEnabled(bool on)
 
 void MainWindow::maybeStartTx(qint64 slotStartMs, double sec)
 {
-    const qint64 slot = slotStartMs / 15000;
-    if (transmitting_ || !txEnabled_ || txSlot_ == slot || sec > 2.0)
+    const qint64 slot = slotStartMs / periodMs();
+    if (transmitting_ || !txEnabled_ || txSlot_ == slot || sec > (isFt4() ? 1.0 : 2.0))
         return;
     const int wanted = txEven_->isChecked() ? 0 : 1;
     if (slotParity(slotStartMs) != wanted)
@@ -825,8 +905,8 @@ void MainWindow::startTransmission(const QString& message, double delaySec)
         setTxEnabled(false);
         return;
     }
-    const auto tones = ft8::payloadToTones(*payload);
-    auto wave = ft8::synthesize(tones, settings_.txFreq, audio_->playbackRate());
+    auto wave = isFt4() ? ft8::ft4::synthesize(ft8::ft4::payloadToTones(*payload), settings_.txFreq, audio_->playbackRate())
+                        : ft8::synthesize(ft8::payloadToTones(*payload), settings_.txFreq, audio_->playbackRate());
     const int pad = static_cast<int>(delaySec * audio_->playbackRate());
     wave.insert(wave.begin(), pad, 0.0f);
     transmitting_ = true;
@@ -835,7 +915,7 @@ void MainWindow::startTransmission(const QString& message, double delaySec)
     audio_->play(std::move(wave), static_cast<float>(std::pow(10.0, settings_.txLevelDb / 20.0)));
 
     DecodeRow r;
-    r.slotUtc = QDateTime::fromMSecsSinceEpoch((utcNowMs() / 15000) * 15000, Qt::UTC);
+    r.slotUtc = QDateTime::fromMSecsSinceEpoch((utcNowMs() / periodMs()) * periodMs(), Qt::UTC);
     r.freq = settings_.txFreq;
     r.text = message;
     r.transmitted = true;
@@ -906,7 +986,8 @@ void MainWindow::pickClearTxFrequency()
         if (h.slotMs >= since && slotParity(h.slotMs) == wanted)
             occ.push_back(h.freq);
     const auto f = ft8::findClearFrequency(occ, settings_.txFreq, static_cast<int>(settings_.decoderMinFreq),
-                                           static_cast<int>(settings_.decoderMaxFreq));
+                                           static_cast<int>(settings_.decoderMaxFreq), 10,
+                                           isFt4() ? ft8::kFt4SignalWidthHz : ft8::kSignalWidthHz);
     if (!f) {
         statusBar()->showMessage(tr("Nincs elég széles szabad hely a sávban."), 6000);
         return;
@@ -929,7 +1010,7 @@ void MainWindow::checkTxCollision()
     QStringList who;
     if (last >= 0)
         for (const auto& h : heard_)
-            if (h.slotMs == last && ft8::overlaps(settings_.txFreq, h.freq))
+            if (h.slotMs == last && ft8::overlaps(settings_.txFreq, h.freq, 10, isFt4() ? ft8::kFt4SignalWidthHz : ft8::kSignalWidthHz))
                 who << QString("%1 Hz: %2").arg(h.freq).arg(h.text);
     if (who.isEmpty()) {
         txSpin_->setStyleSheet(QString());
@@ -973,6 +1054,7 @@ void MainWindow::logQso()
     q.on = qsoStart_.isValid() ? qsoStart_ : QDateTime::currentDateTimeUtc();
     q.off = QDateTime::currentDateTimeUtc();
     q.freqHz = settings_.dialFreq + settings_.txFreq;
+    q.mode = settings_.mode;
     QString adif;
     if (logger_.append(q, &adif)) {
         statusBar()->showMessage(tr("QSO naplózva: %1 (%2)").arg(q.call, AdifLogger::bandFor(q.freqHz)), 10000);
@@ -1119,14 +1201,14 @@ void MainWindow::decodeFile(const QString& path)
         return;
     }
     const auto audio = ft8::resample(w.samples, w.sampleRate, ft8::kSampleRate);
-    const auto res = decoder_->decode(audio.data(), static_cast<int>(audio.size()), &hashes_);
+    const auto res = runDecoder(audio.data(), static_cast<int>(audio.size()));
     // Use the file's slot time if the name looks like WSJT-X style "YYMMDD_HHMMSS.wav".
     QDateTime t = QDateTime::fromString(QFileInfo(path).completeBaseName().right(13), "yyMMdd_HHmmss");
     if (t.isValid()) {
         t = t.addYears(100);
         t.setTimeSpec(Qt::UTC);
     } else {
-        t = QDateTime::fromMSecsSinceEpoch((utcNowMs() / 15000) * 15000, Qt::UTC);
+        t = QDateTime::fromMSecsSinceEpoch((utcNowMs() / periodMs()) * periodMs(), Qt::UTC);
     }
     handleDecodes(t.toMSecsSinceEpoch(), res, false);
     statusBar()->showMessage(tr("%1: %2 dekód").arg(QFileInfo(path).fileName()).arg(res.size()), 8000);

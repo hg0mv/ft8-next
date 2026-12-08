@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // FT-8 Next core unit tests (no external framework).
 #include "core/decoder.hpp"
+#include "core/ft4.hpp"
+#include "core/ft4decoder.hpp"
 #include "core/ldpc.hpp"
 #include "core/message.hpp"
 #include "core/qso.hpp"
@@ -473,8 +475,87 @@ static void testGeo()
     CHECK(std::fabs(sun.lon) < 3.0);
 }
 
+// FT4: frame layout, scrambling, and an encode -> synthesize -> decode round
+// trip with overlapping signals, plus AP on a weak RR73.
+static void testFt4()
+{
+    const auto p = *packMessage("CQ HG0MV KN07");
+    CHECK(ft4::scramble(ft4::scramble(p)) == p);
+    const auto cw = ft4::encodeCodeword(p);
+    CHECK(parityErrors(cw) == 0 && crcMatches(cw));
+    const auto t = ft4::codewordToTones(cw);
+    CHECK(t[0] == 0 && t[104] == 0);
+    for (int g = 0; g < 4; ++g)
+        for (int i = 0; i < 4; ++i)
+            CHECK(t[ft4::kSyncPos[g] + i] == ft4::kCostas[g][i]);
+    for (int v : t)
+        CHECK(v < 4);
+    CHECK(ft4::synthesize(t, 1000.0).size() == size_t(ft4::kNumSymbols * ft4::kSymbolSamples));
+
+    std::mt19937 rng(4);
+    std::vector<float> slot(ft4::kSlotSamples, 0.0f);
+    const std::vector<std::pair<std::string, double>> msgs = {
+        {"CQ HG0MV KN07", 800.0}, {"SP6AXW HG0MV -05", 1500.0}, {"HG0MV SP6AXW R-11", 1560.0}, {"CQ TEST DL1ABC JO62", 2300.0}};
+    for (const auto& [text, f] : msgs) {
+        auto w = ft4::synthesize(ft4::payloadToTones(*packMessage(text)), f);
+        for (size_t i = 0; i < w.size(); ++i)
+            slot[6000 + i] += 0.05f * w[i];
+    }
+    std::normal_distribution<float> noise(0.0f, 0.05f);
+    for (auto& v : slot)
+        v += noise(rng);
+    Ft4Decoder dec;
+    const auto res = dec.decode(slot.data(), static_cast<int>(slot.size()));
+    for (const auto& [text, f] : msgs) {
+        bool found = false;
+        for (const auto& d : res)
+            if (d.text == text && std::fabs(d.freq - f) < 2.0 && std::fabs(d.dt) < 0.03)
+                found = true;
+        if (!found) {
+            std::fprintf(stderr, "FAIL FT4 decode missing: %s\n", text.c_str());
+            ++failures;
+        }
+    }
+    CHECK(res.size() == msgs.size());
+
+    // AP: weak RR73 from the QSO partner.
+    const std::string msg = "HG0MV R4ZZ RR73";
+    const auto wave = ft4::synthesize(ft4::payloadToTones(*packMessage(msg)), 1234.0);
+    const double sigma = 0.05, snrDb = -18.5;
+    const double amp = std::sqrt(2.0 * sigma * sigma * 2500.0 / 6000.0 * std::pow(10.0, snrDb / 10.0));
+    DecoderOptions plainOpt;
+    plainOpt.apEnabled = false;
+    DecoderOptions apOpt;
+    apOpt.apMyCall = "HG0MV";
+    apOpt.apDxCall = "R4ZZ";
+    Ft4Decoder plain(plainOpt), ap(apOpt);
+    int nPlain = 0, nAp = 0;
+    for (int k = 0; k < 20; ++k) {
+        std::mt19937 r2(500 + k);
+        std::normal_distribution<float> n2(0.0f, static_cast<float>(sigma));
+        std::vector<float> s2(ft4::kSlotSamples);
+        for (auto& v : s2)
+            v = n2(r2);
+        for (size_t i = 0; i < wave.size(); ++i)
+            s2[6000 + i] += static_cast<float>(amp * wave[i]);
+        for (const auto& d : plain.decode(s2.data(), static_cast<int>(s2.size())))
+            nPlain += d.text == msg;
+        for (const auto& d : ap.decode(s2.data(), static_cast<int>(s2.size()))) {
+            if (d.text == msg)
+                ++nAp;
+            else {
+                std::fprintf(stderr, "FAIL unexpected FT4 AP decode: %s\n", d.text.c_str());
+                ++failures;
+            }
+        }
+    }
+    std::printf("FT4 AP at %.1f dB: plain %d/20, with AP %d/20\n", snrDb, nPlain, nAp);
+    CHECK(nAp >= nPlain + 5);
+}
+
 int main()
 {
+    testFt4();
     testGeo();
     testUsbTopology();
     testPskReporter();
