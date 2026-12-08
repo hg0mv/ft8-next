@@ -134,6 +134,21 @@ TxLevelWizard::TxLevelWizard(PipeWireAudio* audio, RigControl* rig, double txFre
 
 TxLevelWizard::~TxLevelWizard() { stopCarrier(); }
 
+void TxLevelWizard::fitLabels()
+{
+    // Word-wrapped labels report their height for the width the layout first
+    // guessed; recompute for the real width so no line is cut off.
+    for (QLabel* l : {intro_, status_})
+        l->setMinimumHeight(l->heightForWidth(l->width()));
+    adjustSize();
+}
+
+void TxLevelWizard::showEvent(QShowEvent* e)
+{
+    QDialog::showEvent(e);
+    QTimer::singleShot(0, this, &TxLevelWizard::fitLabels);
+}
+
 double TxLevelWizard::levelDb() const { return level_->value() / 10.0; }
 
 void TxLevelWizard::reject()
@@ -297,10 +312,15 @@ void TxLevelWizard::finishSearch()
     case R::AlcKnee:
         msg = tr("Kész: %1. Ennél 1 dB-lel feljebb kezdett működni az ALC, ezért ennyivel alatta maradtunk.").arg(fmtDb(db));
         break;
-    case R::PowerPlateau:
-        msg = tr("Kész: %1. A rádió nem adott ALC értéket; ezen a szinten éri el a teljesítmény a csúcs kb. 90 %-át, "
-                 "fölötte már nem nő.").arg(fmtDb(db));
+    case R::PowerPlateau: {
+        const auto& ss = search_->samples();
+        const bool hadAlc = std::any_of(ss.begin(), ss.end(), [](const ft8::TxMeterSample& x) { return x.alc.has_value(); });
+        msg = hadAlc ? tr("Kész: %1. Ezen a szinten éri el a teljesítmény a csúcs kb. 90 %-át; fölötte már nem nő, "
+                          "csak torzulna a jel (az ALC ennél még alig mozdult).").arg(fmtDb(db))
+                     : tr("Kész: %1. A rádió nem adott ALC értéket; ezen a szinten éri el a teljesítmény a csúcs kb. "
+                          "90 %-át, fölötte már nem nő.").arg(fmtDb(db));
         break;
+    }
     case R::MaxDrive:
         msg = tr("A teljes digitális szinten (0 dB) sem lépett működésbe az ALC és nem telítődött a kimenet. "
                  "Emeld a hangszintet a rendszerben (pavucontrol / a rádió USB hangkártyájának hangereje) vagy a rádió "
@@ -324,6 +344,7 @@ void TxLevelWizard::finishSearch()
         break;
     }
     status_->setText(msg);
+    fitLabels();
     const bool ok = search_->state() == ft8::TxLevelSearch::State::Done;
     if (ok || search_->reason() == R::TooHotAtMin)
         setGain(db);

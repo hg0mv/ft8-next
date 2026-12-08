@@ -29,6 +29,7 @@ public:
 
 protected:
     void reject() override;
+    void showEvent(QShowEvent* e) override;
 
 private:
     void startAuto();
@@ -39,6 +40,7 @@ private:
     void finishSearch();
     void setGain(double db);
     void updateLevelLabel();
+    void fitLabels();
 
     PipeWireAudio* audio_;
     RigControl* rig_;
