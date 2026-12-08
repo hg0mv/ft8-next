@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "MainWindow.h"
 #include "TxLevelWizard.h"
+#include "core/freqplan.hpp"
 
 #include "SettingsDialog.h"
 #include "TimeSync.h"
@@ -381,6 +382,7 @@ void MainWindow::buildUi()
     connect(txSpin_, &QSpinBox::valueChanged, this, [this](int v) {
         settings_.txFreq = v;
         waterfall_->setTxFreq(v);
+        checkTxCollision();
     });
     holdTx_ = new QCheckBox(tr("TX frekvencia rögzítése"));
     connect(holdTx_, &QCheckBox::toggled, this, [this](bool on) { settings_.holdTxFreq = on; });
@@ -396,6 +398,7 @@ void MainWindow::buildUi()
     txEven_ = new QRadioButton(tr("Páros (00/30)"));
     txOdd_ = new QRadioButton(tr("Páratlan (15/45)"));
     txEven_->setChecked(true);
+    connect(txEven_, &QRadioButton::toggled, this, [this] { checkTxCollision(); });
     auto* parity = new QButtonGroup(this);
     parity->addButton(txEven_);
     parity->addButton(txOdd_);
@@ -439,6 +442,11 @@ void MainWindow::buildUi()
     tp->addWidget(new QLabel(tr("TX:")), 1, 0);
     tp->addWidget(txSpin_, 1, 1);
     tp->addWidget(holdTx_, 2, 0, 1, 2);
+    clearTxBtn_ = new QPushButton(tr("Szabad hely"));
+    clearTxBtn_->setToolTip(tr("A TX frekvenciát a legközelebbi olyan helyre teszi, ahol az utolsó két percben "
+                               "senki nem adott a te periódusodban."));
+    connect(clearTxBtn_, &QPushButton::clicked, this, &MainWindow::pickClearTxFrequency);
+    tp->addWidget(clearTxBtn_, 2, 2);
     tp->addWidget(txEven_, 0, 2);
     tp->addWidget(txOdd_, 1, 2);
     tp->addWidget(new QLabel(tr("Adási szint:")), 3, 0);
@@ -676,7 +684,15 @@ void MainWindow::handleDecodes(qint64 slotStartMs, const std::vector<ft8::Decode
         if (live)
             udp_->sendDecode(slotUtc.time(), r.snr, r.dt, static_cast<quint32>(r.freq), r.text);
         dtHistory_.push_back(d.dt);
+        if (live)
+            heard_.push_back({slotStartMs, r.freq, r.text});
     }
+    // Keep two minutes.
+    heard_.erase(std::remove_if(heard_.begin(), heard_.end(),
+                                [&](const Heard& h) { return h.slotMs < slotStartMs - 120000; }),
+                 heard_.end());
+    if (live)
+        checkTxCollision();
     model_->append(rows);
 
     // DT health: median of recent decodes.
@@ -851,6 +867,52 @@ void MainWindow::toggleTune(bool on)
     } else if (tuning_) {
         stopTransmission(false);
     }
+}
+
+void MainWindow::pickClearTxFrequency()
+{
+    const int wanted = txEven_->isChecked() ? 0 : 1;
+    // Tone-0 frequencies of stations that transmit in the same period as we do.
+    std::vector<int> occ;
+    const qint64 since = utcNowMs() - 120000;
+    for (const auto& h : heard_)
+        if (h.slotMs >= since && slotParity(h.slotMs) == wanted)
+            occ.push_back(h.freq);
+    const auto f = ft8::findClearFrequency(occ, settings_.txFreq, static_cast<int>(settings_.decoderMinFreq),
+                                           static_cast<int>(settings_.decoderMaxFreq));
+    if (!f) {
+        statusBar()->showMessage(tr("Nincs elég széles szabad hely a sávban."), 6000);
+        return;
+    }
+    holdTx_->setChecked(true);
+    txSpin_->setValue(*f);
+    checkTxCollision();
+    statusBar()->showMessage(tr("TX frekvencia: %1 Hz (szabad hely, rögzítve)").arg(*f), 6000);
+}
+
+void MainWindow::checkTxCollision()
+{
+    // Only the most recent slot of our own period counts: that is who we
+    // would be talking over next time.
+    const int wanted = txEven_->isChecked() ? 0 : 1;
+    qint64 last = -1;
+    for (const auto& h : heard_)
+        if (slotParity(h.slotMs) == wanted)
+            last = std::max(last, h.slotMs);
+    QStringList who;
+    if (last >= 0)
+        for (const auto& h : heard_)
+            if (h.slotMs == last && ft8::overlaps(settings_.txFreq, h.freq))
+                who << QString("%1 Hz: %2").arg(h.freq).arg(h.text);
+    if (who.isEmpty()) {
+        txSpin_->setStyleSheet(QString());
+        txSpin_->setToolTip(QString());
+        return;
+    }
+    txSpin_->setStyleSheet("QSpinBox { color: #ff8080; font-weight: bold }");
+    txSpin_->setToolTip(tr("Valaki a TX frekvenciádon ad a te periódusodban:\n%1\nA „Szabad hely” gomb arrébb tesz.")
+                            .arg(who.join("\n")));
+    statusBar()->showMessage(tr("Foglalt a TX frekvencia (%1) – „Szabad hely” gomb").arg(who.first()), 8000);
 }
 
 void MainWindow::openTxLevelWizard()
