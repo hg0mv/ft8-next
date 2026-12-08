@@ -104,7 +104,7 @@ Csak hivatalos 77 bites üzenettípusokat küldünk.
 | Wayland/HiDPI (töredék skálázás), sötét téma, betűméret | kész |
 | ADIF napló, WSJT-X UDP (Heartbeat, Status, Decode, Reply, Halt, QSOLogged) | kész |
 | AP (a priori) dekódolás: CQ, saját hívójel, saját + partner hívójel, RRR/73/RR73 | kész (lásd lent) |
-| PSK Reporter feltöltés | P0b |
+| PSK Reporter feltöltés (IPFIX, `core/pskreporter`, 5 percenként, óránként egyszer hívójelenként és sávonként) | kész |
 | Időszinkron-ellenőrzés, első indítási beállítás | kész (alapszint) |
 | Rig és USB hangkártya automatikus párosítása (ugyanaz az USB hub) | P0b |
 
@@ -139,7 +139,7 @@ egy WSJT-X listában nem szereplő, de hihető `CQ R7NO KN98` jött ki AP-vel.
 
 ## Következő lépések
 
-* **P0b:** PSK Reporter (IPFIX), rig–hangkártya
+* **P0b:** rig–hangkártya
   párosítás, tesztelés valós
   rádiókkal (IC-7300, FT-710, …).
 * **P1:** FT4, riasztások (új DXCC/lokátor/sáv, LoTW-felhasználó), térkép,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "MainWindow.h"
 #include "TxLevelWizard.h"
+#include "PskReporter.h"
 #include "core/freqplan.hpp"
 
 #include "SettingsDialog.h"
@@ -93,6 +94,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     audio_ = new PipeWireAudio(this);
     rig_ = new RigControl(this);
     udp_ = new WsjtxUdp(this);
+    psk_ = new PskReporter(this);
+    pskLabel_ = new QLabel;
+    pskLabel_->setStyleSheet("color: gray");
+    connect(psk_, &PskReporter::statusChanged, this, [this](const QString& t) { pskLabel_->setText(t); });
     timeSync_ = new TimeSync(this);
 
     wfIn_ = fftwf_alloc_real(kWfFft);
@@ -101,6 +106,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
         fftwf_plan_dft_r2c_1d(kWfFft, wfIn_, static_cast<fftwf_complex*>(wfOut_), FFTW_ESTIMATE));
 
     buildUi();
+    statusBar()->addPermanentWidget(pskLabel_);
     applyTheme();
     applySettings(true);
 
@@ -189,6 +195,10 @@ void MainWindow::buildUi()
     file->addAction(tr("Utolsó vételi szelet mentése WAV-ba…"), this, &MainWindow::saveLastSlot);
     file->addAction(tr("Napló mappájának megnyitása"), this, [this] {
         QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(logger_.path()).absolutePath()));
+    });
+    file->addAction(tr("PSK Reporter térkép: ki hall engem?"), this, [this] {
+        QDesktopServices::openUrl(QUrl("https://pskreporter.info/pskmap.html?preset&callsign=" +
+                                       QUrl::toPercentEncoding(settings_.myCall.toUpper()) + "&timerange=3600"));
     });
     file->addSeparator();
     file->addAction(tr("Kilépés"), QKeySequence::Quit, this, &QWidget::close);
@@ -541,6 +551,7 @@ void MainWindow::applySettings(bool reopenDevices)
     txLevel_->setValue(static_cast<int>(std::lround(settings_.txLevelDb * 10)));
     txLevelLabel_->setText(QString::asprintf("%.1f dB", settings_.txLevelDb));
     udp_->setTarget(settings_.udpHost, static_cast<quint16>(settings_.udpPort), settings_.udpEnabled);
+    psk_->configure(settings_.pskEnabled, settings_.myCall, settings_.myGrid, settings_.pskAntenna);
     setDialFrequency(settings_.dialFreq, false);
     if (reopenDevices) {
         if (audio_->isConnected()) {
@@ -686,6 +697,11 @@ void MainWindow::handleDecodes(qint64 slotStartMs, const std::vector<ft8::Decode
         dtHistory_.push_back(d.dt);
         if (live)
             heard_.push_back({slotStartMs, r.freq, r.text});
+        // PSK Reporter: the sending station, with its locator when the message carries one.
+        if (live && !d.apType && pm.valid && !pm.from.empty() && settings_.dialFreq > 0)
+            psk_->addSpot(QString::fromStdString(pm.from),
+                          ft8::isGrid4(pm.extra) ? QString::fromStdString(pm.extra) : QString(),
+                          static_cast<quint64>(std::llround(settings_.dialFreq + d.freq)), r.snr, slotStartMs);
     }
     // Keep two minutes.
     heard_.erase(std::remove_if(heard_.begin(), heard_.end(),
@@ -1077,5 +1093,6 @@ void MainWindow::closeEvent(QCloseEvent* e)
     if (transmitting_)
         stopTransmission(false);
     settings_.save();
+    psk_->flush();
     e->accept();
 }

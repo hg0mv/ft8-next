@@ -168,6 +168,17 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, QWidg
                                 "WSJT-X-hez (alapértelmezés: 127.0.0.1:2237)."));
     nnote->setWordWrap(true);
     nwf->addRow(nnote);
+    pskOn_ = new QCheckBox(tr("Vett állomások feltöltése a PSK Reporterre"));
+    pskOn_->setChecked(s.pskEnabled);
+    pskAntenna_ = new QLineEdit(s.pskAntenna);
+    pskAntenna_->setPlaceholderText(tr("pl. EFHW 40 m, 10 m magasan"));
+    nwf->addRow(pskOn_);
+    nwf->addRow(tr("Antenna (nem kötelező):"), pskAntenna_);
+    auto* pskNote = new QLabel(tr("A pskreporter.info térképén így mások is látják, kiket hallasz, és te is "
+                                "látod, ki hall téged. Kb. 5 percenként egy csomag megy ki; hívójel és lokátor "
+                                "kell hozzá. AP-vel dekódolt sorokat nem tölt fel."));
+    pskNote->setWordWrap(true);
+    nwf->addRow(pskNote);
     tabs->addTab(scrollable(nw), tr("Hálózat"));
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -264,6 +275,8 @@ AppSettings SettingsDialog::result() const
     r.decoderMinFreq = fMin_->value();
     r.decoderMaxFreq = std::max(fMin_->value() + 200, fMax_->value());
     r.udpEnabled = udpOn_->isChecked();
+    r.pskEnabled = pskOn_->isChecked();
+    r.pskAntenna = pskAntenna_->text().trimmed();
     r.udpHost = udpHost_->text().trimmed();
     r.udpPort = udpPort_->value();
     return r;

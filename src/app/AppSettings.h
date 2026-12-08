@@ -17,6 +17,8 @@ struct AppSettings {
     int decodeFontPt = 11;
     bool darkTheme = true;
     bool udpEnabled = true;
+    bool pskEnabled = true;     // upload spots to pskreporter.info
+    QString pskAntenna;
     QString udpHost = "127.0.0.1";
     int udpPort = 2237;
     int maxRetries = 6;
