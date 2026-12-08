@@ -278,7 +278,10 @@ void MainWindow::buildUi()
         v->setShowGrid(false);
         v->setWordWrap(false);
         v->horizontalHeader()->setStretchLastSection(true);
-        v->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        // Fixed number columns (sized in applyTheme from the font): ResizeToContents
+        // does not follow rows that a filter proxy lets through later, which left
+        // the QSO pane's columns squeezed to "1…".
+        v->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
         v->horizontalHeader()->setSectionResizeMode(DecodeTableModel::Message, QHeaderView::Stretch);
         connect(v, &QTableView::doubleClicked, this, [this, qso](const QModelIndex& i) { rowActivated(i, qso); });
         connect(v, &QTableView::activated, this, [this, qso](const QModelIndex& i) { rowActivated(i, qso); });
@@ -501,6 +504,17 @@ void MainWindow::applyTheme()
     for (auto* v : {bandView_, qsoView_}) {
         v->setFont(f);
         v->verticalHeader()->setDefaultSectionSize(QFontMetrics(f).height() + 4);
+        const QFontMetrics fm(f);
+        const int pad = 2 * fm.horizontalAdvance(' ') + 4;
+        const QFontMetrics hm(v->horizontalHeader()->font());
+        auto width = [&](const QString& sample, int col) {
+            const QString head = v->model()->headerData(col, Qt::Horizontal).toString();
+            v->horizontalHeader()->resizeSection(col, std::max(fm.horizontalAdvance(sample), hm.horizontalAdvance(head)) + pad);
+        };
+        width("000000", DecodeTableModel::Time);
+        width("-24", DecodeTableModel::Snr);
+        width("-0.0", DecodeTableModel::Dt);
+        width("0000", DecodeTableModel::Freq);
     }
 }
 
