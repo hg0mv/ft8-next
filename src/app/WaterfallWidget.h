@@ -16,6 +16,9 @@ public:
     void setSignalWidth(int hz) { signalWidth_ = hz; update(); }
     // Power spectrum in dB, bins spanning 0..binHz*size().
     void addLine(const std::vector<float>& db, double binHz);
+    // While we transmit the input only hears our own signal: draw a plain
+    // band instead and keep the automatic level untouched.
+    void addTxLine();
     void addSlotMarker();
     void setLevels(float floorDb, float spanDb);
 

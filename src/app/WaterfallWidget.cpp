@@ -101,6 +101,23 @@ void WaterfallWidget::addLine(const std::vector<float>& db, double binHz)
     update();
 }
 
+void WaterfallWidget::addTxLine()
+{
+    const int w = width();
+    const int h = height() - scaleHeight_;
+    if (w <= 0 || h <= 0)
+        return;
+    if (image_.size() != QSize(w, h)) {
+        image_ = QImage(w, h, QImage::Format_RGB32);
+        image_.fill(colour(0));
+    }
+    std::memmove(image_.scanLine(1), image_.scanLine(0), static_cast<size_t>(image_.bytesPerLine()) * (h - 1));
+    auto* row = reinterpret_cast<QRgb*>(image_.scanLine(0));
+    for (int x = 0; x < w; ++x)
+        row[x] = qRgb(42, 18, 24);
+    update();
+}
+
 void WaterfallWidget::addSlotMarker()
 {
     if (image_.isNull())

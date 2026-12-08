@@ -141,6 +141,7 @@ private:
 
     QTimer timer_;
     QString currentMode_;          // mode the UI is set up for
+    qint64 txEndMs_ = 0;           // when PTT was last released
     qint64 lastSlot_ = -1;
     qint64 decodedSlot_ = -1;
     qint64 txSlot_ = -1;          // slot index of the current/last transmission

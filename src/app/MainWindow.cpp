@@ -681,7 +681,12 @@ void MainWindow::tick()
     }
     if (now - lastWaterfallMs_ >= 160) {
         lastWaterfallMs_ = now;
-        updateWaterfall();
+        // During TX, and briefly after it while the receiver's AGC recovers,
+        // the input carries our own signal: keep it out of the waterfall.
+        if (transmitting_ || now - txEndMs_ < 800)
+            waterfall_->addTxLine();
+        else
+            updateWaterfall();
     }
     if (sec >= decodeAtSec() && decodedSlot_ != slot && audio_->isConnected()) {
         decodedSlot_ = slot;
@@ -928,6 +933,7 @@ void MainWindow::stopTransmission(bool completed)
 {
     audio_->stopPlayback();
     rig_->setPtt(false);
+    txEndMs_ = utcNowMs();
     const bool wasTuning = tuning_;
     transmitting_ = false;
     tuning_ = false;
