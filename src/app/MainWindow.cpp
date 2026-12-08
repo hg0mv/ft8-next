@@ -611,6 +611,18 @@ void MainWindow::startDecode(qint64 slotStartMs)
 {
     if (decoding_.exchange(true))
         return;   // previous decode still running (very slow machine)
+    // AP context for this slot (safe to change: no decode is running now).
+    {
+        auto opt = decoder_->options();
+        opt.apEnabled = settings_.apDecoding;
+        opt.apCq = true;
+        opt.apMyCall = settings_.myCall.toUpper().toStdString();
+        const auto st = seq_.step();
+        const bool inQso = st != ft8::QsoSequencer::Step::Idle && st != ft8::QsoSequencer::Step::Done &&
+                           st != ft8::QsoSequencer::Step::CallingCq;
+        opt.apDxCall = inQso ? seq_.dxCall() : std::string();
+        decoder_->setOptions(opt);
+    }
     auto samples = std::make_shared<std::vector<float>>();
     const int missing = audio_->readCaptured(slotStartMs, static_cast<int>(kDecodeAtSec * ft8::kSampleRate), *samples);
     lastSlotAudio_ = samples;
@@ -653,6 +665,7 @@ void MainWindow::handleDecodes(qint64 slotStartMs, const std::vector<ft8::Decode
         r.dt = d.dt;
         r.freq = static_cast<int>(std::lround(d.freq));
         r.text = QString::fromStdString(d.text);
+        r.apType = d.apType;
         const auto pm = ft8::parseMessage(d.text);
         r.isCq = pm.cq;
         r.toMe = !me.empty() && pm.to == me;

@@ -29,7 +29,21 @@ struct Decode {
     float freq = 0;       // Hz, tone 0
     float syncScore = 0;
     int pass = 0;         // subtraction pass that found it (1-based)
+    int apType = 0;       // 0 = plain decode; >0 = a priori hypothesis used (see ApType)
     Payload payload{};
+};
+
+// A priori (AP) decoding: when a signal is too weak to decode on its own,
+// assume parts of the message that are already known from the station's own
+// context and decode only the rest. Mirrors how an operator "expects" an answer.
+enum ApType {
+    ApNone = 0,
+    ApCq = 1,          // CQ ??? ???
+    ApMyCall = 2,      // MYCALL ??? ???
+    ApMyDx = 3,        // MYCALL DXCALL ???
+    ApMyDxRrr = 4,     // MYCALL DXCALL RRR
+    ApMyDx73 = 5,      // MYCALL DXCALL 73
+    ApMyDxRr73 = 6,    // MYCALL DXCALL RR73
 };
 
 struct DecoderOptions {
@@ -40,6 +54,12 @@ struct DecoderOptions {
     int passes = 3;            // subtraction passes
     int ldpcIterations = 30;
     int threads = 0;           // 0 = hardware concurrency
+    // AP decoding context. Empty myCall disables the call-based hypotheses;
+    // empty dxCall disables the QSO-partner ones.
+    bool apEnabled = true;
+    bool apCq = true;
+    std::string apMyCall;
+    std::string apDxCall;
 };
 
 class Decoder {

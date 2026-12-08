@@ -49,6 +49,14 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, QWidg
     retries_->setRange(1, 20);
     retries_->setValue(s.maxRetries);
     stf->addRow(tr("Ismétlések válasz nélkül:"), retries_);
+    ap_ = new QCheckBox(tr("AP dekódolás (a priori)"));
+    ap_->setChecked(s.apDecoding);
+    stf->addRow(QString(), ap_);
+    auto* apHelp = new QLabel(tr("A gyenge jeleknél előre feltételezi a várható részt (CQ, a saját hívójeled, a QSO "
+                                 "partnered hívójele), így 1–2 dB-lel gyengébb válaszokat is kibont. Az így kapott "
+                                 "sorok mellett „AP” jelzés áll; ritkán tévesek lehetnek."));
+    apHelp->setWordWrap(true);
+    stf->addRow(QString(), apHelp);
     tabs->addTab(scrollable(st), tr("Állomás"));
 
     // Audio
@@ -239,6 +247,7 @@ AppSettings SettingsDialog::result() const
         g = g.left(2).toUpper() + g.mid(2, 2) + g.mid(4).toLower();
     r.myGrid = g;
     r.maxRetries = retries_->value();
+    r.apDecoding = ap_->isChecked();
     r.audioIn = audioIn_->currentData().toString();
     r.audioOut = audioOut_->currentData().toString();
     r.rig.model = rigModel_->currentData().toInt();

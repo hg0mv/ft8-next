@@ -6,7 +6,10 @@
 #include <fftw3.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <cstdio>
+#include <cstdlib>
 #include <cmath>
 #include <complex>
 #include <mutex>
@@ -33,6 +36,85 @@ constexpr double kSpecBinHz = double(kSampleRate) / kSpecFft;
 constexpr float kLlrScale = 4.0f;          // soft-bit scaling, tuned on AWGN
 
 constexpr float kOsdMaxDistance = 40.0f;   // soft distance limit for OSD results
+
+// AP decoding.
+constexpr float kApLlr = 4.0f * kLlrScale;  // confidence given to the assumed bits
+constexpr int kApMinCostas = 5;             // weaker sync than this is not worth trying
+
+// One AP hypothesis: payload bits that are assumed (-1 = unknown).
+struct ApHyp {
+    int type = 0;
+    std::array<int8_t, kPayloadBits> v{};
+    int known = 0;
+};
+
+// Acceptance limit on the soft distance between the decoded codeword and the
+// unconstrained soft bits (see apDistance). Calibrated with the bench and
+// noise commands of ft8next-cli: no false decodes in noise, most of the gain
+// kept. Fully known messages have no CRC protection left, so they get a
+// tighter limit.
+float apMaxDistance(int type)
+{
+    static const float overrideAll = [] {
+        const char* e = std::getenv("FT8NEXT_AP_MAXDIST");
+        return e ? static_cast<float>(std::atof(e)) : -1.0f;
+    }();
+    if (overrideAll > 0)
+        return overrideAll;
+    // Partly known messages are still checked by the CRC; noise never passed it
+    // in testing. True decodes: median ~45, 90 % below ~80.
+    // Fully known messages: noise gives 278 +/- 30, true decodes median ~80,
+    // 90 % below ~140.
+    return type >= ApMyDxRrr ? 140.0f : 100.0f;
+}
+
+std::vector<ApHyp> buildApHypotheses(const DecoderOptions& o)
+{
+    std::vector<ApHyp> out;
+    if (!o.apEnabled)
+        return out;
+    // Pack a template message and keep the given bit ranges (always i3 = 1).
+    auto add = [&](int type, const std::string& text, std::initializer_list<std::pair<int, int>> ranges) {
+        const auto p = packMessage(text);
+        if (!p)
+            return;
+        if ((*p)[74] != 0 || (*p)[75] != 0 || (*p)[76] != 1)   // must be a standard (i3 = 1) message
+            return;
+        ApHyp h;
+        h.type = type;
+        h.v.fill(-1);
+        for (auto [a, b] : ranges)
+            for (int i = a; i <= b; ++i) {
+                h.v[i] = static_cast<int8_t>((*p)[i]);
+                ++h.known;
+            }
+        out.push_back(h);
+    };
+    const std::string my = o.apMyCall, dx = o.apDxCall;
+    if (o.apCq)
+        add(ApCq, "CQ K1ABC FN42", {{0, 28}, {74, 76}});
+    if (!my.empty() && isStandardCallsign(my)) {
+        add(ApMyCall, my + " K1ABC FN42", {{0, 28}, {74, 76}});
+        if (!dx.empty() && isStandardCallsign(dx) && dx != my) {
+            add(ApMyDx, my + " " + dx + " FN42", {{0, 57}, {74, 76}});
+            add(ApMyDxRrr, my + " " + dx + " RRR", {{0, 76}});
+            add(ApMyDx73, my + " " + dx + " 73", {{0, 76}});
+            add(ApMyDxRr73, my + " " + dx + " RR73", {{0, 76}});
+        }
+    }
+    return out;
+}
+
+// Soft distance of a codeword from the received soft bits: the sum of |llr|
+// over bits where they disagree. Pure noise gives ~ 87 disagreements.
+float apDistance(const Llr& llr, const Codeword& cw)
+{
+    float d = 0;
+    for (int i = 0; i < 174; ++i)
+        if ((llr[i] < 0) != (cw[i] != 0))
+            d += std::abs(llr[i]);
+    return d;
+}
 
 std::mutex& planMutex()
 {
@@ -320,6 +402,8 @@ std::vector<Decode> Decoder::decode(const float* samples, int count, CallsignHas
     std::mutex resultMutex;
 
     const int nThreads = opt_.threads > 0 ? opt_.threads : std::max(1u, std::thread::hardware_concurrency());
+    const std::vector<ApHyp> apHyps = buildApHypotheses(opt_);
+    static const bool apDebug = std::getenv("FT8NEXT_AP_DEBUG") != nullptr;
 
     for (int pass = 1; pass <= opt_.passes; ++pass) {
         // Full-slot spectrum of the (residual) signal.
@@ -408,6 +492,47 @@ std::vector<Decode> Decoder::decode(const float* samples, int count, CallsignHas
                     if (r.ok && dist > kOsdMaxDistance)
                         r.ok = false;
                 }
+                int apType = 0;
+                if (!r.ok && costasHits >= kApMinCostas && !apHyps.empty()) {
+                    // A priori decoding: pin the assumed bits and decode the rest.
+                    d_->bitMetrics(Z, 2, metric);
+                    Llr base;
+                    Impl::toLlr(metric, kLlrScale, base);
+                    for (const ApHyp& h : apHyps) {
+                        LdpcResult ar;
+                        if (h.known == kPayloadBits) {
+                            // Everything is known: just test the expected codeword.
+                            Payload p{};
+                            for (int i = 0; i < kPayloadBits; ++i)
+                                p[i] = static_cast<uint8_t>(h.v[i]);
+                            ar.bits = encodeCodeword(p);
+                            ar.ok = true;
+                        } else {
+                            Llr a = base;
+                            for (int i = 0; i < kPayloadBits; ++i)
+                                if (h.v[i] >= 0)
+                                    a[i] = h.v[i] ? -kApLlr : kApLlr;
+                            ar = ldpcDecode(a, opt_.ldpcIterations);
+                            if (!ar.ok)
+                                ar = osdDecode(a, 16, nullptr);
+                            if (ar.ok)
+                                for (int i = 0; i < kPayloadBits; ++i)
+                                    if (h.v[i] >= 0 && ar.bits[i] != h.v[i])
+                                        ar.ok = false;
+                        }
+                        if (!ar.ok)
+                            continue;
+                        const float dist = apDistance(base, ar.bits);
+                        if (apDebug)
+                            std::fprintf(stderr, "AP%d dist %.1f costas %d f %.1f\n", h.type, dist, costasHits, fCoarse);
+                        if (dist > apMaxDistance(h.type) || r.ok)
+                            continue;
+                        r = ar;
+                        apType = h.type;
+                        if (!apDebug)
+                            break;
+                    }
+                }
                 if (!r.ok)
                     continue;
 
@@ -454,6 +579,7 @@ std::vector<Decode> Decoder::decode(const float* samples, int count, CallsignHas
                 f.dec.dt = static_cast<float>(f.t0 - kTxStartOffset);
                 f.dec.syncScore = c.score;
                 f.dec.pass = pass;
+                f.dec.apType = apType;
                 f.dec.payload = payload;
                 f.tones = tones;
                 std::lock_guard<std::mutex> lock(resultMutex);

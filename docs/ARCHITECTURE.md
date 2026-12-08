@@ -103,14 +103,44 @@ Csak hivatalos 77 bites üzenettípusokat küldünk.
 | Hamlib CAT + PTT (CAT, RTS/DTR, VOX), `/dev/serial/by-id` | kész (valós rádióval tesztelendő) |
 | Wayland/HiDPI (töredék skálázás), sötét téma, betűméret | kész |
 | ADIF napló, WSJT-X UDP (Heartbeat, Status, Decode, Reply, Halt, QSOLogged) | kész |
+| AP (a priori) dekódolás: CQ, saját hívójel, saját + partner hívójel, RRR/73/RR73 | kész (lásd lent) |
 | PSK Reporter feltöltés | P0b |
 | Időszinkron-ellenőrzés, első indítási beállítás | kész (alapszint) |
 | Rig és USB hangkártya automatikus párosítása (ugyanaz az USB hub) | P0b |
 
+## AP dekódolás
+
+Ha egy jelölt a normál BP/OSD lépésben nem dekódolható (és legalább 5 Costas
+szimbólum stimmel), a dekóder sorra kipróbálja a várható üzenetrészeket: a
+feltételezett bitek LLR-jét erősre rögzíti, és csak a többit dekódolja.
+
+| Típus | Feltételezett rész | Elfogadás |
+|---|---|---|
+| 1 | `CQ ??? ???` (29+3 bit) | CRC + lágy távolság ≤ 100 |
+| 2 | `SAJÁT ??? ???` | CRC + lágy távolság ≤ 100 |
+| 3 | `SAJÁT PARTNER ???` (58+3 bit) | CRC + lágy távolság ≤ 100 |
+| 4–6 | `SAJÁT PARTNER RRR / 73 / RR73` (mind a 77 bit) | lágy távolság ≤ 140 |
+
+A lágy távolság a dekódolt kódszó és a vett lágy bitek eltérése (a nem
+egyező bitek |LLR| összege). Zajon 278 ± 30, valódi jelen jellemzően 40–140.
+A 4–6. típusnál már a CRC sem véd, ezért szigorúbb a határ.
+
+Mérés (`ft8next-cli bench`, 40 próba/pont, `FT8NEXT_BENCH_AP`):
+
+| SNR | AP nélkül | CQ | saját hívójel | saját + partner | RR73 |
+|---|---|---|---|---|---|
+| −20 | 34 | 35 | 38 | 40 | 40 |
+| −21 | 7 | 19 | 18 | 31 | 36 |
+| −22 | 0 | 1 | 0 | 13 | 23 |
+| −23 | 0 | 0 | 1 | 5 | 18 |
+
+Zajon minden hipotézissel: 0 téves dekód 1000 szeletben. A valós felvételen
+egy WSJT-X listában nem szereplő, de hihető `CQ R7NO KN98` jött ki AP-vel.
+
 ## Következő lépések
 
 * **P0b:** PSK Reporter (IPFIX), rig–hangkártya
-  párosítás, AP (a priori) dekódolás a saját QSO-hoz, tesztelés valós
+  párosítás, tesztelés valós
   rádiókkal (IC-7300, FT-710, …).
 * **P1:** FT4, riasztások (új DXCC/lokátor/sáv, LoTW-felhasználó), térkép,
   LoTW/QRZ/Wavelog feltöltés, rádiónkénti profilok, Flatpak/.deb/.rpm/AUR,
