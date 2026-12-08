@@ -25,6 +25,7 @@ void AppSettings::load()
     udpHost = s.value("udp/host", udpHost).toString();
     udpPort = s.value("udp/port", udpPort).toInt();
     maxRetries = s.value("qso/maxRetries", maxRetries).toInt();
+    apDecoding = s.value("decoder/ap", apDecoding).toBool();
     decoderMinFreq = s.value("decoder/minFreq", decoderMinFreq).toDouble();
     decoderMaxFreq = s.value("decoder/maxFreq", decoderMaxFreq).toDouble();
 }
@@ -52,6 +53,7 @@ void AppSettings::save() const
     s.setValue("udp/host", udpHost);
     s.setValue("udp/port", udpPort);
     s.setValue("qso/maxRetries", maxRetries);
+    s.setValue("decoder/ap", apDecoding);
     s.setValue("decoder/minFreq", decoderMinFreq);
     s.setValue("decoder/maxFreq", decoderMaxFreq);
 }

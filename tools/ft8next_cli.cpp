@@ -93,6 +93,11 @@ int main(int argc, char** argv)
     }
     if (cmd == "decode" && argc >= 3) {
         Decoder dec;
+        if (std::getenv("FT8NEXT_NO_AP")) {
+            DecoderOptions o;
+            o.apEnabled = false;
+            dec.setOptions(o);
+        }
         CallsignHashTable hashes;
         for (int i = 2; i < argc; ++i) {
             WavData w;
@@ -106,7 +111,8 @@ int main(int argc, char** argv)
             const auto res = dec.decode(audio.data(), static_cast<int>(audio.size()), &hashes);
             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
             for (const auto& d : res)
-                std::printf("%4.0f %5.1f %6.1f  %s\n", d.snr, d.dt, d.freq, d.text.c_str());
+                std::printf("%4.0f %5.1f %6.1f  %-24s%s\n", d.snr, d.dt, d.freq, d.text.c_str(),
+                            d.apType ? (" a" + std::to_string(d.apType)).c_str() : "");
             std::fprintf(stderr, "%s: %zu decodes in %.0f ms\n", argv[i], res.size(), ms);
         }
         return 0;
@@ -117,11 +123,30 @@ int main(int argc, char** argv)
         Decoder dec;
         std::mt19937 rng(777);
         std::uniform_real_distribution<double> fr(300, 2700), dtd(-0.8, 1.2);
-        std::printf("SNR(dB)  decoded/trials\n");
+        // FT8NEXT_BENCH_AP: none (default) | cq | my | mydx | rr73 - which AP context the
+        // decoder gets, and which kind of message is sent.
+        const char* apEnv = std::getenv("FT8NEXT_BENCH_AP");
+        const std::string apMode = apEnv ? apEnv : "none";
+        std::printf("SNR(dB)  decoded/trials  (AP: %s)\n", apMode.c_str());
         for (double snr = from; snr >= to - 1e-9; snr -= 1.0) {
             int ok = 0;
             for (int t = 0; t < trials; ++t) {
-                const std::string msg = "HA" + std::to_string(t % 10) + "ABC K1JT FN42";
+                const std::string my = "HA" + std::to_string(t % 10) + "ABC";
+                std::string msg = my + " K1JT FN42";
+                DecoderOptions o;
+                o.apEnabled = apMode != "none";
+                o.apCq = apMode == "cq";
+                if (apMode == "cq")
+                    msg = "CQ " + my + " JN97";
+                if (apMode == "my" || apMode == "mydx" || apMode == "rr73")
+                    o.apMyCall = my;
+                if (apMode == "mydx" || apMode == "rr73")
+                    o.apDxCall = "K1JT";
+                if (apMode == "rr73")
+                    msg = my + " K1JT RR73";
+                if (apMode == "mydx")
+                    msg = my + " K1JT R-21";
+                dec.setOptions(o);
                 const double f = fr(rng), dt = dtd(rng);
                 const auto slot = makeSlot({{msg, f}}, snr, rng, dt);
                 const auto res = dec.decode(slot.data(), static_cast<int>(slot.size()));
@@ -142,6 +167,16 @@ int main(int argc, char** argv)
         // False-decode check: pure noise slots should give no decodes.
         const int n = std::atoi(argv[2]);
         Decoder dec;
+        // FT8NEXT_AP="MYCALL DXCALL": noise test with every AP hypothesis active.
+        if (const char* ap = std::getenv("FT8NEXT_AP")) {
+            DecoderOptions o;
+            std::string a = ap;
+            const auto sp = a.find(' ');
+            o.apMyCall = a.substr(0, sp);
+            if (sp != std::string::npos)
+                o.apDxCall = a.substr(sp + 1);
+            dec.setOptions(o);
+        }
         std::mt19937 rng(4242);
         std::normal_distribution<float> g(0.0f, 0.05f);
         int falses = 0;

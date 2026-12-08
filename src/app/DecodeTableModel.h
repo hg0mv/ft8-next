@@ -17,6 +17,7 @@ struct DecodeRow {
     bool fromDx = false;
     bool transmitted = false;   // our own TX line
     bool slotStart = false;     // first row of a new receive period
+    int apType = 0;             // >0: a priori decode (see ft8::ApType)
 };
 
 class DecodeTableModel : public QAbstractTableModel {

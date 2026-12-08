@@ -298,8 +298,62 @@ static void testTxLevel()
     }
 }
 
+// AP decoding: a weak "MYCALL DXCALL RR73" that the plain decoder mostly
+// misses must come through once the decoder knows the QSO context, and pure
+// noise must stay silent with every hypothesis active.
+static void testApDecode()
+{
+    const std::string msg = "HG0MV R4ZZ RR73";
+    const auto wave = synthesize(payloadToTones(*packMessage(msg)), 1234.0);
+    const double sigma = 0.05;
+    const double snrDb = -22.5;
+    const double pNoise2500 = sigma * sigma * 2500.0 / 6000.0;
+    const double amp = std::sqrt(2.0 * pNoise2500 * std::pow(10.0, snrDb / 10.0));
+    DecoderOptions plainOpt;
+    plainOpt.apEnabled = false;
+    DecoderOptions apOpt;
+    apOpt.apMyCall = "HG0MV";
+    apOpt.apDxCall = "R4ZZ";
+    Decoder plain(plainOpt), ap(apOpt);
+    int nPlain = 0, nAp = 0;
+    for (int t = 0; t < 20; ++t) {
+        std::mt19937 rng(100 + t);
+        std::normal_distribution<float> noise(0.0f, static_cast<float>(sigma));
+        std::vector<float> slot(kSlotSamples);
+        for (auto& v : slot)
+            v = noise(rng);
+        for (size_t i = 0; i < wave.size(); ++i)
+            slot[6000 + i] += static_cast<float>(amp * wave[i]);
+        for (const auto& d : plain.decode(slot.data(), static_cast<int>(slot.size())))
+            nPlain += d.text == msg;
+        for (const auto& d : ap.decode(slot.data(), static_cast<int>(slot.size()))) {
+            if (d.text == msg) {
+                ++nAp;
+                CHECK(d.apType > 0);
+            } else {
+                std::fprintf(stderr, "FAIL unexpected AP decode: %s\n", d.text.c_str());
+                ++failures;
+            }
+        }
+    }
+    std::printf("AP at %.1f dB: plain %d/20, with AP %d/20\n", snrDb, nPlain, nAp);
+    CHECK(nAp >= nPlain + 5);
+
+    int falses = 0;
+    for (int t = 0; t < 100; ++t) {
+        std::mt19937 rng(9000 + t);
+        std::normal_distribution<float> noise(0.0f, static_cast<float>(sigma));
+        std::vector<float> slot(kSlotSamples);
+        for (auto& v : slot)
+            v = noise(rng);
+        falses += static_cast<int>(ap.decode(slot.data(), static_cast<int>(slot.size())).size());
+    }
+    CHECK(falses == 0);
+}
+
 int main()
 {
+    testApDecode();
     testTxLevel();
     testRealRecording();
     testQso();
