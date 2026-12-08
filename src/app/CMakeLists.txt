@@ -15,6 +15,7 @@ add_executable(ft8next
   AdifLogger.cpp AdifLogger.h
   WsjtxUdp.cpp WsjtxUdp.h
   TimeSync.cpp TimeSync.h
+  TxLevelWizard.cpp TxLevelWizard.h
   ../audio/PipeWireAudio.cpp ../audio/PipeWireAudio.h
   ../rig/RigControl.cpp ../rig/RigControl.h
 )

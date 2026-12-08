@@ -476,6 +476,12 @@ void PipeWireAudio::play(std::vector<float> samples, float gain)
     playing_.store(true);
 }
 
+void PipeWireAudio::setPlaybackGain(float gain)
+{
+    std::lock_guard<std::mutex> lock(d_->txMutex);
+    d_->txGain = gain;
+}
+
 void PipeWireAudio::stopPlayback()
 {
     std::lock_guard<std::mutex> lock(d_->txMutex);

@@ -36,6 +36,8 @@ public:
     {
         poll_.setInterval(1000);
         connect(&poll_, &QTimer::timeout, this, &RigWorker::pollRig);
+        meter_.setInterval(250);
+        connect(&meter_, &QTimer::timeout, this, &RigWorker::readMeters);
     }
     ~RigWorker() override { closeRig(); }
 
@@ -124,6 +126,7 @@ public slots:
     void closeRig()
     {
         poll_.stop();
+        meter_.stop();
         if (rig_) {
             rig_set_ptt(rig_, RIG_VFO_CURR, RIG_PTT_OFF);
             rig_close(rig_);
@@ -171,12 +174,42 @@ public slots:
             rig_set_mode(rig_, RIG_VFO_CURR, RIG_MODE_USB, RIG_PASSBAND_NOCHANGE);
     }
 
+    void setMetering(bool on)
+    {
+        if (on) {
+            readMeters();
+            meter_.start();
+        } else {
+            meter_.stop();
+        }
+    }
+
 signals:
     void status(bool open, const QString& message);
     void frequency(double hz);
     void ptt(bool on);
+    void meters(const RigMeters& m);
 
 private slots:
+    void readMeters()
+    {
+        RigMeters m;
+        if (rig_ && settings_.model > 0) {
+            auto read = [&](setting_t level, double& out) {
+                if (!rig_has_get_level(rig_, level))
+                    return;
+                value_t v{};
+                if (rig_get_level(rig_, RIG_VFO_CURR, level, &v) == RIG_OK)
+                    out = v.f;
+            };
+            read(RIG_LEVEL_ALC, m.alc);
+            read(RIG_LEVEL_RFPOWER_METER, m.power);
+            read(RIG_LEVEL_RFPOWER_METER_WATTS, m.watts);
+            read(RIG_LEVEL_SWR, m.swr);
+        }
+        emit meters(m);
+    }
+
     void pollRig()
     {
         if (!rig_ || settings_.model <= 0)
@@ -211,6 +244,7 @@ private:
     RIG* rig_ = nullptr;
     RigSettings settings_;
     QTimer poll_{this};
+    QTimer meter_{this};
     int failures_ = 0;
     bool wrongMode_ = false;
 };
@@ -218,6 +252,7 @@ private:
 RigControl::RigControl(QObject* parent) : QObject(parent)
 {
     qRegisterMetaType<RigSettings>("RigSettings");
+    qRegisterMetaType<RigMeters>("RigMeters");
     rig_set_debug(RIG_DEBUG_NONE);
     worker_ = new RigWorker;
     worker_->moveToThread(&thread_);
@@ -226,6 +261,8 @@ RigControl::RigControl(QObject* parent) : QObject(parent)
     connect(this, &RigControl::doClose, worker_, &RigWorker::closeRig);
     connect(this, &RigControl::doSetFrequency, worker_, &RigWorker::setFrequency);
     connect(this, &RigControl::doSetPtt, worker_, &RigWorker::setPtt);
+    connect(this, &RigControl::doSetMetering, worker_, &RigWorker::setMetering);
+    connect(worker_, &RigWorker::meters, this, &RigControl::metersRead);
     connect(worker_, &RigWorker::status, this, [this](bool open, const QString& msg) {
         open_ = open;
         emit statusChanged(open, msg);
@@ -251,6 +288,7 @@ void RigControl::open(const RigSettings& s) { emit doOpen(s); }
 void RigControl::close() { emit doClose(); }
 void RigControl::setFrequency(double hz) { emit doSetFrequency(hz); }
 void RigControl::setPtt(bool on) { emit doSetPtt(on); }
+void RigControl::setMetering(bool on) { emit doSetMetering(on); }
 
 static int collectModel(const rig_caps* caps, void* data)
 {

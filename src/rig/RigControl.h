@@ -8,6 +8,7 @@
 #include <QThread>
 #include <QTimer>
 #include <QVector>
+#include <QtNumeric>
 
 struct RigModel {
     int id = 0;
@@ -28,6 +29,15 @@ struct RigSettings {
     QString pttPort;             // empty = same as CAT port
 };
 
+// Transmit meters read back from the radio. NaN = the rig does not report it.
+struct RigMeters {
+    double alc = qQNaN();     // 0..1
+    double power = qQNaN();   // relative 0..1 of the rig's maximum
+    double watts = qQNaN();
+    double swr = qQNaN();
+};
+Q_DECLARE_METATYPE(RigMeters)
+
 class RigWorker;
 
 class RigControl : public QObject {
@@ -43,6 +53,8 @@ public:
     void close();
     void setFrequency(double hz);
     void setPtt(bool on);
+    // Read ALC / power / SWR about four times a second while on (for the TX level wizard).
+    void setMetering(bool on);
 
     bool isOpen() const { return open_; }
     double frequency() const { return freq_; }
@@ -51,12 +63,14 @@ signals:
     void statusChanged(bool open, const QString& message);
     void frequencyChanged(double hz);
     void pttChanged(bool on);
+    void metersRead(const RigMeters& m);
 
     // internal (to worker)
     void doOpen(const RigSettings& s);
     void doClose();
     void doSetFrequency(double hz);
     void doSetPtt(bool on);
+    void doSetMetering(bool on);
 
 private:
     QThread thread_;
