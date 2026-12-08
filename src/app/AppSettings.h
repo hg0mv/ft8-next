@@ -20,6 +20,7 @@ struct AppSettings {
     QString udpHost = "127.0.0.1";
     int udpPort = 2237;
     int maxRetries = 6;
+    bool apDecoding = true;     // a priori decoding of weak replies
     double decoderMinFreq = 100;
     double decoderMaxFreq = 3000;
 

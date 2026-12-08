@@ -15,7 +15,7 @@ QVariant DecodeTableModel::data(const QModelIndex& idx, int role) const
         case Snr: return r.transmitted ? QString("TX") : QString::asprintf("%+d", r.snr);
         case Dt: return r.transmitted ? QString() : QString::asprintf("%.1f", r.dt);
         case Freq: return r.freq;
-        case Message: return r.text;
+        case Message: return r.apType ? r.text + QStringLiteral("  AP") : r.text;
         }
     }
     if (role == Qt::TextAlignmentRole)
@@ -35,8 +35,13 @@ QVariant DecodeTableModel::data(const QModelIndex& idx, int role) const
         f.setBold(false);
         return {};
     }
-    if (role == Qt::ToolTipRole && idx.column() == Message)
-        return tr("Dupla kattintás: hívás / válasz erre az üzenetre");
+    if (role == Qt::ToolTipRole && idx.column() == Message) {
+        const QString base = tr("Dupla kattintás: hívás / válasz erre az üzenetre");
+        if (!r.apType)
+            return base;
+        return base + "\n" + tr("AP dekód: a gyenge jelet a várt üzenetrész (CQ, saját vagy partner hívójel) előzetes "
+                                 "feltételezésével fejtette vissza. Ritkán téves lehet.");
+    }
     return {};
 }
 

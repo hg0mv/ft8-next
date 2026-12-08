@@ -25,5 +25,5 @@ private:
     QLineEdit *call_, *grid_, *udpHost_;
     QComboBox *audioIn_, *audioOut_, *rigModel_, *port_, *ptt_, *pttPort_, *baud_;
     QSpinBox *fontPt_, *udpPort_, *retries_, *fMin_, *fMax_;
-    QCheckBox *dark_, *udpOn_;
+    QCheckBox *dark_, *udpOn_, *ap_;
 };
