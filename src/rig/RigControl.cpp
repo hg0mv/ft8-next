@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "RigControl.h"
 
+#include <cmath>
+
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -36,6 +38,8 @@ public:
     {
         poll_.setInterval(1000);
         connect(&poll_, &QTimer::timeout, this, &RigWorker::pollRig);
+        meter_.setInterval(250);
+        connect(&meter_, &QTimer::timeout, this, &RigWorker::readMeters);
     }
     ~RigWorker() override { closeRig(); }
 
@@ -124,6 +128,7 @@ public slots:
     void closeRig()
     {
         poll_.stop();
+        meter_.stop();
         if (rig_) {
             rig_set_ptt(rig_, RIG_VFO_CURR, RIG_PTT_OFF);
             rig_close(rig_);
@@ -171,12 +176,48 @@ public slots:
             rig_set_mode(rig_, RIG_VFO_CURR, RIG_MODE_USB, RIG_PASSBAND_NOCHANGE);
     }
 
+    void setMetering(bool on)
+    {
+        if (on) {
+            readMeters();
+            meter_.start();
+        } else {
+            meter_.stop();
+        }
+    }
+
 signals:
     void status(bool open, const QString& message);
     void frequency(double hz);
     void ptt(bool on);
+    void meters(const RigMeters& m);
 
 private slots:
+    void readMeters()
+    {
+        RigMeters m;
+        if (rig_ && settings_.model > 0) {
+            auto read = [&](setting_t level, double& out) {
+                if (!rig_has_get_level(rig_, level))
+                    return;
+                value_t v{};
+                if (rig_get_level(rig_, RIG_VFO_CURR, level, &v) == RIG_OK)
+                    out = v.f;
+            };
+            read(RIG_LEVEL_ALC, m.alc);
+            read(RIG_LEVEL_RFPOWER_METER, m.power);
+            read(RIG_LEVEL_RFPOWER_METER_WATTS, m.watts);
+            read(RIG_LEVEL_SWR, m.swr);
+            double set = qQNaN();
+            read(RIG_LEVEL_RFPOWER, set);
+            unsigned int mw = 0;
+            if (!std::isnan(set) && lastFreq_ > 0 &&
+                rig_power2mW(rig_, &mw, static_cast<float>(set), lastFreq_, lastMode_) == RIG_OK && mw > 0)
+                m.setWatts = mw / 1000.0;
+        }
+        emit meters(m);
+    }
+
     void pollRig()
     {
         if (!rig_ || settings_.model <= 0)
@@ -188,9 +229,11 @@ private slots:
                 emit status(true, tr("Rig csatlakoztatva"));
             failures_ = 0;
             emit frequency(static_cast<double>(f));
+            lastFreq_ = f;
             rmode_t mode = RIG_MODE_NONE;
             pbwidth_t width = 0;
             if (rig_get_mode(rig_, RIG_VFO_CURR, &mode, &width) == RIG_OK) {
+                lastMode_ = mode;
                 const bool wrong = mode != RIG_MODE_USB && mode != RIG_MODE_PKTUSB;
                 if (wrong != wrongMode_) {
                     wrongMode_ = wrong;
@@ -211,13 +254,17 @@ private:
     RIG* rig_ = nullptr;
     RigSettings settings_;
     QTimer poll_{this};
+    QTimer meter_{this};
     int failures_ = 0;
     bool wrongMode_ = false;
+    freq_t lastFreq_ = 0;
+    rmode_t lastMode_ = RIG_MODE_USB;
 };
 
 RigControl::RigControl(QObject* parent) : QObject(parent)
 {
     qRegisterMetaType<RigSettings>("RigSettings");
+    qRegisterMetaType<RigMeters>("RigMeters");
     rig_set_debug(RIG_DEBUG_NONE);
     worker_ = new RigWorker;
     worker_->moveToThread(&thread_);
@@ -226,6 +273,8 @@ RigControl::RigControl(QObject* parent) : QObject(parent)
     connect(this, &RigControl::doClose, worker_, &RigWorker::closeRig);
     connect(this, &RigControl::doSetFrequency, worker_, &RigWorker::setFrequency);
     connect(this, &RigControl::doSetPtt, worker_, &RigWorker::setPtt);
+    connect(this, &RigControl::doSetMetering, worker_, &RigWorker::setMetering);
+    connect(worker_, &RigWorker::meters, this, &RigControl::metersRead);
     connect(worker_, &RigWorker::status, this, [this](bool open, const QString& msg) {
         open_ = open;
         emit statusChanged(open, msg);
@@ -251,6 +300,7 @@ void RigControl::open(const RigSettings& s) { emit doOpen(s); }
 void RigControl::close() { emit doClose(); }
 void RigControl::setFrequency(double hz) { emit doSetFrequency(hz); }
 void RigControl::setPtt(bool on) { emit doSetPtt(on); }
+void RigControl::setMetering(bool on) { emit doSetMetering(on); }
 
 static int collectModel(const rig_caps* caps, void* data)
 {

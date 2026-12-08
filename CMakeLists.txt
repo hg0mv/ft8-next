@@ -25,6 +25,7 @@ add_library(ft8core STATIC
   src/core/decoder.cpp
   src/core/wav.cpp
   src/core/qso.cpp
+  src/core/txlevel.cpp
 )
 target_include_directories(ft8core PUBLIC src)
 target_link_libraries(ft8core PUBLIC PkgConfig::FFTW3F Threads::Threads)

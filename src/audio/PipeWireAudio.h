@@ -47,6 +47,8 @@ public:
     // Queue mono 48 kHz samples for transmission; replaces anything pending.
     void play(std::vector<float> samples, float gain);
     void stopPlayback();
+    // Change the level of the sound already playing (TX level wizard).
+    void setPlaybackGain(float gain);
     bool isPlaying() const { return playing_.load(); }
 
     float inputLevelDb() const { return inputLevelDb_.load(); }

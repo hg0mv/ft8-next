@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "MainWindow.h"
+#include "TxLevelWizard.h"
 
 #include "SettingsDialog.h"
 #include "TimeSync.h"
@@ -192,6 +193,7 @@ void MainWindow::buildUi()
     file->addAction(tr("Kilépés"), QKeySequence::Quit, this, &QWidget::close);
     auto* setup = menuBar()->addMenu(tr("&Beállítások"));
     setup->addAction(tr("Beállítások…"), QKeySequence(Qt::Key_F2), this, &MainWindow::openSettings);
+    setup->addAction(tr("TX szint varázsló…"), this, &MainWindow::openTxLevelWizard);
     auto* help = menuBar()->addMenu(tr("&Súgó"));
     help->addAction(tr("Billentyűparancsok"), this, [this] {
         QMessageBox::information(this, tr("Billentyűparancsok"),
@@ -276,7 +278,10 @@ void MainWindow::buildUi()
         v->setShowGrid(false);
         v->setWordWrap(false);
         v->horizontalHeader()->setStretchLastSection(true);
-        v->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        // Fixed number columns (sized in applyTheme from the font): ResizeToContents
+        // does not follow rows that a filter proxy lets through later, which left
+        // the QSO pane's columns squeezed to "1…".
+        v->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
         v->horizontalHeader()->setSectionResizeMode(DecodeTableModel::Message, QHeaderView::Stretch);
         connect(v, &QTableView::doubleClicked, this, [this, qso](const QModelIndex& i) { rowActivated(i, qso); });
         connect(v, &QTableView::activated, this, [this, qso](const QModelIndex& i) { rowActivated(i, qso); });
@@ -381,7 +386,7 @@ void MainWindow::buildUi()
     connect(holdTx_, &QCheckBox::toggled, this, [this](bool on) { settings_.holdTxFreq = on; });
 
     txLevel_ = new QSlider(Qt::Horizontal);
-    txLevel_->setRange(-400, 0);
+    txLevel_->setRange(-600, 0);
     txLevelLabel_ = new QLabel;
     connect(txLevel_, &QSlider::valueChanged, this, [this](int v) {
         settings_.txLevelDb = v / 10.0;
@@ -438,7 +443,13 @@ void MainWindow::buildUi()
     tp->addWidget(txOdd_, 1, 2);
     tp->addWidget(new QLabel(tr("Adási szint:")), 3, 0);
     tp->addWidget(txLevel_, 3, 1, 1, 1);
-    tp->addWidget(txLevelLabel_, 3, 2);
+    auto* lvl = new QHBoxLayout;
+    lvl->addWidget(txLevelLabel_);
+    auto* wizBtn = new QPushButton(tr("Varázsló…"));
+    wizBtn->setToolTip(tr("A rádió ALC és teljesítmény mérője alapján automatikusan beállítja az adási szintet."));
+    connect(wizBtn, &QPushButton::clicked, this, &MainWindow::openTxLevelWizard);
+    lvl->addWidget(wizBtn);
+    tp->addLayout(lvl, 3, 2);
 
     auto* bottom = new QWidget;
     auto* bl = new QHBoxLayout(bottom);
@@ -493,6 +504,17 @@ void MainWindow::applyTheme()
     for (auto* v : {bandView_, qsoView_}) {
         v->setFont(f);
         v->verticalHeader()->setDefaultSectionSize(QFontMetrics(f).height() + 4);
+        const QFontMetrics fm(f);
+        const int pad = 2 * fm.horizontalAdvance(' ') + 4;
+        const QFontMetrics hm(v->horizontalHeader()->font());
+        auto width = [&](const QString& sample, int col) {
+            const QString head = v->model()->headerData(col, Qt::Horizontal).toString();
+            v->horizontalHeader()->resizeSection(col, std::max(fm.horizontalAdvance(sample), hm.horizontalAdvance(head)) + pad);
+        };
+        width("000000", DecodeTableModel::Time);
+        width("-24", DecodeTableModel::Snr);
+        width("-0.0", DecodeTableModel::Dt);
+        width("0000", DecodeTableModel::Freq);
     }
 }
 
@@ -815,6 +837,25 @@ void MainWindow::toggleTune(bool on)
         }, Qt::SingleShotConnection);
     } else if (tuning_) {
         stopTransmission(false);
+    }
+}
+
+void MainWindow::openTxLevelWizard()
+{
+    // No scheduled transmission may start while the wizard owns the transmitter.
+    setTxEnabled(false);
+    if (transmitting_)
+        stopTransmission(false);
+    transmitting_ = true;
+    tuning_ = true;
+    TxLevelWizard dlg(audio_, rig_, settings_.txFreq, settings_.txLevelDb, this);
+    const bool ok = dlg.exec() == QDialog::Accepted;
+    transmitting_ = false;
+    tuning_ = false;
+    if (ok) {
+        txLevel_->setValue(static_cast<int>(std::lround(dlg.levelDb() * 10)));
+        settings_.save();
+        statusBar()->showMessage(tr("Adási szint beállítva: %1").arg(txLevelLabel_->text()), 6000);
     }
 }
 

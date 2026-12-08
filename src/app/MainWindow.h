@@ -65,6 +65,7 @@ private:
     void openWav();
     void saveLastSlot();
     void toggleTune(bool on);
+    void openTxLevelWizard();
     void setTxEnabled(bool on);
     void rowActivated(const QModelIndex& index, bool qsoView);
     int slotParity(qint64 slotStartMs) const { return static_cast<int>((slotStartMs / 15000) % 2); }

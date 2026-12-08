@@ -5,6 +5,7 @@
 #include "core/message.hpp"
 #include "core/qso.hpp"
 #include "core/synth.hpp"
+#include "core/txlevel.hpp"
 #include "core/wav.hpp"
 
 #include <fstream>
@@ -235,8 +236,71 @@ static void testRealRecording()
     CHECK(total > 0 && matched * 4 >= total * 3);   // at least 75 %
 }
 
+// Simple transmitter model: output power follows drive^2 up to saturation;
+// beyond that the ALC acts in proportion to the overdrive.
+static TxMeterSample radio(double gainDb, double sensDb, bool hasAlc, bool hasPower, double swr = 1.2)
+{
+    const double drive = std::pow(10.0, (gainDb + sensDb) / 10.0);   // 1.0 = full power
+    TxMeterSample s;
+    s.gainDb = gainDb;
+    if (hasPower)
+        s.power = 100.0 * std::min(drive, 1.0) + 0.3;   // watts, with meter offset
+    if (hasAlc)
+        s.alc = drive > 1.0 ? std::min(1.0, 0.5 * (drive - 1.0)) : 0.0;
+    s.swr = swr;
+    return s;
+}
+
+static TxLevelSearch::State runSearch(TxLevelSearch& t, double sensDb, bool alc, bool pwr, double swr = 1.2)
+{
+    for (int i = 0; i < 200 && t.state() == TxLevelSearch::State::Running; ++i)
+        t.feed(radio(t.currentGainDb(), sensDb, alc, pwr, swr));
+    return t.state();
+}
+
+static void testTxLevel()
+{
+    using S = TxLevelSearch::State;
+    using R = TxLevelSearch::Reason;
+    {   // full power reached at -12 dB: ALC knee just above -12
+        TxLevelSearch t;
+        CHECK(runSearch(t, 12.0, true, true) == S::Done);
+        CHECK(t.reason() == R::AlcKnee);
+        CHECK(t.resultDb() <= -12.0 && t.resultDb() >= -15.0);
+    }
+    {   // no ALC meter, power only: stop on the plateau
+        TxLevelSearch t;
+        CHECK(runSearch(t, 12.0, false, true) == S::Done);
+        CHECK(t.reason() == R::PowerPlateau);
+        CHECK(t.resultDb() <= -12.0 && t.resultDb() >= -14.0);
+    }
+    {   // very sensitive input: ALC acts from the first step, walk down
+        TxLevelSearch t;
+        CHECK(runSearch(t, 40.0, true, true) == S::Done);
+        CHECK(t.reason() == R::AlcKnee);
+        CHECK(t.resultDb() <= -40.0 && t.resultDb() >= -45.0);
+    }
+    {   // weak input: even 0 dB is not enough
+        TxLevelSearch t;
+        CHECK(runSearch(t, -6.0, true, true) == S::Done);
+        CHECK(t.reason() == R::MaxDrive);
+        CHECK(t.resultDb() == 0.0);
+    }
+    {   // bad antenna
+        TxLevelSearch t;
+        CHECK(runSearch(t, 12.0, true, true, 4.5) == S::Failed);
+        CHECK(t.reason() == R::HighSwr);
+    }
+    {   // no meters at all
+        TxLevelSearch t;
+        CHECK(runSearch(t, 12.0, false, false) == S::Failed);
+        CHECK(t.reason() == R::NoMeters);
+    }
+}
+
 int main()
 {
+    testTxLevel();
     testRealRecording();
     testQso();
     testMessages();

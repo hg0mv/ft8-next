@@ -99,7 +99,7 @@ Csak hivatalos 77 bites üzenettípusokat küldünk.
 | FT8 vétel: vízesés, dekódlisták, többszálú dekódolás | kész |
 | FT8 adás, automatikus QSO-léptetés | kész (valós rádióval tesztelendő) |
 | PipeWire hang, szintmérő, stabil eszköznév, újracsatlakozás | kész (valós eszközzel tesztelendő) |
-| Hangolás gomb + adási szint csúszka (ALC beállításhoz) | kész; lépésenkénti varázsló: P0b |
+| Hangolás gomb + adási szint csúszka (ALC beállításhoz) | kész; TX szint varázsló (ALC/teljesítmény mérés CAT-on, `core/txlevel`): kész |
 | Hamlib CAT + PTT (CAT, RTS/DTR, VOX), `/dev/serial/by-id` | kész (valós rádióval tesztelendő) |
 | Wayland/HiDPI (töredék skálázás), sötét téma, betűméret | kész |
 | ADIF napló, WSJT-X UDP (Heartbeat, Status, Decode, Reply, Halt, QSOLogged) | kész |
@@ -109,7 +109,7 @@ Csak hivatalos 77 bites üzenettípusokat küldünk.
 
 ## Következő lépések
 
-* **P0b:** PSK Reporter (IPFIX), adási szint varázsló, rig–hangkártya
+* **P0b:** PSK Reporter (IPFIX), rig–hangkártya
   párosítás, AP (a priori) dekódolás a saját QSO-hoz, tesztelés valós
   rádiókkal (IC-7300, FT-710, …).
 * **P1:** FT4, riasztások (új DXCC/lokátor/sáv, LoTW-felhasználó), térkép,
