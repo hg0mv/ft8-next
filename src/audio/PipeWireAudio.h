@@ -18,6 +18,7 @@ struct AudioDevice {
     QString name;          // node.name: stable across reboots, used in settings
     QString description;   // human readable
     bool isSource = false;
+    int alsaCard = -1;     // ALSA card number, for matching with the rig's USB port
 };
 
 class PipeWireAudio : public QObject {

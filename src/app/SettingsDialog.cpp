@@ -2,6 +2,9 @@
 #include "SettingsDialog.h"
 #include "audio/PipeWireAudio.h"
 #include "rig/RigControl.h"
+#include "core/usbtopo.hpp"
+
+#include <QFileInfo>
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -66,6 +69,14 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, QWidg
     audioOut_ = makeCombo();
     auf->addRow(tr("Bemenet (rádióból):"), audioIn_);
     auf->addRow(tr("Kimenet (rádióba):"), audioOut_);
+    auto* pairBtn = new QPushButton(tr("Párosítás a rádióval"));
+    pairBtn->setToolTip(tr("Azt a hangkártyát választja, amelyik ugyanazon az USB hubon van, mint a rádió CAT "
+                           "portja (pl. a rádió beépített USB hangkártyája vagy egy közös interfészdoboz)."));
+    connect(pairBtn, &QPushButton::clicked, this, [this] { pairAudio(false); });
+    auf->addRow(QString(), pairBtn);
+    pairLabel_ = new QLabel;
+    pairLabel_->setWordWrap(true);
+    auf->addRow(pairLabel_);
     auto* note = new QLabel(tr("Az eszközöket a PipeWire stabil neve azonosítja, így újraindítás vagy USB "
                                "újracsatlakoztatás után is ugyanazt találjuk meg. Új eszköz bedugásakor a lista "
                                "magától frissül."));
@@ -104,6 +115,7 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, QWidg
     auto* refresh = new QPushButton(tr("Portok frissítése"));
     connect(refresh, &QPushButton::clicked, this, &SettingsDialog::fillPorts);
     rgf->addRow(tr("CAT port:"), port_);
+    connect(port_, &QComboBox::currentIndexChanged, this, [this] { pairAudio(true); });
     rgf->addRow(QString(), refresh);
     auto* pnote = new QLabel(tr("A /dev/serial/by-id útvonal a rádió USB-azonosítóját tartalmazza, ezért nem "
                                 "„vándorol” újraindításkor, mint a /dev/ttyUSB0. rigctld használatához válaszd a "
@@ -222,6 +234,79 @@ void SettingsDialog::fillAudio()
     };
     select(audioIn_, in);
     select(audioOut_, out);
+}
+
+QString SettingsDialog::currentCatPort() const
+{
+    const QString data = port_->currentData().toString();
+    return data.isEmpty() || port_->currentText() != port_->itemText(port_->currentIndex()) ? port_->currentText().trimmed()
+                                                                                           : data;
+}
+
+static ft8::UsbLocation serialLocation(const QString& port)
+{
+    // /dev/serial/by-id/... -> /dev/ttyUSB0 -> /sys/class/tty/ttyUSB0/device -> real sysfs path
+    const QString dev = QFileInfo(port).canonicalFilePath();
+    if (dev.isEmpty())
+        return {};
+    const QString sys = QFileInfo("/sys/class/tty/" + QFileInfo(dev).fileName() + "/device").canonicalFilePath();
+    return ft8::usbLocationFromSysfs(sys.toStdString());
+}
+
+static ft8::UsbLocation cardLocation(int card)
+{
+    const QString sys = QFileInfo(QString("/sys/class/sound/card%1/device").arg(card)).canonicalFilePath();
+    return ft8::usbLocationFromSysfs(sys.toStdString());
+}
+
+void SettingsDialog::pairAudio(bool onlyIfDefault)
+{
+    if (!audio_ || !pairLabel_)
+        return;
+    const auto rig = serialLocation(currentCatPort());
+    if (!rig.valid()) {
+        if (!onlyIfDefault)
+            pairLabel_->setText(tr("A CAT port nem USB-eszköz (vagy nincs kiválasztva), így nincs mihez párosítani."));
+        return;
+    }
+    // Best source and sink by shared hub depth (at least one hub in common).
+    QString inName, outName, inDesc, outDesc;
+    int inDepth = 0, outDepth = 0;
+    for (const auto& d : audio_->devices()) {
+        if (d.alsaCard < 0)
+            continue;
+        const int depth = ft8::sharedHubDepth(rig, cardLocation(d.alsaCard));
+        if (d.isSource && depth > inDepth) {
+            inDepth = depth;
+            inName = d.name;
+            inDesc = d.description;
+        } else if (!d.isSource && depth > outDepth) {
+            outDepth = depth;
+            outName = d.name;
+            outDesc = d.description;
+        }
+    }
+    if (inName.isEmpty() && outName.isEmpty()) {
+        if (!onlyIfDefault)
+            pairLabel_->setText(tr("Nem találtam hangkártyát a rádió USB hubján. Ha külön hangkártyát használsz "
+                                   "(pl. a rádió DATA aljzatához), válaszd ki kézzel."));
+        return;
+    }
+    auto apply = [&](QComboBox* c, const QString& name) {
+        if (name.isEmpty() || (onlyIfDefault && c->currentIndex() > 0))
+            return false;
+        const int i = c->findData(name);
+        if (i < 0)
+            return false;
+        c->setCurrentIndex(i);
+        return true;
+    };
+    const bool a = apply(audioIn_, inName);
+    const bool b = apply(audioOut_, outName);
+    if (a || b || !onlyIfDefault)
+        pairLabel_->setText(tr("A rádió USB hubján: bemenet „%1”, kimenet „%2”.%3")
+                                .arg(inDesc.isEmpty() ? tr("nincs") : inDesc, outDesc.isEmpty() ? tr("nincs") : outDesc,
+                                     (a || b) ? tr(" Kiválasztva.") : QString()));
 }
 
 void SettingsDialog::fillPorts()

@@ -18,6 +18,10 @@ public:
 private:
     void fillAudio();
     void fillPorts();
+    QString currentCatPort() const;
+    // Select the sound card that shares a USB hub with the CAT port. With
+    // onlyIfDefault, devices the user already chose are left alone.
+    void pairAudio(bool onlyIfDefault);
     QWidget* scrollable(QWidget* page);
 
     AppSettings s_;
@@ -27,4 +31,5 @@ private:
     QSpinBox *fontPt_, *udpPort_, *retries_, *fMin_, *fMax_;
     QCheckBox *dark_, *udpOn_, *ap_, *pskOn_;
     QLineEdit* pskAntenna_ = nullptr;
+    class QLabel* pairLabel_ = nullptr;
 };
