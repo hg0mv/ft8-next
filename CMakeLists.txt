@@ -56,3 +56,41 @@ endif()
 if(FT8NEXT_BUILD_GUI)
   add_subdirectory(src/app)
 endif()
+
+# ---- packages (cpack -G DEB / RPM) -------------------------------------------
+include(GNUInstallDirs)
+install(FILES LICENSE README.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
+
+set(CPACK_PACKAGE_NAME "ft8next")
+set(CPACK_PACKAGE_VENDOR "HG0MV")
+set(CPACK_PACKAGE_CONTACT "HG0MV <hg0mv@users.noreply.github.com>")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Native FT8 and FT4 weak-signal program for amateur radio")
+set(CPACK_PACKAGE_DESCRIPTION "FT-8 Next is a native Linux desktop program for the FT8 and FT4 digital modes, with its own decoder, PipeWire audio and Hamlib rig control.")
+set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/hg0mv/ft8-next")
+set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_SOURCE_DIR}/LICENSE")
+set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+set(CPACK_STRIP_FILES ON)
+# Name packages after the distribution they were built on, e.g. "ubuntu24.04".
+set(FT8NEXT_DISTRO "" CACHE STRING "Distribution tag for package file names")
+if(FT8NEXT_DISTRO)
+  set(_suffix "_${FT8NEXT_DISTRO}")
+endif()
+
+set(CPACK_DEBIAN_PACKAGE_SECTION "hamradio")
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+# Platform plugins (xcb) live outside the Qt libraries on Debian/Ubuntu.
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "qt6-qpa-plugins")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "pipewire, qt6-wayland")
+set(CPACK_DEBIAN_PACKAGE_SUGGESTS "trustedqsl")
+set(CPACK_DEBIAN_FILE_NAME "ft8next_${PROJECT_VERSION}${_suffix}_amd64.deb")
+
+set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-or-later")
+set(CPACK_RPM_PACKAGE_GROUP "Applications/Communications")
+set(CPACK_RPM_PACKAGE_URL "https://github.com/hg0mv/ft8-next")
+set(CPACK_RPM_PACKAGE_SUGGESTS "trustedqsl")
+set(CPACK_RPM_PACKAGE_RECOMMENDS "qt6-qtwayland pipewire")
+set(CPACK_RPM_FILE_NAME "ft8next-${PROJECT_VERSION}${_suffix}.x86_64.rpm")
+set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
+    /usr/share/applications /usr/share/metainfo /usr/share/icons /usr/share/icons/hicolor
+    /usr/share/icons/hicolor/scalable /usr/share/icons/hicolor/scalable/apps)
+include(CPack)

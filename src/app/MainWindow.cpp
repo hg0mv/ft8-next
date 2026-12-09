@@ -227,12 +227,12 @@ void MainWindow::buildUi()
                                        QUrl::toPercentEncoding(settings_.myCall.toUpper()) + "&timerange=3600"));
     });
     file->addSeparator();
-    file->addAction(tr("Kilépés"), QKeySequence::Quit, this, &QWidget::close);
+    file->addAction(tr("Kilépés"), this, &QWidget::close)->setShortcut(QKeySequence::Quit);
     auto* setup = menuBar()->addMenu(tr("&Beállítások"));
-    setup->addAction(tr("Beállítások…"), QKeySequence(Qt::Key_F2), this, &MainWindow::openSettings);
+    setup->addAction(tr("Beállítások…"), this, &MainWindow::openSettings)->setShortcut(Qt::Key_F2);
     setup->addAction(tr("TX szint varázsló…"), this, &MainWindow::openTxLevelWizard);
     auto* view = menuBar()->addMenu(tr("&Nézet"));
-    view->addAction(tr("Térkép"), QKeySequence(Qt::Key_F3), this, &MainWindow::openMap);
+    view->addAction(tr("Térkép"), this, &MainWindow::openMap)->setShortcut(Qt::Key_F3);
     auto* help = menuBar()->addMenu(tr("&Súgó"));
     help->addAction(tr("Billentyűparancsok"), this, [this] {
         QMessageBox::information(this, tr("Billentyűparancsok"),

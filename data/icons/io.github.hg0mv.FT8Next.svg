@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- FT-8 Next icon: the FT8 Costas sync pattern (tones 3 1 4 0 6 5 2) on a waterfall. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d2740"/>
+      <stop offset="1" stop-color="#0a0e1a"/>
+    </linearGradient>
+    <linearGradient id="tone" gradientUnits="userSpaceOnUse" x1="0" y1="110" x2="0" y2="22">
+      <stop offset="0" stop-color="#2f7de8"/>
+      <stop offset="0.55" stop-color="#4fc8ea"/>
+      <stop offset="1" stop-color="#ffd84d"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="url(#bg)"/>
+  <g fill="url(#tone)">
+    <rect x="17.0" y="58" width="13" height="16" rx="3.5"/>
+    <rect x="31.5" y="82" width="13" height="16" rx="3.5"/>
+    <rect x="46.0" y="46" width="13" height="16" rx="3.5"/>
+    <rect x="60.5" y="94" width="13" height="16" rx="3.5"/>
+    <rect x="75.0" y="22" width="13" height="16" rx="3.5"/>
+    <rect x="89.5" y="34" width="13" height="16" rx="3.5"/>
+    <rect x="104.0" y="70" width="13" height="16" rx="3.5"/>
+  </g>
+</svg>

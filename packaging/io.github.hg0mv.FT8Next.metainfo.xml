@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: FSFAP -->
+<component type="desktop-application">
+  <id>io.github.hg0mv.FT8Next</id>
+  <metadata_license>FSFAP</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>FT-8 Next</name>
+  <summary>Native FT8 and FT4 weak-signal program for amateur radio</summary>
+  <summary xml:lang="hu">Natív FT8 és FT4 program rádióamatőröknek</summary>
+  <developer id="io.github.hg0mv">
+    <name>HG0MV</name>
+  </developer>
+  <description>
+    <p>
+      FT-8 Next is a native Linux desktop program for the FT8 and FT4 digital modes,
+      with its own decoder, PipeWire audio and Hamlib rig control.
+    </p>
+    <ul>
+      <li>Multi-pass FT8 and FT4 decoder with a priori (AP) decoding</li>
+      <li>Waterfall, band activity and automatic QSO sequencing</li>
+      <li>Map of heard stations, alerts for new DXCC entities, bands and grids</li>
+      <li>ADIF log, WSJT-X compatible UDP, PSK Reporter, LoTW and QRZ.com upload</li>
+      <li>English, Hungarian, German, French and Spanish user interface</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.hg0mv.FT8Next.desktop</launchable>
+  <categories>
+    <category>HamRadio</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-09"/>
+  </releases>
+</component>

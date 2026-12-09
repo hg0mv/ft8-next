@@ -296,8 +296,12 @@ struct PipeWireCallbacks {
         }
         const int ch = std::max(1, d->txChannels);
         uint32_t n = buf->datas[0].maxsize / sizeof(float) / static_cast<uint32_t>(ch);
+#if PW_CHECK_VERSION(0, 3, 49)
         if (b->requested > 0)
             n = std::min<uint32_t>(n, static_cast<uint32_t>(b->requested));
+#else
+        n = std::min<uint32_t>(n, 1024);   // older PipeWire does not say how much it wants
+#endif
         bool finished = false;
         {
             std::lock_guard<std::mutex> lock(d->txMutex);
