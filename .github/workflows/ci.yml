@@ -20,5 +20,7 @@ jobs:
         run: cmake --build build -j
       - name: Unit tests
         run: ctest --test-dir build --output-on-failure
+      - name: Translations complete
+        run: python3 tools/i18n_strings.py
       - name: Sensitivity smoke test
         run: ./build/ft8next-cli bench -18 -18 20

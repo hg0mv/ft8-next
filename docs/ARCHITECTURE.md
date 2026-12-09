@@ -216,11 +216,25 @@ adatmappában), és onnan megy ki:
 
 Átmeneti hibánál 10 perc múlva és a következő indításkor újra próbál.
 
+## Nyelvek (P1)
+
+A forrásnyelv a magyar; angol, német, francia és spanyol fordítás van
+(`data/i18n/<nyelv>.json`, forrásszöveg → fordítás). A betöltést egy saját
+`QTranslator` alosztály végzi (`src/app/Translator.*`), így nem kell Qt
+Linguist. Alapértelmezés: a rendszer nyelve, ha ezek közül való, különben
+angol; a Beállítások › Megjelenés fülön választható (újraindítás után vált).
+A core szövegei (pl. feltöltési állapot) `FT8_TR()`-rel jelölt magyar kulcsok,
+az app fordítja őket megjelenítéskor.
+
+`tools/i18n_strings.py` kigyűjti a lefordítandó szövegeket, és jelzi a hiányzó
+vagy elavult fordításokat (a CI is futtatja). Új felirat: `tr("…")`, majd a
+négy JSON-ba bekerül a fordítása.
+
 ## Következő lépések
 
 * **P0b:** kész. Hátra van a tesztelés további valós rádiókkal (IC-7300,
   FT-710, …).
-* **P1:** (FT4, térkép, riasztások, LoTW/QRZ feltöltés kész) LoTW-felhasználó
+* **P1:** (FT4, térkép, riasztások, LoTW/QRZ feltöltés, nyelvek kész) LoTW-felhasználó
   jelzése, Wavelog feltöltés, rádiónkénti profilok, Flatpak/.deb/.rpm/AUR,
   aarch64; dekóder-benchmark WSJT-X felvételeken.
 * **P2:** több vevő/sáv egyszerre (TCI, Flex, SoapySDR), Fox/Hound,

@@ -575,7 +575,7 @@ DecodedMessage unpackMessage(const Payload& p, CallsignHashTable* ht)
         return d;
     }
     char buf[48];
-    std::snprintf(buf, sizeof buf, "[nem támogatott típus %d.%d]", i3, n3);
+    std::snprintf(buf, sizeof buf, "[unsupported type %d.%d]", i3, n3);
     d.type = MessageType::Unsupported;
     d.text = buf;
     return d;

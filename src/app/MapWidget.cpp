@@ -356,7 +356,7 @@ void MapWidget::paintEvent(QPaintEvent*)
         }
         p.setPen(QColor(180, 200, 230, 170));
         const double R = kPi * s + 10;
-        const char* dirs[] = {"É", "K", "D", "Ny"};
+        const char* dirs[] = {QT_TR_NOOP("É"), QT_TR_NOOP("K"), QT_TR_NOOP("D"), QT_TR_NOOP("Ny")};
         for (int i = 0; i < 4; ++i) {
             const double a = i * kPi / 2;
             const QPointF q = c + QPointF(std::sin(a) * R, -std::cos(a) * R);
