@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "MainWindow.h"
 #include "Faceplate.h"
+#include "Nixie.h"
 #include "TxLevelWizard.h"
 #include "Theme.h"
 #include "QslUploader.h"
@@ -34,7 +35,6 @@
 #include <QElapsedTimer>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QGraphicsDropShadowEffect>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -328,21 +328,20 @@ void MainWindow::buildUi()
         return l;
     };
     lcdSub_ = lcdLabel("lcdSmall", 0.85);
-    freqLabel_ = lcdLabel("lcdFreq", 3.2);
-    auto* glow = new QGraphicsDropShadowEffect(freqLabel_);
-    glow->setColor(QColor(255, 170, 60, 120));
-    glow->setBlurRadius(18);
-    glow->setOffset(0, 0);
-    freqLabel_->setGraphicsEffect(glow);
+    // Nixie tubes sized from the UI font, so they follow the system scale.
+    const int em = QFontMetrics(font()).height();
+    freqLabel_ = new NixieDisplay(int(em * 3.0));
+    freqLabel_->setText("14.074.000");
     auto* freqCol = new QVBoxLayout;
-    freqCol->setSpacing(0);
+    freqCol->setSpacing(4);
     freqCol->addWidget(lcdSub_);
     freqCol->addWidget(freqLabel_);
     auto* clockCap = lcdLabel("lcdSmall", 0.85);
     clockCap->setText("UTC");
-    clockLabel_ = lcdLabel("lcdClock", 2.1);
+    clockLabel_ = new NixieDisplay(int(em * 2.2));
+    clockLabel_->setText("00:00:00");
     auto* clockCol = new QVBoxLayout;
-    clockCol->setSpacing(0);
+    clockCol->setSpacing(4);
     clockCol->addWidget(clockCap);
     clockCol->addWidget(clockLabel_);
     periodLabel_ = lcdLabel("lcdSmall", 0.85);
@@ -897,7 +896,8 @@ void MainWindow::setDialFrequency(double hz, bool commandRig)
     {
         // LCD style, grouped like a radio display: 14.074.000
         const qint64 h = std::llround(hz);
-        freqLabel_->setText(QString::asprintf("%lld.%03lld.%03lld", h / 1000000, (h / 1000) % 1000, h % 1000));
+        // Below 10 MHz the first tube stays dark, so the row keeps its width across bands.
+        freqLabel_->setText(QString::asprintf("%2lld.%03lld.%03lld", h / 1000000, (h / 1000) % 1000, h % 1000));
     }
     int best = -1;
     for (int i = 0; i < bandCombo_->count(); ++i)

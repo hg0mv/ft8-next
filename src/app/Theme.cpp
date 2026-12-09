@@ -97,8 +97,6 @@ QWidget#topBar { background: transparent; }
 QFrame#plate { background: @plate; border: 1px solid @border; border-radius: 10px; }
 QFrame#lcd { background: @lcdBg; border: 1px solid @border; border-radius: 10px; }
 QFrame#lcd QLabel { background: transparent; }
-QLabel#lcdFreq { color: @lcdText; }
-QLabel#lcdClock { color: @lcdClock; }
 QLabel#lcdSmall { color: @lcdDim; }
 QFrame#lcdLine { background: #2a2a24; }
 QLabel#caption { color: @muted; }
