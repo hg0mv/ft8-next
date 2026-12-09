@@ -896,7 +896,8 @@ void MainWindow::setDialFrequency(double hz, bool commandRig)
     {
         // LCD style, grouped like a radio display: 14.074.000
         const qint64 h = std::llround(hz);
-        freqLabel_->setText(QString::asprintf("%lld.%03lld.%03lld", h / 1000000, (h / 1000) % 1000, h % 1000));
+        // Below 10 MHz the first tube stays dark, so the row keeps its width across bands.
+        freqLabel_->setText(QString::asprintf("%2lld.%03lld.%03lld", h / 1000000, (h / 1000) % 1000, h % 1000));
     }
     int best = -1;
     for (int i = 0; i < bandCombo_->count(); ++i)
