@@ -19,7 +19,12 @@ Részletek: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ![FT-8 Next](docs/screenshot.png)
 
-## Fordítás
+## Telepítés
+
+Kész csomagok (.deb Ubuntu/Debian, .rpm Fedora, AppImage minden másra): lásd
+[docs/INSTALL.md](docs/INSTALL.md).
+
+## Fordítás forrásból
 
 Ubuntu 24.04 / Debian 13:
 

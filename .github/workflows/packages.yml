@@ -1,0 +1,68 @@
+name: Packages
+
+# Builds .deb, .rpm and AppImage packages. On a tag like v0.2.0 they are
+# attached to a GitHub release; otherwise they are kept as workflow artifacts.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'packaging/**'
+      - '.github/workflows/packages.yml'
+      - 'CMakeLists.txt'
+      - 'src/app/CMakeLists.txt'
+
+jobs:
+  build:
+    name: ${{ matrix.tag }}
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: 'ubuntu:24.04', kind: deb, tag: ubuntu24.04 }
+          - { image: 'debian:13', kind: deb, tag: debian13 }
+          - { image: 'debian:12', kind: deb, tag: debian12 }
+          - { image: 'fedora:43', kind: rpm, tag: fedora43 }
+          - { image: 'ubuntu:22.04', kind: appimage, tag: appimage }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build package
+        run: packaging/build-package.sh ${{ matrix.kind }} ${{ matrix.tag }} dist
+      - name: Install and start (deb)
+        if: matrix.kind == 'deb'
+        run: |
+          apt-get install -y -qq ./dist/*.deb
+          QT_QPA_PLATFORM=offscreen ft8next --version
+      - name: Install and start (rpm)
+        if: matrix.kind == 'rpm'
+        run: |
+          dnf install -y -q ./dist/*.rpm
+          QT_QPA_PLATFORM=offscreen ft8next --version
+      - name: Start (AppImage)
+        if: matrix.kind == 'appimage'
+        run: APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen ./dist/*.AppImage --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ft8next-${{ matrix.tag }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          draft: true
+          generate_release_notes: true

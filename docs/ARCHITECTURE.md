@@ -235,7 +235,7 @@ négy JSON-ba bekerül a fordítása.
 * **P0b:** kész. Hátra van a tesztelés további valós rádiókkal (IC-7300,
   FT-710, …).
 * **P1:** (FT4, térkép, riasztások, LoTW/QRZ feltöltés, nyelvek kész) LoTW-felhasználó
-  jelzése, Wavelog feltöltés, rádiónkénti profilok, Flatpak/.deb/.rpm/AUR,
+  jelzése, Wavelog feltöltés, rádiónkénti profilok, Flatpak/AUR (a .deb/.rpm/AppImage kész, lásd INSTALL.md),
   aarch64; dekóder-benchmark WSJT-X felvételeken.
 * **P2:** több vevő/sáv egyszerre (TCI, Flex, SoapySDR), Fox/Hound,
   versenymódok, headless + böngészős távkezelés.

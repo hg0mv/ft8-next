@@ -2,6 +2,7 @@
 #include "Theme.h"
 
 #include <QStyle>
+#include <QVariant>
 #include <QWidget>
 
 Theme Theme::make(bool dark)
