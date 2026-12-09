@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "SettingsDialog.h"
+#include "QslUploader.h"
 #include "audio/PipeWireAudio.h"
 #include "rig/RigControl.h"
 #include "core/usbtopo.hpp"
@@ -245,6 +246,41 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, QWidg
     alv->addStretch();
     tabs->addTab(scrollable(al), tr("Riasztások"));
 
+    // Log upload
+    auto* up = new QWidget;
+    auto* upf = new QFormLayout(up);
+    lotwOn_ = new QCheckBox(tr("QSO-k feltöltése a LoTW-re (ARRL Logbook of the World)"));
+    lotwOn_->setChecked(s.qsl.lotwEnabled);
+    upf->addRow(lotwOn_);
+    lotwLoc_ = makeCombo();
+    lotwLoc_->setEditable(true);
+    lotwLoc_->addItems(QslUploader::tqslLocations());
+    lotwLoc_->setCurrentText(s.qsl.lotwLocation);
+    upf->addRow(tr("TQSL állomáshely:"), lotwLoc_);
+    tqslPath_ = new QLineEdit(s.qsl.tqslPath);
+    upf->addRow(tr("TQSL program:"), tqslPath_);
+    auto* lotwNote = new QLabel(tr("A feltöltést a TQSL program végzi (sudo apt install trustedqsl), a te "
+                                   "tanúsítványoddal. Az állomáshelyet a TQSL-ben kell egyszer létrehozni; "
+                                   "minden naplózott QSO után magától aláírja és feltölti."));
+    lotwNote->setWordWrap(true);
+    upf->addRow(lotwNote);
+    qrzOn_ = new QCheckBox(tr("QSO-k feltöltése a QRZ.com naplóba"));
+    qrzOn_->setChecked(s.qsl.qrzEnabled);
+    upf->addRow(qrzOn_);
+    qrzKey_ = new QLineEdit(s.qsl.qrzKey);
+    qrzKey_->setEchoMode(QLineEdit::PasswordEchoOnEdit);
+    qrzKey_->setPlaceholderText(tr("XXXX-XXXX-XXXX-XXXX"));
+    upf->addRow(tr("QRZ napló API kulcs:"), qrzKey_);
+    auto* qrzNote = new QLabel(tr("A kulcsot a qrz.com naplód beállításainál találod (Settings → API). "
+                                  "A QRZ a feltöltéshez előfizetést kérhet."));
+    qrzNote->setWordWrap(true);
+    upf->addRow(qrzNote);
+    auto* upNote = new QLabel(tr("Ha épp nincs net vagy a szerver nem válaszol, a QSO-k várakoznak, és a "
+                                 "program 10 percenként újra próbálja."));
+    upNote->setWordWrap(true);
+    upf->addRow(upNote);
+    tabs->addTab(scrollable(up), tr("Feltöltés"));
+
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -423,6 +459,11 @@ AppSettings SettingsDialog::result() const
     r.alertNewCall = alCall_->isChecked();
     r.alertNewCallBand = alCallBand_->isChecked();
     r.alertNotify = alNotify_->isChecked();
+    r.qsl.lotwEnabled = lotwOn_->isChecked();
+    r.qsl.lotwLocation = lotwLoc_->currentText().trimmed();
+    r.qsl.tqslPath = tqslPath_->text().trimmed().isEmpty() ? QString("tqsl") : tqslPath_->text().trimmed();
+    r.qsl.qrzEnabled = qrzOn_->isChecked();
+    r.qsl.qrzKey = qrzKey_->text().trimmed();
     r.extraLogs.clear();
     for (int i = 0; i < logs_->count(); ++i)
         r.extraLogs << logs_->item(i)->text();

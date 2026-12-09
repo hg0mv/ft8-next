@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "QslUploader.h"
 #include "rig/RigControl.h"
 #include <QString>
 #include <QStringList>
@@ -36,6 +37,7 @@ struct AppSettings {
     bool alertNewCallBand = false;
     bool alertNotify = true;     // desktop notification for new DXCC (band)
     QStringList extraLogs;      // other ADIF logs counted as worked (e.g. WSJT-X)
+    QslSettings qsl;            // LoTW / QRZ upload
 
     void load();
     void save() const;

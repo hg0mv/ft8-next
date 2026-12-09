@@ -2,6 +2,7 @@
 #include "MainWindow.h"
 #include "TxLevelWizard.h"
 #include "Theme.h"
+#include "QslUploader.h"
 
 #include <QDBusConnection>
 #include <QFile>
@@ -108,6 +109,15 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     rig_ = new RigControl(this);
     udp_ = new WsjtxUdp(this);
     psk_ = new PskReporter(this);
+    qsl_ = new QslUploader(this);
+    qslLabel_ = new QLabel;
+    qslLabel_->setObjectName("fieldLabel");
+    connect(qsl_, &QslUploader::statusChanged, this, [this](const QString& t, bool error) {
+        qslLabel_->setText(t);
+        qslLabel_->setStyleSheet(error ? "color: #ff8a8a" : QString());
+        if (error)
+            statusBar()->showMessage(t, 15000);
+    });
     pskLabel_ = new QLabel;
     pskLabel_->setObjectName("fieldLabel");
     connect(psk_, &PskReporter::statusChanged, this, [this](const QString& t) { pskLabel_->setText(t); });
@@ -121,6 +131,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     buildUi();
     loadCountryFile();
     rebuildWorked();
+    statusBar()->addPermanentWidget(qslLabel_);
     statusBar()->addPermanentWidget(pskLabel_);
     applyTheme();
     applySettings(true);
@@ -594,6 +605,7 @@ void MainWindow::applySettings(bool reopenDevices)
     udp_->setTarget(settings_.udpHost, static_cast<quint16>(settings_.udpPort), settings_.udpEnabled);
     updateMap();
     psk_->configure(settings_.pskEnabled, settings_.myCall, settings_.myGrid, settings_.pskAntenna);
+    qsl_->configure(settings_.qsl);
     setDialFrequency(settings_.dialFreq, false);
     if (reopenDevices) {
         if (audio_->isConnected()) {
@@ -1190,6 +1202,7 @@ void MainWindow::logQso()
         udp_->sendQsoLogged(q.off, q.call, q.grid, static_cast<quint64>(settings_.dialFreq), q.rstSent, q.rstRcvd,
                             q.on, q.myCall, q.myGrid);
         udp_->sendLoggedAdif(adif);
+        qsl_->submit(adif);
     } else {
         QMessageBox::warning(this, tr("Naplózási hiba"), tr("Nem sikerült írni: %1").arg(logger_.path()));
     }

@@ -19,6 +19,7 @@ add_executable(ft8next
   TimeSync.cpp TimeSync.h
   TxLevelWizard.cpp TxLevelWizard.h
   PskReporter.cpp PskReporter.h
+  QslUploader.cpp QslUploader.h
   MapWidget.cpp MapWidget.h
   MapWindow.cpp MapWindow.h
   map.qrc

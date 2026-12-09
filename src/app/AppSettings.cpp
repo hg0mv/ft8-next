@@ -38,6 +38,11 @@ void AppSettings::load()
     alertNewCall = s.value("alerts/newCall", alertNewCall).toBool();
     alertNewCallBand = s.value("alerts/newCallBand", alertNewCallBand).toBool();
     alertNotify = s.value("alerts/notify", alertNotify).toBool();
+    qsl.lotwEnabled = s.value("qsl/lotw", qsl.lotwEnabled).toBool();
+    qsl.tqslPath = s.value("qsl/tqslPath", qsl.tqslPath).toString();
+    qsl.lotwLocation = s.value("qsl/lotwLocation", qsl.lotwLocation).toString();
+    qsl.qrzEnabled = s.value("qsl/qrz", qsl.qrzEnabled).toBool();
+    qsl.qrzKey = s.value("qsl/qrzKey", qsl.qrzKey).toString();
     if (s.contains("alerts/extraLogs")) {
         extraLogs = s.value("alerts/extraLogs").toStringList();
     } else {
@@ -86,6 +91,11 @@ void AppSettings::save() const
     s.setValue("alerts/newCall", alertNewCall);
     s.setValue("alerts/newCallBand", alertNewCallBand);
     s.setValue("alerts/notify", alertNotify);
+    s.setValue("qsl/lotw", qsl.lotwEnabled);
+    s.setValue("qsl/tqslPath", qsl.tqslPath);
+    s.setValue("qsl/lotwLocation", qsl.lotwLocation);
+    s.setValue("qsl/qrz", qsl.qrzEnabled);
+    s.setValue("qsl/qrzKey", qsl.qrzKey);
     s.setValue("alerts/extraLogs", extraLogs);
     s.setValue("decoder/minFreq", decoderMinFreq);
     s.setValue("decoder/maxFreq", decoderMaxFreq);
