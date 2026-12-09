@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/cty">
+    <file alias="cty.dat">../../data/cty/cty.dat</file>
+  </qresource>
+</RCC>

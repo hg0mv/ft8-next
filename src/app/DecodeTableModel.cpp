@@ -1,8 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "DecodeTableModel.h"
+#include "core/worked.hpp"
 #include <QBrush>
 #include <QColor>
 #include <QFont>
+
+QString DecodeTableModel::alertName(int a)
+{
+    switch (static_cast<ft8::Alert>(a)) {
+    case ft8::Alert::NewDxcc: return tr("új DXCC");
+    case ft8::Alert::NewDxccBand: return tr("új sáv (DXCC)");
+    case ft8::Alert::NewGrid: return tr("új lokátor");
+    case ft8::Alert::NewGridBand: return tr("új sáv (lokátor)");
+    case ft8::Alert::NewCall: return tr("új hívójel");
+    case ft8::Alert::NewCallBand: return tr("új a sávon");
+    case ft8::Alert::None: break;
+    }
+    return {};
+}
+
+QColor DecodeTableModel::alertColour(int a, bool dark)
+{
+    switch (static_cast<ft8::Alert>(a)) {
+    case ft8::Alert::NewDxcc: return dark ? QColor(0xff, 0x6e, 0xd8) : QColor(0xb0, 0x00, 0x8c);
+    case ft8::Alert::NewDxccBand: return dark ? QColor(0xff, 0xa8, 0x4d) : QColor(0xb3, 0x58, 0x00);
+    case ft8::Alert::NewGrid:
+    case ft8::Alert::NewGridBand: return dark ? QColor(0x55, 0xd6, 0xe6) : QColor(0x00, 0x75, 0x88);
+    case ft8::Alert::NewCall:
+    case ft8::Alert::NewCallBand: return dark ? QColor(0xa9, 0xb8, 0xff) : QColor(0x34, 0x4f, 0xc4);
+    case ft8::Alert::None: break;
+    }
+    return {};
+}
 
 QVariant DecodeTableModel::data(const QModelIndex& idx, int role) const
 {
@@ -16,10 +45,14 @@ QVariant DecodeTableModel::data(const QModelIndex& idx, int role) const
         case Dt: return r.transmitted ? QString() : QString::asprintf("%.1f", r.dt);
         case Freq: return r.freq;
         case Message: return r.apType ? r.text + QStringLiteral("  AP") : r.text;
+        case Country: {
+            const QString tag = alertName(r.alert);
+            return tag.isEmpty() ? r.country : r.country + QStringLiteral(" · ") + tag;
+        }
         }
     }
     if (role == Qt::TextAlignmentRole)
-        return idx.column() == Message ? int(Qt::AlignLeft | Qt::AlignVCenter) : int(Qt::AlignRight | Qt::AlignVCenter);
+        return idx.column() >= Message ? int(Qt::AlignLeft | Qt::AlignVCenter) : int(Qt::AlignRight | Qt::AlignVCenter);
     if (role == Qt::BackgroundRole) {
         if (r.transmitted)
             return QBrush(dark_ ? QColor(0x4a, 0x3c, 0x18) : QColor(0xfb, 0xee, 0xc8));
@@ -30,10 +63,17 @@ QVariant DecodeTableModel::data(const QModelIndex& idx, int role) const
         if (r.isCq)
             return QBrush(dark_ ? QColor(0x1b, 0x3a, 0x29) : QColor(0xdc, 0xf3, 0xe3));
     }
-    if (role == Qt::FontRole && r.slotStart) {
+    if (role == Qt::ForegroundRole && r.alert && !r.transmitted && idx.column() >= Message)
+        return QBrush(alertColour(r.alert, dark_));
+    if (role == Qt::FontRole && r.alert && !r.transmitted && idx.column() >= Message
+        && r.alert >= int(ft8::Alert::NewDxccBand)) {
         QFont f;
-        f.setBold(false);
-        return {};
+        f.setBold(true);
+        return f;
+    }
+    if (role == Qt::ToolTipRole && idx.column() == Country && !r.country.isEmpty()) {
+        const QString tag = alertName(r.alert);
+        return tag.isEmpty() ? r.country : r.country + " – " + tag;
     }
     if (role == Qt::ToolTipRole && idx.column() == Message) {
         const QString base = tr("Dupla kattintás: hívás / válasz erre az üzenetre");
@@ -55,6 +95,7 @@ QVariant DecodeTableModel::headerData(int section, Qt::Orientation o, int role) 
     case Dt: return tr("DT");
     case Freq: return tr("Hz");
     case Message: return tr("Üzenet");
+    case Country: return tr("Ország");
     }
     return {};
 }

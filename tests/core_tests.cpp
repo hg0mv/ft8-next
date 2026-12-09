@@ -12,6 +12,8 @@
 #include "core/pskreporter.hpp"
 #include "core/usbtopo.hpp"
 #include "core/geo.hpp"
+#include "core/cty.hpp"
+#include "core/worked.hpp"
 #include "core/wav.hpp"
 
 #include <fstream>
@@ -553,8 +555,60 @@ static void testFt4()
     CHECK(nAp >= nPlain + 5);
 }
 
+// Country lookup and worked-before alerts.
+static void testAlerts()
+{
+    std::ifstream f(FT8NEXT_CTY_DAT);
+    std::stringstream ss;
+    ss << f.rdbuf();
+    CtyDatabase cty;
+    CHECK(cty.load(ss.str()));
+    CHECK(cty.entities().size() > 300);
+    CHECK(!cty.version().empty());
+    auto name = [&](const char* call) {
+        const auto ci = cty.lookup(call);
+        return ci ? cty.entities()[ci->entity].name : std::string("?");
+    };
+    CHECK(name("HG0MV") == "Hungary");
+    CHECK(name("HG0MV/P") == "Hungary");
+    CHECK(name("DL/HG0MV") == "Fed. Rep. of Germany");
+    CHECK(name("HG0MV/DL") == "Fed. Rep. of Germany");
+    CHECK(name("K1JT") == "United States");
+    CHECK(name("W1AW/4") == "United States");
+    CHECK(name("KH6ABC") == "Hawaii");
+    CHECK(name("IT9AOI") == "Italy");
+    CHECK(name("R4ZZ") == "European Russia");
+    CHECK(name("UA9AA") == "Asiatic Russia");
+    CHECK(name("VK2ABC") == "Australia");
+    CHECK(!cty.lookup("<...>"));
+    const auto ha = cty.lookup("HA5XYZ");
+    CHECK(ha && ha->cqZone == 15 && ha->continent == "EU");
+
+    const std::string adif = "FT-8 Next ADIF log\n<ADIF_VER:5>3.1.4 <EOH>\n"
+                             "<CALL:4>R4ZZ <GRIDSQUARE:4>LO07 <MODE:3>FT8 <BAND:3>40m <EOR>\n"
+                             "<call:6>SP6AXW <gridsquare:6>JO81aa <freq:8>14.07500 <eor>\n";
+    const auto recs = parseAdif(adif);
+    CHECK(recs.size() == 2 && recs[1].at("GRIDSQUARE") == "JO81aa");
+    WorkedIndex w;
+    CHECK(w.addAdif(adif, cty) == 2);
+    CHECK(w.callWorked("R4ZZ") && w.callWorked("R4ZZ", "40m") && !w.callWorked("R4ZZ", "20m"));
+    CHECK(w.callWorked("SP6AXW", "20m"));
+    AlertOptions all;
+    all.newGridBand = all.newCall = all.newCallBand = true;
+    CHECK(w.classify("JA1ABC", "PM95", "40m", cty, all) == Alert::NewDxcc);
+    CHECK(w.classify("SP9XYZ", "KO00", "40m", cty, all) == Alert::NewDxccBand);    // Poland only on 20m
+    CHECK(w.classify("SP9XYZ", "KO00", "20m", cty, all) == Alert::NewGrid);
+    CHECK(w.classify("SP9XYZ", "JO81", "20m", cty, all) == Alert::NewCall);
+    CHECK(w.classify("SP6AXW", "JO81", "20m", cty, all) == Alert::None);
+    CHECK(w.classify("SP6AXW", "", "40m", cty, all) == Alert::NewDxccBand);
+    AlertOptions dxOnly;
+    dxOnly.newDxccBand = dxOnly.newGrid = false;
+    CHECK(w.classify("SP9XYZ", "KO00", "40m", cty, dxOnly) == Alert::None);
+}
+
 int main()
 {
+    testAlerts();
     testFt4();
     testGeo();
     testUsbTopology();

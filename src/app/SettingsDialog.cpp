@@ -18,6 +18,10 @@
 #include <QScrollArea>
 #include <QSpinBox>
 #include <QTabWidget>
+#include <QHBoxLayout>
+#include <QDir>
+#include <QFileDialog>
+#include <QListWidget>
 #include <QVBoxLayout>
 
 namespace {
@@ -193,6 +197,54 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, QWidg
     nwf->addRow(pskNote);
     tabs->addTab(scrollable(nw), tr("Hálózat"));
 
+    // Alerts
+    auto* al = new QWidget;
+    auto* alv = new QVBoxLayout(al);
+    auto* alHelp = new QLabel(tr("A dekód-listában színnel és az „Ország” oszlopban jelzi, ha egy állomással még "
+                                 "nem volt QSO-d a naplóid szerint."));
+    alHelp->setWordWrap(true);
+    alv->addWidget(alHelp);
+    auto mk = [&](const QString& t, bool on) {
+        auto* c = new QCheckBox(t);
+        c->setChecked(on);
+        alv->addWidget(c);
+        return c;
+    };
+    alDxcc_ = mk(tr("Új DXCC ország (még sosem)"), s.alertNewDxcc);
+    alDxccBand_ = mk(tr("Új DXCC ország ezen a sávon"), s.alertNewDxccBand);
+    alGrid_ = mk(tr("Új lokátor (4 karakteres négyzet)"), s.alertNewGrid);
+    alGridBand_ = mk(tr("Új lokátor ezen a sávon"), s.alertNewGridBand);
+    alCall_ = mk(tr("Új hívójel"), s.alertNewCall);
+    alCallBand_ = mk(tr("Új hívójel ezen a sávon"), s.alertNewCallBand);
+    alNotify_ = mk(tr("Asztali értesítés, ha új DXCC ország hív CQ-t"), s.alertNotify);
+    alv->addSpacing(8);
+    alv->addWidget(new QLabel(tr("További naplók (ADIF), amelyek QSO-it is figyelembe veszi:")));
+    logs_ = new QListWidget;
+    logs_->addItems(s.extraLogs);
+    logs_->setMinimumHeight(80);
+    alv->addWidget(logs_);
+    auto* lb = new QHBoxLayout;
+    auto* addLog = new QPushButton(tr("Hozzáadás…"));
+    auto* rmLog = new QPushButton(tr("Eltávolítás"));
+    connect(addLog, &QPushButton::clicked, this, [this] {
+        const QStringList files = QFileDialog::getOpenFileNames(this, tr("ADIF napló"), QDir::homePath(),
+                                                                tr("ADIF (*.adi *.adif *.ADI);;Minden fájl (*)"));
+        for (const QString& f : files)
+            if (logs_->findItems(f, Qt::MatchExactly).isEmpty())
+                logs_->addItem(f);
+    });
+    connect(rmLog, &QPushButton::clicked, this, [this] { delete logs_->currentItem(); });
+    lb->addWidget(addLog);
+    lb->addWidget(rmLog);
+    lb->addStretch();
+    alv->addLayout(lb);
+    auto* logNote = new QLabel(tr("A WSJT-X és JTDX naplóját magától felveszi, ha megtalálja. A saját naplód "
+                                  "mindig számít."));
+    logNote->setWordWrap(true);
+    alv->addWidget(logNote);
+    alv->addStretch();
+    tabs->addTab(scrollable(al), tr("Riasztások"));
+
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -364,5 +416,15 @@ AppSettings SettingsDialog::result() const
     r.pskAntenna = pskAntenna_->text().trimmed();
     r.udpHost = udpHost_->text().trimmed();
     r.udpPort = udpPort_->value();
+    r.alertNewDxcc = alDxcc_->isChecked();
+    r.alertNewDxccBand = alDxccBand_->isChecked();
+    r.alertNewGrid = alGrid_->isChecked();
+    r.alertNewGridBand = alGridBand_->isChecked();
+    r.alertNewCall = alCall_->isChecked();
+    r.alertNewCallBand = alCallBand_->isChecked();
+    r.alertNotify = alNotify_->isChecked();
+    r.extraLogs.clear();
+    for (int i = 0; i < logs_->count(); ++i)
+        r.extraLogs << logs_->item(i)->text();
     return r;
 }

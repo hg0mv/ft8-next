@@ -2,6 +2,7 @@
 #pragma once
 #include "rig/RigControl.h"
 #include <QString>
+#include <QStringList>
 
 struct AppSettings {
     QString myCall;
@@ -26,6 +27,15 @@ struct AppSettings {
     bool apDecoding = true;     // a priori decoding of weak replies
     double decoderMinFreq = 100;
     double decoderMaxFreq = 3000;
+    // Alerts (worked-before highlighting).
+    bool alertNewDxcc = true;
+    bool alertNewDxccBand = true;
+    bool alertNewGrid = true;
+    bool alertNewGridBand = false;
+    bool alertNewCall = false;
+    bool alertNewCallBand = false;
+    bool alertNotify = true;     // desktop notification for new DXCC (band)
+    QStringList extraLogs;      // other ADIF logs counted as worked (e.g. WSJT-X)
 
     void load();
     void save() const;

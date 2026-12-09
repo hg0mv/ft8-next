@@ -2,6 +2,7 @@
 // FT-8 Next - model for the decode lists (band activity and QSO window).
 #pragma once
 #include <QAbstractTableModel>
+#include <QColor>
 #include <QDateTime>
 #include <QSortFilterProxyModel>
 #include <QVector>
@@ -18,12 +19,14 @@ struct DecodeRow {
     bool transmitted = false;   // our own TX line
     bool slotStart = false;     // first row of a new receive period
     int apType = 0;             // >0: a priori decode (see ft8::ApType)
+    QString country;            // DXCC entity of the sending station
+    int alert = 0;              // ft8::Alert of the sending station
 };
 
 class DecodeTableModel : public QAbstractTableModel {
     Q_OBJECT
 public:
-    enum Column { Time, Snr, Dt, Freq, Message, ColumnCount };
+    enum Column { Time, Snr, Dt, Freq, Message, Country, ColumnCount };
     using QAbstractTableModel::QAbstractTableModel;
 
     int rowCount(const QModelIndex& = {}) const override { return rows_.size(); }
@@ -35,6 +38,19 @@ public:
     void clear();
     const DecodeRow& row(int r) const { return rows_[r]; }
     void setDarkTheme(bool dark) { dark_ = dark; }
+    // Re-evaluate alerts of the rows already shown (after a QSO is logged).
+    template <typename F> void updateAlerts(F alertOf)
+    {
+        for (int i = 0; i < rows_.size(); ++i) {
+            const int a = alertOf(rows_[i]);
+            if (a != rows_[i].alert) {
+                rows_[i].alert = a;
+                emit dataChanged(index(i, Message), index(i, Country));
+            }
+        }
+    }
+    static QString alertName(int alert);
+    static QColor alertColour(int alert, bool dark);
 
 private:
     QVector<DecodeRow> rows_;

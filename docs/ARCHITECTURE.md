@@ -178,11 +178,32 @@ szabadhely-keresésben és a vízesés-jelölőn, valamint a módot a PSK Report
 spotokban, a WSJT-X UDP üzenetekben és az ADIF naplóban (`MODE=MFSK`,
 `SUBMODE=FT4`).
 
+## Riasztások (P1)
+
+`src/core/cty.*`: az AD1C-féle `cty.dat` országfájl beolvasása (a WSJT-X-szel
+terjesztett 2025-01-15-ös változat a programba építve, `data/cty/`; a
+`~/.local/share/ft8next/FT-8 Next/cty.dat` felülírja). Hívójel → DXCC ország,
+CQ/ITU zóna, kontinens; kezeli a hordozható alakokat (DL/HG0MV, HG0MV/P,
+W1AW/4) és a pontos hívójeles kivételeket. A csak WAE/CQ „országok” (`*`)
+kimaradnak.
+
+`src/core/worked.*`: ADIF olvasó és „már dolgozott” index (hívójel, ország,
+4 karakteres lokátor; összesen és sávonként). Forrásai: a saját napló és a
+beállításokban megadott további ADIF naplók (első indításkor a WSJT-X/JTDX
+napló magától bekerül). `classify()` adja a legfontosabb bekapcsolt
+riasztást: új DXCC > új DXCC a sávon > új lokátor > új lokátor a sávon > új
+hívójel > új a sávon.
+
+A programban: „Ország” oszlop a sávforgalomban, a riasztás színe és felirata
+(új DXCC: bíbor, új sáv: narancs, lokátor: cián, hívójel: kék), új DXCC CQ-ra
+asztali értesítés (freedesktop D-Bus, állomásonként 15 percenként egyszer).
+QSO naplózásakor az index és a már látható sorok azonnal frissülnek.
+
 ## Következő lépések
 
 * **P0b:** kész. Hátra van a tesztelés további valós rádiókkal (IC-7300,
   FT-710, …).
-* **P1:** (FT4 és térkép kész) riasztások (új DXCC/lokátor/sáv, LoTW-felhasználó),
+* **P1:** (FT4, térkép, riasztások kész) LoTW-felhasználó jelzése,
   LoTW/QRZ/Wavelog feltöltés, rádiónkénti profilok, Flatpak/.deb/.rpm/AUR,
   aarch64; dekóder-benchmark WSJT-X felvételeken.
 * **P2:** több vevő/sáv egyszerre (TCI, Flex, SoapySDR), Fox/Hound,
