@@ -61,36 +61,36 @@ UploadOutcome qrzOutcome(const std::map<std::string, std::string>& r)
     const std::string result = upper(get("RESULT"));
     const std::string reason = get("REASON");
     if (result == "OK" || result == "REPLACE")
-        return {UploadOutcome::Ok, "QRZ: feltöltve"};
+        return {UploadOutcome::Ok, FT8_TR("QRZ: feltöltve")};
     if (result == "AUTH")
-        return {UploadOutcome::Fail, "QRZ: a kulcs nem jogosult (érvénytelen kulcs vagy nincs előfizetés)"};
+        return {UploadOutcome::Fail, FT8_TR("QRZ: a kulcs nem jogosult (érvénytelen kulcs vagy nincs előfizetés)")};
     if (result == "FAIL") {
         const std::string lr = upper(reason);
         if (lr.find("DUPLICATE") != std::string::npos)
-            return {UploadOutcome::Duplicate, "QRZ: már a naplóban volt"};
+            return {UploadOutcome::Duplicate, FT8_TR("QRZ: már a naplóban volt")};
         if (lr.find("INVALID API KEY") != std::string::npos || lr.find("KEY") != std::string::npos)
-            return {UploadOutcome::Fail, "QRZ: érvénytelen API kulcs"};
-        return {UploadOutcome::Fail, "QRZ: elutasítva" + (reason.empty() ? std::string() : " (" + reason + ")")};
+            return {UploadOutcome::Fail, FT8_TR("QRZ: érvénytelen API kulcs")};
+        return {UploadOutcome::Fail, FT8_TR("QRZ: elutasítva"), reason};
     }
-    return {UploadOutcome::Retry, "QRZ: váratlan válasz, később újra próbálom"};
+    return {UploadOutcome::Retry, FT8_TR("QRZ: váratlan válasz, később újra próbálom")};
 }
 
 UploadOutcome tqslOutcome(int code)
 {
     switch (code) {
-    case 0: return {UploadOutcome::Ok, "LoTW: feltöltve"};
-    case 8: return {UploadOutcome::Duplicate, "LoTW: már fel volt töltve"};
-    case 9: return {UploadOutcome::Ok, "LoTW: feltöltve (egy része már fent volt)"};
-    case 1: return {UploadOutcome::Fail, "LoTW: a TQSL-ben megszakítva"};
-    case 2: return {UploadOutcome::Fail, "LoTW: a LoTW elutasította"};
-    case 3: return {UploadOutcome::Retry, "LoTW: váratlan szerverválasz, később újra próbálom"};
+    case 0: return {UploadOutcome::Ok, FT8_TR("LoTW: feltöltve")};
+    case 8: return {UploadOutcome::Duplicate, FT8_TR("LoTW: már fel volt töltve")};
+    case 9: return {UploadOutcome::Ok, FT8_TR("LoTW: feltöltve (egy része már fent volt)")};
+    case 1: return {UploadOutcome::Fail, FT8_TR("LoTW: a TQSL-ben megszakítva")};
+    case 2: return {UploadOutcome::Fail, FT8_TR("LoTW: a LoTW elutasította")};
+    case 3: return {UploadOutcome::Retry, FT8_TR("LoTW: váratlan szerverválasz, később újra próbálom")};
     case 4:
-    case 5: return {UploadOutcome::Fail, "LoTW: TQSL hiba (tanúsítvány vagy állomáshely?)"};
+    case 5: return {UploadOutcome::Fail, FT8_TR("LoTW: TQSL hiba (tanúsítvány vagy állomáshely?)")};
     case 6:
-    case 7: return {UploadOutcome::Fail, "LoTW: a TQSL nem tudta megnyitni a fájlt"};
-    case 10: return {UploadOutcome::Fail, "LoTW: hibás TQSL parancs"};
-    case 11: return {UploadOutcome::Retry, "LoTW: nincs kapcsolat, később újra próbálom"};
-    default: return {UploadOutcome::Fail, "LoTW: ismeretlen TQSL hiba (" + std::to_string(code) + ")"};
+    case 7: return {UploadOutcome::Fail, FT8_TR("LoTW: a TQSL nem tudta megnyitni a fájlt")};
+    case 10: return {UploadOutcome::Fail, FT8_TR("LoTW: hibás TQSL parancs")};
+    case 11: return {UploadOutcome::Retry, FT8_TR("LoTW: nincs kapcsolat, később újra próbálom")};
+    default: return {UploadOutcome::Fail, FT8_TR("LoTW: ismeretlen TQSL hiba"), std::to_string(code)};
     }
 }
 

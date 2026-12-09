@@ -19,6 +19,7 @@ struct AppSettings {
     double txLevelDb = -10.0;  // digital attenuation of the TX audio
     int decodeFontPt = 11;
     bool darkTheme = true;
+    QString language;           // "" = system language (English if not supported)
     bool udpEnabled = true;
     bool pskEnabled = true;     // upload spots to pskreporter.info
     QString pskAntenna;

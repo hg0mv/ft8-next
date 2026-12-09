@@ -8,6 +8,10 @@
 #include <string_view>
 #include <vector>
 
+// Marks a user-visible core string for translation (the app translates it
+// when it shows it); expands to the string itself.
+#define FT8_TR(s) s
+
 namespace ft8 {
 
 // QRZ Logbook API answers "RESULT=OK&LOGIDS=123&COUNT=1": name=value pairs
@@ -21,7 +25,8 @@ struct UploadOutcome {
         Retry,       // temporary (network, server): keep and try later
         Fail,        // permanent: keep aside and tell the user
     } kind = Fail;
-    std::string text;   // short Hungarian description for the status bar
+    std::string text {};  // short description for the status bar (translation key, see FT8_TR)
+    std::string detail {}; // extra detail shown in parentheses, untranslated
 };
 
 // Outcome of one QRZ INSERT from its parsed response.

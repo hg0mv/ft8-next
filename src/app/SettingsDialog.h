@@ -30,6 +30,7 @@ private:
     QComboBox *audioIn_, *audioOut_, *rigModel_, *port_, *ptt_, *pttPort_, *baud_;
     QSpinBox *fontPt_, *udpPort_, *retries_, *fMin_, *fMax_;
     QCheckBox *dark_, *udpOn_, *ap_, *pskOn_;
+    QComboBox* language_ = nullptr;
     QLineEdit* pskAntenna_ = nullptr;
     class QLabel* pairLabel_ = nullptr;
     QCheckBox *alDxcc_, *alDxccBand_, *alGrid_, *alGridBand_, *alCall_, *alCallBand_, *alNotify_;

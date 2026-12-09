@@ -423,7 +423,7 @@ static pw_stream* makeStream(pw_core* core, bool capture, const QString& target,
     if (!target.isEmpty())
         pw_properties_set(props, PW_KEY_TARGET_OBJECT, target.toUtf8().constData());
     pw_properties_set(props, PW_KEY_NODE_LATENCY, capture ? "480/12000" : "1024/48000");
-    pw_stream* s = pw_stream_new(core, capture ? "FT-8 Next vétel" : "FT-8 Next adás", props);
+    pw_stream* s = pw_stream_new(core, capture ? "FT-8 Next RX" : "FT-8 Next TX", props);
     pw_stream_add_listener(s, hook, events, data);
 
     uint8_t buffer[1024];

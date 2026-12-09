@@ -2,6 +2,7 @@
 #include "QslUploader.h"
 #include "core/qsl.hpp"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QNetworkAccessManager>
@@ -18,6 +19,17 @@ constexpr const char* kLotwQueue = "lotw_pending.adi";
 constexpr const char* kQrzQueue = "qrz_pending.adi";
 constexpr const char* kFailedQueue = "upload_failed.adi";
 constexpr int kRetryMs = 10 * 60 * 1000;
+} // namespace
+
+namespace {
+// Core outcome text is a translation key; the detail stays as it came.
+QString describe(const ft8::UploadOutcome& o)
+{
+    QString t = QCoreApplication::translate("ft8", o.text.c_str());
+    if (!o.detail.empty())
+        t += " (" + QString::fromStdString(o.detail) + ")";
+    return t;
+}
 } // namespace
 
 QslUploader::QslUploader(QObject* parent) : QObject(parent), net_(new QNetworkAccessManager(this))
@@ -145,7 +157,7 @@ void QslUploader::flushLotw()
         tqsl_ = nullptr;
         file->deleteLater();
         const auto o = st == QProcess::NormalExit ? ft8::tqslOutcome(code)
-                                                  : ft8::UploadOutcome{ft8::UploadOutcome::Retry, "LoTW: a TQSL leállt"};
+                                                  : ft8::UploadOutcome{ft8::UploadOutcome::Retry, FT8_TR("LoTW: a TQSL leállt")};
         if (!log.isEmpty())
             qInfo().noquote() << "tqsl:" << log.right(400);
         const int n = lotwInFlight_.size();
@@ -156,7 +168,7 @@ void QslUploader::flushLotw()
             appendQueue(kFailedQueue, lotwInFlight_);
         }
         lotwInFlight_.clear();
-        emit statusChanged(QString::fromStdString(o.text) + (n > 1 ? tr(" (%1 QSO)").arg(n) : QString()),
+        emit statusChanged(describe(o) + (n > 1 ? tr(" (%1 QSO)").arg(n) : QString()),
                            o.kind == ft8::UploadOutcome::Fail);
         if (o.kind != ft8::UploadOutcome::Retry)
             flushLotw();   // QSOs logged meanwhile
@@ -200,14 +212,14 @@ void QslUploader::flushQrz()
         qrzBusy_ = false;
         ft8::UploadOutcome o;
         if (reply->error() != QNetworkReply::NoError) {
-            o = {ft8::UploadOutcome::Retry, "QRZ: nincs kapcsolat, később újra próbálom"};
+            o = {ft8::UploadOutcome::Retry, FT8_TR("QRZ: nincs kapcsolat, később újra próbálom")};
         } else {
             const QByteArray body = reply->readAll();
             o = ft8::qrzOutcome(ft8::parseQrzResponse(std::string_view(body.constData(), body.size())));
         }
         QStringList pending = readQueue(kQrzQueue);
         if (o.kind == ft8::UploadOutcome::Retry) {
-            emit statusChanged(QString::fromStdString(o.text), false);
+            emit statusChanged(describe(o), false);
             retry_.start(kRetryMs);
             return;
         }
@@ -215,7 +227,7 @@ void QslUploader::flushQrz()
         writeQueue(kQrzQueue, pending);
         if (o.kind == ft8::UploadOutcome::Fail)
             appendQueue(kFailedQueue, {rec});
-        emit statusChanged(QString::fromStdString(o.text), o.kind == ft8::UploadOutcome::Fail);
+        emit statusChanged(describe(o), o.kind == ft8::UploadOutcome::Fail);
         if (o.kind != ft8::UploadOutcome::Fail)
             flushQrz();   // next waiting QSO
     });

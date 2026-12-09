@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // FT-8 Next - native FT8 for Linux.
+#include "AppSettings.h"
 #include "MainWindow.h"
+#include "Translator.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -16,12 +18,20 @@ int main(int argc, char** argv)
     QApplication::setApplicationVersion(FT8NEXT_VERSION);
     QApplication::setDesktopFileName("io.github.hg0mv.FT8Next");
 
+    {
+        AppSettings s;
+        s.load();
+        i18n::install(s.language);
+    }
+
     QCommandLineParser p;
-    p.setApplicationDescription("FT-8 Next – natív FT8 program Linuxra");
+    p.setApplicationDescription(QCoreApplication::translate("main", "FT-8 Next – natív FT8 program Linuxra"));
     p.addHelpOption();
     p.addVersionOption();
-    p.addPositionalArgument("wav", "WAV fájl(ok) dekódolása indításkor");
-    QCommandLineOption shot("screenshot", "Képernyőkép mentése a fájlba, majd kilépés (fejlesztői).", "png");
+    p.addPositionalArgument("wav", QCoreApplication::translate("main", "WAV fájl(ok) dekódolása indításkor"));
+    QCommandLineOption shot("screenshot",
+                            QCoreApplication::translate("main", "Képernyőkép mentése a fájlba, majd kilépés (fejlesztői)."),
+                            "png");
     p.addOption(shot);
     p.process(app);
 

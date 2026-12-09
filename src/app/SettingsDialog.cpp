@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "SettingsDialog.h"
 #include "QslUploader.h"
+#include "Translator.h"
 #include "audio/PipeWireAudio.h"
 #include "rig/RigControl.h"
 #include "core/usbtopo.hpp"
@@ -148,6 +149,15 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, QWidg
     // Display + decoder
     auto* ui = new QWidget;
     auto* uif = new QFormLayout(ui);
+    language_ = new QComboBox;
+    language_->addItem(tr("Rendszer nyelve (%1)").arg(i18n::nativeName(i18n::resolve(QString()))), QString());
+    for (const QString& code : i18n::languages())
+        language_->addItem(i18n::nativeName(code), code);
+    language_->setCurrentIndex(std::max(0, language_->findData(s.language)));
+    uif->addRow(tr("Nyelv:"), language_);
+    auto* langNote = new QLabel(tr("A nyelv a program újraindítása után vált."));
+    langNote->setWordWrap(true);
+    uif->addRow(QString(), langNote);
     dark_ = new QCheckBox(tr("Sötét téma"));
     dark_->setChecked(s.darkTheme);
     uif->addRow(dark_);
@@ -444,6 +454,7 @@ AppSettings SettingsDialog::result() const
     r.rig.baud = baud_->currentData().toInt();
     r.rig.pttMethod = ptt_->currentData().toString();
     r.darkTheme = dark_->isChecked();
+    r.language = language_->currentData().toString();
     r.decodeFontPt = fontPt_->value();
     r.decoderMinFreq = fMin_->value();
     r.decoderMaxFreq = std::max(fMin_->value() + 200, fMax_->value());

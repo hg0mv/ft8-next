@@ -24,6 +24,7 @@ void AppSettings::load()
     holdTxFreq = s.value("radio/holdTx", holdTxFreq).toBool();
     decodeFontPt = s.value("ui/decodeFontPt", decodeFontPt).toInt();
     darkTheme = s.value("ui/dark", darkTheme).toBool();
+    language = s.value("ui/language", language).toString();
     udpEnabled = s.value("udp/enabled", udpEnabled).toBool();
     pskEnabled = s.value("psk/enabled", pskEnabled).toBool();
     pskAntenna = s.value("psk/antenna", pskAntenna).toString();
@@ -77,6 +78,7 @@ void AppSettings::save() const
     s.setValue("radio/holdTx", holdTxFreq);
     s.setValue("ui/decodeFontPt", decodeFontPt);
     s.setValue("ui/dark", darkTheme);
+    s.setValue("ui/language", language);
     s.setValue("udp/enabled", udpEnabled);
     s.setValue("psk/enabled", pskEnabled);
     s.setValue("psk/antenna", pskAntenna);
