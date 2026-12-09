@@ -55,7 +55,7 @@ rpm)
     cp "$build"/ft8next-*.rpm "$out"/
     ;;
 appimage)
-    "$src"/packaging/appimage.sh "$build" "$out"
+    sh "$src"/packaging/appimage.sh "$build" "$out"
     ;;
 esac
 ls -l "$out"
