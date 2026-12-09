@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "MainWindow.h"
 #include "Faceplate.h"
+#include "Nixie.h"
 #include "TxLevelWizard.h"
 #include "Theme.h"
 #include "QslUploader.h"
@@ -34,7 +35,6 @@
 #include <QElapsedTimer>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QGraphicsDropShadowEffect>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -328,21 +328,20 @@ void MainWindow::buildUi()
         return l;
     };
     lcdSub_ = lcdLabel("lcdSmall", 0.85);
-    freqLabel_ = lcdLabel("lcdFreq", 3.2);
-    auto* glow = new QGraphicsDropShadowEffect(freqLabel_);
-    glow->setColor(QColor(255, 170, 60, 120));
-    glow->setBlurRadius(18);
-    glow->setOffset(0, 0);
-    freqLabel_->setGraphicsEffect(glow);
+    // Nixie tubes sized from the UI font, so they follow the system scale.
+    const int em = QFontMetrics(font()).height();
+    freqLabel_ = new NixieDisplay(int(em * 3.0));
+    freqLabel_->setText("14.074.000");
     auto* freqCol = new QVBoxLayout;
-    freqCol->setSpacing(0);
+    freqCol->setSpacing(4);
     freqCol->addWidget(lcdSub_);
     freqCol->addWidget(freqLabel_);
     auto* clockCap = lcdLabel("lcdSmall", 0.85);
     clockCap->setText("UTC");
-    clockLabel_ = lcdLabel("lcdClock", 2.1);
+    clockLabel_ = new NixieDisplay(int(em * 2.2));
+    clockLabel_->setText("00:00:00");
     auto* clockCol = new QVBoxLayout;
-    clockCol->setSpacing(0);
+    clockCol->setSpacing(4);
     clockCol->addWidget(clockCap);
     clockCol->addWidget(clockLabel_);
     periodLabel_ = lcdLabel("lcdSmall", 0.85);

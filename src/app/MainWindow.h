@@ -22,6 +22,7 @@
 
 class QComboBox;
 class QLabel;
+class NixieDisplay;
 class QLineEdit;
 class QProgressBar;
 class QPushButton;
@@ -141,9 +142,9 @@ private:
     QLabel* lcdSub_ = nullptr;
     QLabel* periodLabel_ = nullptr;
     QLabel* periodSecs_ = nullptr;
-    QLabel* freqLabel_ = nullptr;
+    NixieDisplay* freqLabel_ = nullptr;
     QLabel* rigLabel_ = nullptr;
-    QLabel* clockLabel_ = nullptr;
+    NixieDisplay* clockLabel_ = nullptr;
     QLabel* dtLabel_ = nullptr;
     QProgressBar* slotBar_ = nullptr;
     QLineEdit* dxCallEdit_ = nullptr;
