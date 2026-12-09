@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "AppSettings.h"
+#include <QDir>
+#include <QFileInfo>
 #include <QSettings>
 
 void AppSettings::load()
@@ -29,6 +31,23 @@ void AppSettings::load()
     udpPort = s.value("udp/port", udpPort).toInt();
     maxRetries = s.value("qso/maxRetries", maxRetries).toInt();
     apDecoding = s.value("decoder/ap", apDecoding).toBool();
+    alertNewDxcc = s.value("alerts/newDxcc", alertNewDxcc).toBool();
+    alertNewDxccBand = s.value("alerts/newDxccBand", alertNewDxccBand).toBool();
+    alertNewGrid = s.value("alerts/newGrid", alertNewGrid).toBool();
+    alertNewGridBand = s.value("alerts/newGridBand", alertNewGridBand).toBool();
+    alertNewCall = s.value("alerts/newCall", alertNewCall).toBool();
+    alertNewCallBand = s.value("alerts/newCallBand", alertNewCallBand).toBool();
+    alertNotify = s.value("alerts/notify", alertNotify).toBool();
+    if (s.contains("alerts/extraLogs")) {
+        extraLogs = s.value("alerts/extraLogs").toStringList();
+    } else {
+        // First run: count QSOs from the usual WSJT-X / JTDX logs too.
+        for (const char* rel : {".local/share/WSJT-X/wsjtx_log.adi", ".local/share/JTDX/wsjtx_log.adi"}) {
+            const QString p = QDir::home().filePath(rel);
+            if (QFileInfo::exists(p))
+                extraLogs << p;
+        }
+    }
     decoderMinFreq = s.value("decoder/minFreq", decoderMinFreq).toDouble();
     decoderMaxFreq = s.value("decoder/maxFreq", decoderMaxFreq).toDouble();
 }
@@ -60,6 +79,14 @@ void AppSettings::save() const
     s.setValue("udp/port", udpPort);
     s.setValue("qso/maxRetries", maxRetries);
     s.setValue("decoder/ap", apDecoding);
+    s.setValue("alerts/newDxcc", alertNewDxcc);
+    s.setValue("alerts/newDxccBand", alertNewDxccBand);
+    s.setValue("alerts/newGrid", alertNewGrid);
+    s.setValue("alerts/newGridBand", alertNewGridBand);
+    s.setValue("alerts/newCall", alertNewCall);
+    s.setValue("alerts/newCallBand", alertNewCallBand);
+    s.setValue("alerts/notify", alertNotify);
+    s.setValue("alerts/extraLogs", extraLogs);
     s.setValue("decoder/minFreq", decoderMinFreq);
     s.setValue("decoder/maxFreq", decoderMaxFreq);
 }

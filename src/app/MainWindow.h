@@ -5,6 +5,8 @@
 #include "AppSettings.h"
 #include "DecodeTableModel.h"
 #include "core/ft4.hpp"
+#include "core/cty.hpp"
+#include "core/worked.hpp"
 #include "core/ft4decoder.hpp"
 #include "core/decoder.hpp"
 #include "core/message.hpp"
@@ -79,6 +81,13 @@ private:
     std::vector<ft8::Decode> runDecoder(const float* samples, int count);
     void setMode(const QString& mode, bool retune);
     void fillBandCombo();
+    // Alerts: country file, worked-before index, desktop notifications.
+    void loadCountryFile();
+    void rebuildWorked();
+    ft8::AlertOptions alertOptions() const;
+    int alertFor(const std::string& call, const std::string& grid) const;
+    void notifyAlert(const QString& call, const QString& country, int alert);
+    QString countryOf(const std::string& call) const;
 
     AppSettings settings_;
     ft8::CallsignHashTable hashes_;
@@ -87,6 +96,9 @@ private:
     std::atomic<bool> decoding_{false};
     ft8::QsoSequencer seq_;
     AdifLogger logger_;
+    ft8::CtyDatabase cty_;
+    ft8::WorkedIndex worked_;
+    QHash<QString, qint64> notified_;   // call -> last desktop notification (ms)
 
     PipeWireAudio* audio_ = nullptr;
     RigControl* rig_ = nullptr;

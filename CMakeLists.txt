@@ -24,6 +24,8 @@ add_library(ft8core STATIC
   src/core/synth.cpp
   src/core/decoder.cpp
   src/core/ap.cpp
+  src/core/cty.cpp
+  src/core/worked.cpp
   src/core/ft4.cpp
   src/core/ft4decoder.cpp
   src/core/wav.cpp
@@ -45,7 +47,8 @@ if(FT8NEXT_BUILD_TESTS)
   enable_testing()
   add_executable(ft8core-tests tests/core_tests.cpp)
   target_link_libraries(ft8core-tests PRIVATE ft8core)
-  target_compile_definitions(ft8core-tests PRIVATE FT8NEXT_TEST_DATA="${CMAKE_SOURCE_DIR}/tests/data")
+  target_compile_definitions(ft8core-tests PRIVATE FT8NEXT_TEST_DATA="${CMAKE_SOURCE_DIR}/tests/data"
+    FT8NEXT_CTY_DAT="${CMAKE_SOURCE_DIR}/data/cty/cty.dat")
   add_test(NAME ft8core-tests COMMAND ft8core-tests)
 endif()
 

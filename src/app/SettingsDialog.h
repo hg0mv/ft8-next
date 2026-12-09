@@ -32,4 +32,6 @@ private:
     QCheckBox *dark_, *udpOn_, *ap_, *pskOn_;
     QLineEdit* pskAntenna_ = nullptr;
     class QLabel* pairLabel_ = nullptr;
+    QCheckBox *alDxcc_, *alDxccBand_, *alGrid_, *alGridBand_, *alCall_, *alCallBand_, *alNotify_;
+    class QListWidget* logs_ = nullptr;
 };

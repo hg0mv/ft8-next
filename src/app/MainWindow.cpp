@@ -2,6 +2,11 @@
 #include "MainWindow.h"
 #include "TxLevelWizard.h"
 #include "Theme.h"
+
+#include <QDBusConnection>
+#include <QFile>
+#include <QStandardPaths>
+#include <QDBusMessage>
 #include "PskReporter.h"
 #include "MapWindow.h"
 #include "core/freqplan.hpp"
@@ -114,6 +119,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
         fftwf_plan_dft_r2c_1d(kWfFft, wfIn_, static_cast<fftwf_complex*>(wfOut_), FFTW_ESTIMATE));
 
     buildUi();
+    loadCountryFile();
+    rebuildWorked();
     statusBar()->addPermanentWidget(pskLabel_);
     applyTheme();
     applySettings(true);
@@ -320,12 +327,13 @@ void MainWindow::buildUi()
         v->verticalHeader()->hide();
         v->setShowGrid(false);
         v->setWordWrap(false);
-        v->horizontalHeader()->setStretchLastSection(true);
+        v->horizontalHeader()->setStretchLastSection(false);
         // Fixed number columns (sized in applyTheme from the font): ResizeToContents
         // does not follow rows that a filter proxy lets through later, which left
         // the QSO pane's columns squeezed to "1…".
         v->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
         v->horizontalHeader()->setSectionResizeMode(DecodeTableModel::Message, QHeaderView::Stretch);
+        v->horizontalHeader()->setSectionResizeMode(DecodeTableModel::Country, QHeaderView::Stretch);
         connect(v, &QTableView::doubleClicked, this, [this, qso](const QModelIndex& i) { rowActivated(i, qso); });
         connect(v, &QTableView::activated, this, [this, qso](const QModelIndex& i) { rowActivated(i, qso); });
         // Follow new decodes unless the user scrolled up.
@@ -338,6 +346,7 @@ void MainWindow::buildUi()
     };
     bandView_ = makeView(bandProxy_, false);
     qsoView_ = makeView(qsoProxy_, true);
+    qsoView_->setColumnHidden(DecodeTableModel::Country, true);   // the QSO panel shows the DX's country
 
     filterEdit_ = new QLineEdit;
     filterEdit_->setPlaceholderText(tr("Szűrés hívójelre, lokátorra… (pl. CQ, HA, JN97)"));
@@ -662,6 +671,92 @@ void MainWindow::setMode(const QString& mode, bool retune)
     sendUdpStatus();
 }
 
+void MainWindow::loadCountryFile()
+{
+    // A newer cty.dat in the data folder overrides the bundled copy.
+    const QString user = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/cty.dat";
+    for (const QString& path : {user, QStringLiteral(":/cty/cty.dat")}) {
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly))
+            continue;
+        const QByteArray data = f.readAll();
+        if (cty_.load(std::string_view(data.constData(), data.size()))) {
+            qInfo().noquote() << "Country file" << path << "version" << QString::fromStdString(cty_.version());
+            return;
+        }
+    }
+    qWarning() << "No usable cty.dat";
+}
+
+void MainWindow::rebuildWorked()
+{
+    worked_.clear();
+    QStringList files{logger_.path()};
+    files += settings_.extraLogs;
+    int total = 0;
+    for (const QString& path : files) {
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly))
+            continue;
+        const QByteArray data = f.readAll();
+        total += worked_.addAdif(std::string_view(data.constData(), data.size()), cty_);
+    }
+    qInfo().noquote() << QString("Worked-before index: %1 QSOs from %2 log(s)").arg(total).arg(files.size());
+}
+
+ft8::AlertOptions MainWindow::alertOptions() const
+{
+    ft8::AlertOptions o;
+    o.newDxcc = settings_.alertNewDxcc;
+    o.newDxccBand = settings_.alertNewDxccBand;
+    o.newGrid = settings_.alertNewGrid;
+    o.newGridBand = settings_.alertNewGridBand;
+    o.newCall = settings_.alertNewCall;
+    o.newCallBand = settings_.alertNewCallBand;
+    return o;
+}
+
+int MainWindow::alertFor(const std::string& call, const std::string& grid) const
+{
+    const std::string band = AdifLogger::bandFor(settings_.dialFreq).toStdString();
+    return static_cast<int>(worked_.classify(call, grid, band, cty_, alertOptions()));
+}
+
+QString MainWindow::countryOf(const std::string& call) const
+{
+    const auto ci = cty_.lookup(call);
+    if (!ci)
+        return {};
+    // A few cty.dat names are long for a table column.
+    QString n = QString::fromStdString(cty_.entities()[ci->entity].name);
+    if (n == "Fed. Rep. of Germany")
+        n = "Germany";
+    else if (n == "Sov Mil Order of Malta")
+        n = "SMOM";
+    return n;
+}
+
+// Desktop notification (freedesktop D-Bus) for a new DXCC, at most once per
+// station per 15 minutes.
+void MainWindow::notifyAlert(const QString& call, const QString& country, int alert)
+{
+    if (!settings_.alertNotify || alert < static_cast<int>(ft8::Alert::NewDxccBand))
+        return;
+    const qint64 now = utcNowMs();
+    if (now - notified_.value(call, -1e12) < 15 * 60 * 1000)
+        return;
+    notified_[call] = now;
+    QDBusMessage m = QDBusMessage::createMethodCall("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+                                                    "org.freedesktop.Notifications", "Notify");
+    const QString body = tr("%1 – %2, %3").arg(call, country, DecodeTableModel::alertName(alert));
+    QVariantMap hints;
+    hints["sound-name"] = "message-new-instant";
+    hints["category"] = "im.received";
+    m << QString("FT-8 Next") << uint(0) << QString("network-wireless") << tr("CQ: %1").arg(call) << body
+      << QStringList() << hints << int(10000);
+    QDBusConnection::sessionBus().send(m);
+}
+
 void MainWindow::setDialFrequency(double hz, bool commandRig)
 {
     settings_.dialFreq = hz;
@@ -793,6 +888,13 @@ void MainWindow::handleDecodes(qint64 slotStartMs, const std::vector<ft8::Decode
         r.isCq = pm.cq;
         r.toMe = !me.empty() && pm.to == me;
         r.fromDx = !seq_.dxCall().empty() && pm.from == seq_.dxCall();
+        if (pm.valid && !pm.from.empty() && pm.from.front() != '<' && pm.from != me) {
+            const std::string grid = ft8::isGrid4(pm.extra) ? pm.extra : std::string();
+            r.country = countryOf(pm.from);
+            r.alert = alertFor(pm.from, grid);
+            if (live && pm.cq && !d.apType)
+                notifyAlert(QString::fromStdString(pm.from), r.country, r.alert);
+        }
         if (pm.valid && !pm.from.empty() && pm.from.front() != '<') {
             auto& hs = stations_[QString::fromStdString(pm.from)];
             if (ft8::isGrid4(pm.extra))
@@ -1077,6 +1179,13 @@ void MainWindow::logQso()
     q.mode = settings_.mode;
     QString adif;
     if (logger_.append(q, &adif)) {
+        worked_.add(q.call.toStdString(), AdifLogger::bandFor(q.freqHz).toStdString(), q.grid.toStdString(), cty_);
+        model_->updateAlerts([this](const DecodeRow& r) {
+            const auto pm = ft8::parseMessage(r.text.toStdString());
+            if (r.transmitted || !pm.valid || pm.from.empty())
+                return 0;
+            return alertFor(pm.from, ft8::isGrid4(pm.extra) ? pm.extra : std::string());
+        });
         statusBar()->showMessage(tr("QSO naplózva: %1 (%2)").arg(q.call, AdifLogger::bandFor(q.freqHz)), 10000);
         udp_->sendQsoLogged(q.off, q.call, q.grid, static_cast<quint64>(settings_.dialFreq), q.rstSent, q.rstRcvd,
                             q.on, q.myCall, q.myGrid);
@@ -1139,6 +1248,11 @@ void MainWindow::refreshQsoPanel()
     if (!dxCallEdit_->hasFocus())
         dxCallEdit_->setText(dx);
     QString info;
+    if (!dx.isEmpty()) {
+        const QString c = countryOf(dx.toStdString());
+        if (!c.isEmpty())
+            info += c + "  ";
+    }
     if (!seq_.dxGrid().empty())
         info += tr("Lokátor: %1  ").arg(QString::fromStdString(seq_.dxGrid()));
     if (!dx.isEmpty())
@@ -1186,6 +1300,14 @@ void MainWindow::openSettings()
                          old.rig.pttPort != settings_.rig.pttPort;
     applyTheme();
     applySettings(devices);
+    if (old.extraLogs != settings_.extraLogs)
+        rebuildWorked();
+    model_->updateAlerts([this](const DecodeRow& r) {
+        const auto pm = ft8::parseMessage(r.text.toStdString());
+        if (r.transmitted || !pm.valid || pm.from.empty() || pm.from.front() == '<')
+            return 0;
+        return alertFor(pm.from, ft8::isGrid4(pm.extra) ? pm.extra : std::string());
+    });
 }
 
 void MainWindow::openWav()
