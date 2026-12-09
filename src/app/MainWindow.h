@@ -104,6 +104,8 @@ private:
     RigControl* rig_ = nullptr;
     WsjtxUdp* udp_ = nullptr;
     class PskReporter* psk_ = nullptr;
+    class QslUploader* qsl_ = nullptr;
+    QLabel* qslLabel_ = nullptr;
     QLabel* pskLabel_ = nullptr;
     // Map: what we know about each station heard.
     struct HeardStation {

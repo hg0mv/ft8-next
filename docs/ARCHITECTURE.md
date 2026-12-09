@@ -199,12 +199,29 @@ A programban: „Ország” oszlop a sávforgalomban, a riasztás színe és fel
 asztali értesítés (freedesktop D-Bus, állomásonként 15 percenként egyszer).
 QSO naplózásakor az index és a már látható sorok azonnal frissülnek.
 
+## LoTW és QRZ feltöltés (P1)
+
+`src/app/QslUploader.*`, segédek: `src/core/qsl.*`. Minden naplózott QSO
+ADIF rekordja várólistára kerül (`lotw_pending.adi`, `qrz_pending.adi` az
+adatmappában), és onnan megy ki:
+
+* **LoTW:** a TQSL program aláírja és feltölti
+  (`tqsl -d -u -a compliant -x -l <állomáshely> fájl.adi`), a felhasználó saját
+  tanúsítványával. Az állomáshelyek listáját a `~/.tqsl/station_data`-ból
+  olvassuk. Kilépési kódok: 0/9 kész, 8 duplikátum, 3/11 később újra, a többi
+  hiba → `upload_failed.adi`.
+* **QRZ.com:** `POST https://logbook.qrz.com/api` (`KEY`, `ACTION=INSERT`,
+  `ADIF`), azonosítható User-Agenttel. `RESULT=OK/REPLACE` kész, duplikátum
+  kihagyva, `AUTH`/`FAIL` hiba, hálózati hiba → később újra.
+
+Átmeneti hibánál 10 perc múlva és a következő indításkor újra próbál.
+
 ## Következő lépések
 
 * **P0b:** kész. Hátra van a tesztelés további valós rádiókkal (IC-7300,
   FT-710, …).
-* **P1:** (FT4, térkép, riasztások kész) LoTW-felhasználó jelzése,
-  LoTW/QRZ/Wavelog feltöltés, rádiónkénti profilok, Flatpak/.deb/.rpm/AUR,
+* **P1:** (FT4, térkép, riasztások, LoTW/QRZ feltöltés kész) LoTW-felhasználó
+  jelzése, Wavelog feltöltés, rádiónkénti profilok, Flatpak/.deb/.rpm/AUR,
   aarch64; dekóder-benchmark WSJT-X felvételeken.
 * **P2:** több vevő/sáv egyszerre (TCI, Flex, SoapySDR), Fox/Hound,
   versenymódok, headless + böngészős távkezelés.

@@ -14,6 +14,7 @@
 #include "core/geo.hpp"
 #include "core/cty.hpp"
 #include "core/worked.hpp"
+#include "core/qsl.hpp"
 #include "core/wav.hpp"
 
 #include <fstream>
@@ -606,8 +607,30 @@ static void testAlerts()
     CHECK(w.classify("SP9XYZ", "KO00", "40m", cty, dxOnly) == Alert::None);
 }
 
+// LoTW / QRZ upload helpers.
+static void testQsl()
+{
+    auto r = parseQrzResponse("RESULT=OK&LOGIDS=130877825&COUNT=1\n");
+    CHECK(r["RESULT"] == "OK" && r["LOGIDS"] == "130877825" && r["COUNT"] == "1");
+    CHECK(qrzOutcome(r).kind == UploadOutcome::Ok);
+    r = parseQrzResponse("RESULT=FAIL&REASON=Unable+to+add+QSO+to+database%3A+duplicate&COUNT=0");
+    CHECK(r["REASON"] == "Unable to add QSO to database: duplicate");
+    CHECK(qrzOutcome(r).kind == UploadOutcome::Duplicate);
+    CHECK(qrzOutcome(parseQrzResponse("RESULT=AUTH")).kind == UploadOutcome::Fail);
+    CHECK(qrzOutcome(parseQrzResponse("<html>")).kind == UploadOutcome::Retry);
+    CHECK(tqslOutcome(0).kind == UploadOutcome::Ok);
+    CHECK(tqslOutcome(8).kind == UploadOutcome::Duplicate);
+    CHECK(tqslOutcome(11).kind == UploadOutcome::Retry);
+    CHECK(tqslOutcome(4).kind == UploadOutcome::Fail);
+    const auto locs = parseStationLocations(
+        "<StationDataFile>\n<StationData name=\"Home &amp; QTH\">\n<CALL>HG0MV</CALL>\n</StationData>\n"
+        "<StationData name=\"Portable\"><CALL>HG0MV</CALL></StationData></StationDataFile>");
+    CHECK(locs.size() == 2 && locs[0] == "Home & QTH" && locs[1] == "Portable");
+}
+
 int main()
 {
+    testQsl();
     testAlerts();
     testFt4();
     testGeo();

@@ -34,4 +34,7 @@ private:
     class QLabel* pairLabel_ = nullptr;
     QCheckBox *alDxcc_, *alDxccBand_, *alGrid_, *alGridBand_, *alCall_, *alCallBand_, *alNotify_;
     class QListWidget* logs_ = nullptr;
+    QCheckBox *lotwOn_, *qrzOn_;
+    QComboBox* lotwLoc_;
+    QLineEdit *tqslPath_, *qrzKey_;
 };
