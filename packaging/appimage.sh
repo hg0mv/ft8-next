@@ -28,7 +28,7 @@ DESTDIR="$appdir" cmake --install "$build"
 
 version=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' "$build/CMakeCache.txt")
 export QMAKE=${QMAKE:-$(command -v qmake6 || echo /usr/lib/qt6/bin/qmake)}
-export EXTRA_PLATFORM_PLUGINS="libqwayland-generic.so"
+export EXTRA_PLATFORM_PLUGINS="libqwayland-generic.so;libqoffscreen.so"   # offscreen: CI smoke test
 export EXTRA_QT_PLUGINS="wayland-shell-integration;wayland-decoration-client;wayland-graphics-integration-client"
 export LDAI_OUTPUT="$out/FT-8_Next-$version-x86_64.AppImage"
 export PATH="$tools:$PATH"
