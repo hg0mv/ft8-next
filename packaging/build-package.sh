@@ -17,9 +17,16 @@ build=${BUILD_DIR:-/tmp/ft8next-build}
 
 install_deps_apt() {
     export DEBIAN_FRONTEND=noninteractive
-    apt-get update -qq
-    apt-get install -y -qq --no-install-recommends build-essential cmake pkg-config file \
-        qt6-base-dev libgl-dev libpipewire-0.3-dev libfftw3-dev libhamlib-dev dpkg-dev "$@"
+    # Mirrors are sometimes mid-sync (404 on a just-replaced package): retry.
+    for try in 1 2 3; do
+        apt-get update -qq &&
+            apt-get install -y -qq --no-install-recommends build-essential cmake pkg-config file \
+                qt6-base-dev libgl-dev libpipewire-0.3-dev libfftw3-dev libhamlib-dev dpkg-dev "$@" &&
+            return 0
+        echo "apt failed (try $try), retrying in 30 s" >&2
+        sleep 30
+    done
+    return 1
 }
 
 case $kind in
