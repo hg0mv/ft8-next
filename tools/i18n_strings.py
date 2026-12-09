@@ -29,7 +29,8 @@ def literals_at(src,i):
     return ''.join(parts) if parts else None, i
 # Strings that read the same in every language.
 IDENTITY = {'UTC', 'dB', 'DT', 'Hz', '4. RR73', '5. 73', 'FT-8 Next', '%v dBFS', 'QSO', 'DX', 'RX', 'TX',
-            '%1 – %2, %3', 'CQ: %1', '—', '%1: %2', '<br>%1 km, %2°', ' (%1 QSO)', 'XXXX-XXXX-XXXX-XXXX'}
+            '%1 – %2, %3', 'CQ: %1', '—', '%1: %2', '<br>%1 km, %2°', ' (%1 QSO)', 'XXXX-XXXX-XXXX-XXXX',
+            'CAT', 'CQ', 'RR73', '73'}
 
 def collect(root):
     res = {}

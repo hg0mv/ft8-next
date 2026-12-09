@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "MainWindow.h"
+#include "Faceplate.h"
 #include "TxLevelWizard.h"
 #include "Theme.h"
 #include "QslUploader.h"
@@ -24,6 +25,8 @@
 #include <QAction>
 #include <QApplication>
 #include <QButtonGroup>
+#include <QFrame>
+#include <QLocale>
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
@@ -31,6 +34,7 @@
 #include <QElapsedTimer>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QGraphicsDropShadowEffect>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -131,6 +135,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     buildUi();
     loadCountryFile();
     rebuildWorked();
+    statusBar()->addPermanentWidget(rigLabel_);
+    statusBar()->addPermanentWidget(dtLabel_);
     statusBar()->addPermanentWidget(qslLabel_);
     statusBar()->addPermanentWidget(pskLabel_);
     applyTheme();
@@ -156,7 +162,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
         audioFormatInfo_ = audioFormatInfo_.isEmpty() || m.startsWith(audioFormatInfo_.section(':', 0, 0))
                                ? m
                                : audioFormatInfo_ + "\n" + m;
-        levelBar_->setToolTip(tr("Bemeneti jelszint. Zajban kb. −40…−25 dBFS az ideális.") + "\n" + audioFormatInfo_);
+        inMeter_->setToolTip(tr("Bemeneti jelszint. Zajban kb. −40…−25 dBFS az ideális.") + "\n" + audioFormatInfo_);
         statusBar()->showMessage(m, 8000);
         qInfo().noquote() << m;
     });
@@ -169,6 +175,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
         rigLabel_->setToolTip(msg);
         rigLabel_->setText(rigLabel_->fontMetrics().elidedText(msg, Qt::ElideRight, rigLabel_->maximumWidth()));
         setStyleState(rigLabel_, "state", open ? "ok" : (settings_.rig.model > 0 ? "bad" : ""));
+        lampCat_->setState(open ? Lamp::State::Ok : (settings_.rig.model > 0 ? Lamp::State::Bad : Lamp::State::Off));
+        lampCat_->setToolTip(msg);
     });
     connect(rig_, &RigControl::frequencyChanged, this, [this](double hz) { setDialFrequency(hz, false); });
     connect(udp_, &WsjtxUdp::replyRequested, this, [this](const QString& msg, int snr, quint32 df) {
@@ -182,9 +190,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     connect(udp_, &WsjtxUdp::haltRequested, this, [this] { setTxEnabled(false); });
     connect(timeSync_, &TimeSync::changed, this, [this] {
         const bool ok = timeSync_->state() == TimeSync::State::Synced;
-        syncLabel_->setText(ok ? tr("Óra: OK") : tr("Óra: ellenőrizd!"));
-        setStyleState(syncLabel_, "state", ok ? "ok" : "bad");
-        syncLabel_->setToolTip(timeSync_->detail());
+        lampClock_->setState(ok ? Lamp::State::Ok : Lamp::State::Bad);
+        lampClock_->setToolTip((ok ? tr("Óra: OK") : tr("Óra: ellenőrizd!")) + "\n" + timeSync_->detail());
     });
     timeSync_->check();
 
@@ -245,77 +252,173 @@ void MainWindow::buildUi()
                                .arg(FT8NEXT_VERSION));
     });
 
-    // ---- top bar
+    // ---- top bar: a radio-style faceplate of separate blocks
     auto* top = new QWidget;
     top->setObjectName("topBar");
-    top->setAttribute(Qt::WA_StyledBackground);
     auto* topL = new QHBoxLayout(top);
-    topL->setContentsMargins(12, 8, 12, 8);
-    topL->setSpacing(8);
-    modeCombo_ = new QComboBox;
-    modeCombo_->addItems({"FT8", "FT4"});
-    modeCombo_->setToolTip(tr("FT8: 15 s-os periódus, a legérzékenyebb.\nFT4: 7,5 s-os periódus, gyorsabb (versenyekhez), kb. 3,5 dB-lel kevésbé érzékeny."));
-    connect(modeCombo_, &QComboBox::activated, this, [this](int i) { setMode(modeCombo_->itemText(i), true); });
+    topL->setContentsMargins(0, 0, 0, 0);
+    topL->setSpacing(10);
+    auto plate = [](const char* name = "plate") {
+        auto* f = new QFrame;
+        f->setObjectName(name);
+        return f;
+    };
+    auto caption = [](const QString& t) {
+        auto* l = new QLabel(t);
+        l->setObjectName("caption");
+        l->setFont(faceplate::captionFont(l->font()));
+        return l;
+    };
+    const QString lcd = faceplate::lcdFamily();
+
+    // Logo
+    auto* logoBox = plate();
+    auto* logoL = new QVBoxLayout(logoBox);
+    logoL->setContentsMargins(16, 10, 18, 10);
+    logoL->setSpacing(6);
+    logo_ = new LogoMark;
+    auto* name = new QLabel("FT-8 NEXT");
+    QFont nameF = name->font();
+    nameF.setBold(true);
+    nameF.setLetterSpacing(QFont::AbsoluteSpacing, 1.8);
+    name->setFont(nameF);
+    logoL->addStretch();
+    logoL->addWidget(logo_);
+    logoL->addWidget(name);
+    logoL->addStretch();
+
+    // Mode + band
+    auto* modeBox = plate();
+    auto* modeG = new QGridLayout(modeBox);
+    modeG->setContentsMargins(14, 8, 14, 8);
+    modeG->setHorizontalSpacing(10);
+    modeG->setVerticalSpacing(4);
+    modeFt8_ = new QPushButton("FT8");
+    modeFt4_ = new QPushButton("FT4");
+    auto* modeGroup = new QButtonGroup(this);
+    auto* segs = new QHBoxLayout;
+    segs->setSpacing(4);
+    for (auto* b : {modeFt8_, modeFt4_}) {
+        b->setCheckable(true);
+        b->setProperty("seg", true);
+        b->setToolTip(tr("FT8: 15 s-os periódus, a legérzékenyebb.\nFT4: 7,5 s-os periódus, gyorsabb (versenyekhez), kb. 3,5 dB-lel kevésbé érzékeny."));
+        modeGroup->addButton(b);
+        segs->addWidget(b);
+        connect(b, &QPushButton::clicked, this, [this, b] { setMode(b->text(), true); });
+    }
     bandCombo_ = new QComboBox;
     fillBandCombo();
     connect(bandCombo_, &QComboBox::activated, this, [this](int i) { setDialFrequency(bandCombo_->itemData(i).toDouble(), true); });
-    freqLabel_ = new QLabel;
-    freqLabel_->setObjectName("freqLabel");
-    QFont ff = freqLabel_->font();
-    ff.setPointSizeF(ff.pointSizeF() * 1.8);
-    ff.setBold(true);
-    freqLabel_->setFont(ff);
+    modeG->addWidget(caption(tr("Mód")), 0, 0);
+    modeG->addWidget(caption(tr("Sáv")), 0, 1);
+    modeG->addLayout(segs, 1, 0);
+    modeG->addWidget(bandCombo_, 1, 1);
+
+    // LCD: dial frequency, UTC clock, period progress
+    auto* lcdBox = plate("lcd");
+    auto* lcdL = new QHBoxLayout(lcdBox);
+    lcdL->setContentsMargins(22, 8, 22, 8);
+    lcdL->setSpacing(22);
+    auto lcdLabel = [&](const char* obj, double scale) {
+        auto* l = new QLabel;
+        l->setObjectName(obj);
+        QFont f(lcd);
+        f.setPointSizeF(font().pointSizeF() * scale);
+        l->setFont(f);
+        return l;
+    };
+    lcdSub_ = lcdLabel("lcdSmall", 0.85);
+    freqLabel_ = lcdLabel("lcdFreq", 3.2);
+    auto* glow = new QGraphicsDropShadowEffect(freqLabel_);
+    glow->setColor(QColor(255, 170, 60, 120));
+    glow->setBlurRadius(18);
+    glow->setOffset(0, 0);
+    freqLabel_->setGraphicsEffect(glow);
+    auto* freqCol = new QVBoxLayout;
+    freqCol->setSpacing(0);
+    freqCol->addWidget(lcdSub_);
+    freqCol->addWidget(freqLabel_);
+    auto* clockCap = lcdLabel("lcdSmall", 0.85);
+    clockCap->setText("UTC");
+    clockLabel_ = lcdLabel("lcdClock", 2.1);
+    auto* clockCol = new QVBoxLayout;
+    clockCol->setSpacing(0);
+    clockCol->addWidget(clockCap);
+    clockCol->addWidget(clockLabel_);
+    periodLabel_ = lcdLabel("lcdSmall", 0.85);
+    periodSecs_ = lcdLabel("lcdSmall", 0.85);
+    slotBar_ = new QProgressBar;
+    slotBar_->setRange(0, 150);
+    slotBar_->setTextVisible(false);
+    slotBar_->setFixedHeight(7);
+    slotBar_->setObjectName("slotBar");
+    auto* perRow = new QHBoxLayout;
+    perRow->addWidget(periodLabel_);
+    perRow->addStretch();
+    perRow->addWidget(periodSecs_);
+    auto* perCol = new QVBoxLayout;
+    perCol->setSpacing(6);
+    perCol->addStretch();
+    perCol->addLayout(perRow);
+    perCol->addWidget(slotBar_);
+    perCol->addStretch();
+    auto* sep = new QFrame;
+    sep->setObjectName("lcdLine");
+    sep->setFixedWidth(1);
+    lcdL->addLayout(freqCol);
+    lcdL->addWidget(sep);
+    lcdL->addLayout(clockCol);
+    lcdL->addLayout(perCol, 1);
+
+    // Status lamps + input level
+    auto* lampBox = plate();
+    auto* lampG = new QGridLayout(lampBox);
+    lampG->setContentsMargins(16, 8, 16, 8);
+    lampG->setHorizontalSpacing(18);
+    lampG->setVerticalSpacing(5);
+    lampCat_ = new Lamp(tr("CAT"));
+    lampAudio_ = new Lamp(tr("Hang"));
+    lampClock_ = new Lamp(tr("Óra"));
+    lampTx_ = new Lamp(tr("Adás"));
+    lampClock_->setToolTip(tr("Óra: ?"));
+    lampG->addWidget(lampCat_, 0, 0);
+    lampG->addWidget(lampAudio_, 0, 1);
+    lampG->addWidget(lampClock_, 1, 0);
+    lampG->addWidget(lampTx_, 1, 1);
+    inMeter_ = new SegmentMeter(16);
+    inMeter_->setFixedHeight(8);
+    inLevelLabel_ = new QLabel;
+    inLevelLabel_->setObjectName("caption");
+    QFont il(lcd);
+    il.setPointSizeF(font().pointSizeF() * 0.85);
+    inLevelLabel_->setFont(il);
+    auto* inRow = new QHBoxLayout;
+    inRow->setSpacing(8);
+    inRow->addWidget(caption(tr("Bemenet")));
+    inRow->addWidget(inMeter_, 1);
+    inRow->addWidget(inLevelLabel_);
+    lampG->addLayout(inRow, 2, 0, 1, 2);
+    for (QWidget* w : std::initializer_list<QWidget*>{inMeter_, inLevelLabel_})
+        w->setToolTip(tr("Bemeneti jelszint. Zajban kb. −40…−25 dBFS az ideális."));
+
+    // Rig, clock and DT details live in the status bar.
     rigLabel_ = new QLabel(tr("Nincs rigvezérlés"));
     rigLabel_->setMaximumWidth(420);
     rigLabel_->setWordWrap(false);
     rigLabel_->setProperty("chip", true);
-    clockLabel_ = new QLabel;
-    clockLabel_->setObjectName("clockLabel");
-    clockLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    QFont cf = clockLabel_->font();
-    cf.setPointSizeF(cf.pointSizeF() * 1.4);
-    clockLabel_->setFont(cf);
-    slotBar_ = new QProgressBar;
-    slotBar_->setRange(0, 150);
-    slotBar_->setTextVisible(false);
-    slotBar_->setMaximumWidth(140);
-    slotBar_->setMaximumHeight(4);
-    slotBar_->setObjectName("slotBar");
-    syncLabel_ = new QLabel(tr("Óra: ?"));
-    syncLabel_->setProperty("chip", true);
     dtLabel_ = new QLabel;
     dtLabel_->setProperty("chip", true);
     dtLabel_->setToolTip(tr("A dekódok átlagos időeltérése (DT). Ha tartósan 0,5 s-nál nagyobb, ellenőrizd az órát."));
-    levelBar_ = new QProgressBar;
-    levelBar_->setRange(-80, 0);
-    levelBar_->setFormat(tr("%v dBFS"));
-    levelBar_->setMaximumWidth(160);
-    levelBar_->setMaximumHeight(20);
-    levelBar_->setToolTip(tr("Bemeneti jelszint. Zajban kb. −40…−25 dBFS az ideális."));
+
+    topL->addWidget(logoBox);
+    topL->addWidget(modeBox);
+    topL->addWidget(lcdBox, 1);
+    topL->addWidget(lampBox);
     auto field = [](const QString& t) {
         auto* l = new QLabel(t);
         l->setObjectName("fieldLabel");
         return l;
     };
-    topL->addWidget(field(tr("Mód")));
-    topL->addWidget(modeCombo_);
-    topL->addSpacing(8);
-    topL->addWidget(field(tr("Sáv")));
-    topL->addWidget(bandCombo_);
-    topL->addWidget(freqLabel_);
-    topL->addSpacing(16);
-    topL->addWidget(rigLabel_);
-    topL->addStretch();
-    topL->addWidget(field(tr("Bemenet")));
-    topL->addWidget(levelBar_);
-    topL->addSpacing(12);
-    topL->addWidget(syncLabel_);
-    topL->addWidget(dtLabel_);
-    topL->addSpacing(12);
-    auto* clockBox = new QVBoxLayout;
-    clockBox->addWidget(clockLabel_);
-    clockBox->addWidget(slotBar_);
-    topL->addLayout(clockBox);
 
     // ---- waterfall
     waterfall_ = new WaterfallWidget;
@@ -401,12 +504,6 @@ void MainWindow::buildUi()
     stepLabel_ = new QLabel;
     nextMsgLabel_ = new QLabel;
     nextMsgLabel_->setObjectName("nextMsg");
-    QFont nf = nextMsgLabel_->font();
-    nf.setFamily("monospace");
-    nf.setStyleHint(QFont::Monospace);
-    nf.setPointSizeF(nf.pointSizeF() * 1.4);
-    nf.setBold(true);
-    nextMsgLabel_->setFont(nf);
     nextMsgLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
     cqBtn_ = new QPushButton(tr("CQ hívás (F6)"));
@@ -487,22 +584,43 @@ void MainWindow::buildUi()
         refreshQsoPanel();
     });
 
+    stepLeds_ = new StepLeds({tr("CQ"), tr("Hív"), tr("Rip"), tr("R+rip"), tr("RR73"), tr("73")});
+    QFont dxf(faceplate::lcdFamily());
+    dxf.setPointSizeF(font().pointSizeF() * 2.0);
+    dxCallEdit_->setFont(dxf);
+    dxCallEdit_->setMaximumWidth(220);
+    auto* nextBox = new QFrame;
+    nextBox->setObjectName("lcd");
+    auto* nb = new QVBoxLayout(nextBox);
+    nb->setContentsMargins(12, 6, 12, 8);
+    nb->setSpacing(2);
+    auto* nextCap = new QLabel(tr("Következő"));
+    nextCap->setObjectName("lcdSmall");
+    nextCap->setFont(faceplate::captionFont(nextCap->font()));
+    QFont nmf(faceplate::lcdFamily());
+    nmf.setPointSizeF(font().pointSizeF() * 1.45);
+    nextMsgLabel_->setFont(nmf);
+    nb->addWidget(nextCap);
+    auto* nextRow = new QHBoxLayout;
+    nextRow->addWidget(nextMsgLabel_, 1);
+    stepLabel_->setObjectName("lcdSmall");
+    nextRow->addWidget(stepLabel_);
+    nb->addLayout(nextRow);
+
     int row = 0;
     qp->setHorizontalSpacing(10);
     qp->setVerticalSpacing(8);
-    qp->addWidget(field(tr("DX")), row, 0);
-    qp->addWidget(dxCallEdit_, row, 1);
+    qp->addWidget(dxCallEdit_, row, 0, 1, 2);
     qp->addWidget(dxInfo_, row, 2, 1, 3);
-    qp->addWidget(field(tr("Következő")), ++row, 0);
-    qp->addWidget(nextMsgLabel_, row, 1, 1, 3);
-    qp->addWidget(stepLabel_, row, 4);
+    qp->addWidget(stepLeds_, ++row, 0, 1, 5);
+    qp->addWidget(nextBox, ++row, 0, 1, 5);
     qp->addWidget(freeText_, ++row, 0, 1, 5);
     auto* btns = new QHBoxLayout;
     btns->addWidget(cqBtn_);
-    btns->addWidget(txEnableBtn_);
-    btns->addWidget(haltBtn_);
     btns->addWidget(tuneBtn_);
+    btns->addWidget(haltBtn_);
     btns->addStretch();
+    btns->addWidget(txEnableBtn_);
     qp->addLayout(btns, ++row, 0, 1, 5);
 
     auto* txPanel = new QGroupBox(tr("Frekvencia és adás"));
@@ -554,6 +672,9 @@ void MainWindow::buildUi()
     cl->addWidget(vsplit, 1);
     cl->addWidget(bottom);
     setCentralWidget(central);
+    // Panel titles read like the labels on a front panel.
+    for (auto* g : central->findChildren<QGroupBox*>())
+        g->setTitle(g->title().toUpper());
     statusBar()->showMessage(tr("Napló: %1").arg(logger_.path()));
 }
 
@@ -565,8 +686,11 @@ void MainWindow::applyTheme()
     qApp->setStyleSheet(theme.styleSheet());
     waterfall_->setDarkChrome(settings_.darkTheme);
     model_->setDarkTheme(settings_.darkTheme);
-    QFont f = bandView_->font();
-    f.setFamily("monospace");
+    logo_->setColour(theme.accent);
+    const QColor off = settings_.darkTheme ? QColor(0x2a, 0x2d, 0x29) : QColor(0xd4, 0xce, 0xc0);
+    inMeter_->setColours(theme.ok, theme.accent, off);
+    stepLeds_->setColours(theme.ok, theme.accent, off, theme.text, theme.muted);
+    QFont f(faceplate::lcdFamily());
     f.setStyleHint(QFont::Monospace);
     f.setPointSize(settings_.decodeFontPt);
     for (auto* v : {bandView_, qsoView_}) {
@@ -647,10 +771,8 @@ void MainWindow::fillBandCombo()
 void MainWindow::setMode(const QString& mode, bool retune)
 {
     const QString m = mode == "FT4" ? "FT4" : "FT8";
-    {
-        QSignalBlocker b(modeCombo_);
-        modeCombo_->setCurrentText(m);
-    }
+    modeFt8_->setChecked(m == "FT8");
+    modeFt4_->setChecked(m == "FT4");
     if (m == currentMode_)
         return;
     const QString band = bandCombo_->currentIndex() >= 0 ? bandCombo_->currentText() : QString();
@@ -772,12 +894,17 @@ void MainWindow::notifyAlert(const QString& call, const QString& country, int al
 void MainWindow::setDialFrequency(double hz, bool commandRig)
 {
     settings_.dialFreq = hz;
-    freqLabel_->setText(QString::asprintf(std::fmod(hz, 1000.0) != 0.0 ? "%.4f MHz" : "%.3f MHz", hz / 1e6));
+    {
+        // LCD style, grouped like a radio display: 14.074.000
+        const qint64 h = std::llround(hz);
+        freqLabel_->setText(QString::asprintf("%lld.%03lld.%03lld", h / 1000000, (h / 1000) % 1000, h % 1000));
+    }
     int best = -1;
     for (int i = 0; i < bandCombo_->count(); ++i)
         if (std::fabs(bandCombo_->itemData(i).toDouble() - hz) < 30000)
             best = i;
     bandCombo_->setCurrentIndex(best);
+    lcdSub_->setText((best >= 0 ? bandCombo_->itemText(best) + " · " : QString()) + currentMode_ + " · MHz");
     if (commandRig)
         rig_->setFrequency(hz);
 }
@@ -789,9 +916,17 @@ void MainWindow::tick()
     const qint64 slotStart = slot * periodMs();
     const double sec = (now - slotStart) / 1000.0;
 
-    clockLabel_->setText(QDateTime::fromMSecsSinceEpoch(now, Qt::UTC).toString("HH:mm:ss") + " UTC");
+    clockLabel_->setText(QDateTime::fromMSecsSinceEpoch(now, Qt::UTC).toString("HH:mm:ss"));
     slotBar_->setValue(static_cast<int>(sec * 10));
-    levelBar_->setValue(static_cast<int>(std::max(-80.0f, audio_->inputLevelDb())));
+    periodLabel_->setText(tr("Periódus · %1").arg(slot % 2 == 0 ? tr("Páros") : tr("Páratlan")).toUpper());
+    periodSecs_->setText(QLocale().toString(sec, 'f', 1) + " s");
+    const float inDb = std::max(-80.0f, audio_->inputLevelDb());
+    inMeter_->setValue((inDb + 80.0) / 80.0);
+    inLevelLabel_->setText(QString::number(static_cast<int>(inDb)));
+    lampAudio_->setState(!audio_->isConnected() ? Lamp::State::Bad
+                         : inDb > -8 ? Lamp::State::Warn
+                                     : Lamp::State::Ok);
+    lampTx_->setState(transmitting_ ? Lamp::State::Tx : Lamp::State::Off);
 
     if (slot != lastSlot_) {
         lastSlot_ = slot;
@@ -1277,6 +1412,13 @@ void MainWindow::refreshQsoPanel()
     dxInfo_->setText(info);
     const QString next = !pendingFreeText_.isEmpty() ? pendingFreeText_ : QString::fromStdString(seq_.currentMessage());
     nextMsgLabel_->setText(next.isEmpty() ? tr("—") : next);
+    {
+        using S = ft8::QsoSequencer::Step;
+        const S st = seq_.step();
+        const int idx = st == S::CallingCq ? 0 : st == S::SendGrid ? 1 : st == S::SendReport ? 2
+                      : st == S::SendRReport ? 3 : st == S::SendRR73 ? 4 : st == S::Send73 ? 5 : -1;
+        stepLeds_->setProgress(st == S::Done ? 6 : std::max(0, idx), idx);
+    }
     stepLabel_->setText(stepName(seq_.step()) +
                         (seq_.retries() > 0 ? tr(" (%1. ismétlés)").arg(seq_.retries()) : QString()));
 }

@@ -26,6 +26,8 @@ add_executable(ft8next
   ui.qrc
   cty.qrc
   i18n.qrc
+  fonts.qrc
+  Faceplate.cpp Faceplate.h
   Translator.cpp Translator.h
   ../audio/PipeWireAudio.cpp ../audio/PipeWireAudio.h
   ../rig/RigControl.cpp ../rig/RigControl.h

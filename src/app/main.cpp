@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // FT-8 Next - native FT8 for Linux.
 #include "AppSettings.h"
+#include "Faceplate.h"
 #include "MainWindow.h"
 #include "Translator.h"
 
@@ -18,6 +19,7 @@ int main(int argc, char** argv)
     QApplication::setApplicationVersion(FT8NEXT_VERSION);
     QApplication::setDesktopFileName("io.github.hg0mv.FT8Next");
 
+    faceplate::loadFonts();
     {
         AppSettings s;
         s.load();
