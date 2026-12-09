@@ -9,39 +9,49 @@ Theme Theme::make(bool dark)
 {
     Theme t;
     t.dark = dark;
+    // "Faceplate" look: graphite panels with an amber LCD, like a radio's front.
     if (dark) {
-        t.bg = QColor(0x17, 0x19, 0x1f);
-        t.surface = QColor(0x1f, 0x22, 0x2a);
-        t.surface2 = QColor(0x2a, 0x2e, 0x38);
-        t.input = QColor(0x14, 0x16, 0x1b);
-        t.border = QColor(0x34, 0x39, 0x45);
-        t.text = QColor(0xe4, 0xe6, 0xeb);
-        t.muted = QColor(0x8d, 0x94, 0xa3);
-        t.accent = QColor(0x3d, 0x8b, 0xf0);
-        t.accentText = QColor(0x7f, 0xb6, 0xff);
-        t.selection = QColor(0x2b, 0x4a, 0x7a);
-        t.ok = QColor(0x6f, 0xd3, 0x8a);
-        t.okBg = QColor(0x1d, 0x3b, 0x2a);
-        t.bad = QColor(0xff, 0x8a, 0x8a);
-        t.badBg = QColor(0x4a, 0x22, 0x26);
-        t.warnBg = QColor(0x4a, 0x3a, 0x16);
+        t.bg = QColor(0x12, 0x14, 0x13);
+        t.surface = QColor(0x17, 0x19, 0x17);
+        t.surface2 = QColor(0x22, 0x25, 0x22);
+        t.plate = QColor(0x1b, 0x1e, 0x1c);
+        t.input = QColor(0x0f, 0x11, 0x10);
+        t.border = QColor(0x2f, 0x33, 0x30);
+        t.text = QColor(0xe2, 0xdd, 0xce);
+        t.muted = QColor(0x9a, 0x94, 0x84);
+        t.accent = QColor(0xff, 0xb5, 0x47);
+        t.accentText = QColor(0xff, 0xc9, 0x76);
+        t.accentBg = QColor(0x2e, 0x25, 0x14);
+        t.selection = QColor(0x3d, 0x32, 0x1c);
+        t.ok = QColor(0x6f, 0xd0, 0x8c);
+        t.okBg = QColor(0x18, 0x2e, 0x20);
+        t.bad = QColor(0xff, 0x8a, 0x7a);
+        t.badBg = QColor(0x40, 0x1c, 0x18);
+        t.warnBg = QColor(0x3e, 0x30, 0x14);
     } else {
-        t.bg = QColor(0xf2, 0xf3, 0xf6);
-        t.surface = QColor(0xff, 0xff, 0xff);
-        t.surface2 = QColor(0xea, 0xec, 0xf1);
-        t.input = QColor(0xff, 0xff, 0xff);
-        t.border = QColor(0xd3, 0xd7, 0xdf);
-        t.text = QColor(0x1d, 0x20, 0x27);
-        t.muted = QColor(0x63, 0x6b, 0x7a);
-        t.accent = QColor(0x1f, 0x6f, 0xd6);
-        t.accentText = QColor(0x15, 0x5b, 0xb5);
-        t.selection = QColor(0xc8, 0xdc, 0xfa);
-        t.ok = QColor(0x1d, 0x7a, 0x3a);
-        t.okBg = QColor(0xdc, 0xf3, 0xe3);
-        t.bad = QColor(0xb4, 0x23, 0x2c);
-        t.badBg = QColor(0xfb, 0xe0, 0xe2);
-        t.warnBg = QColor(0xfb, 0xee, 0xc8);
+        t.bg = QColor(0xe6, 0xe3, 0xda);
+        t.surface = QColor(0xf6, 0xf4, 0xee);
+        t.surface2 = QColor(0xeb, 0xe8, 0xdf);
+        t.plate = QColor(0xf0, 0xed, 0xe5);
+        t.input = QColor(0xff, 0xfd, 0xf8);
+        t.border = QColor(0xcc, 0xc6, 0xb8);
+        t.text = QColor(0x1f, 0x1e, 0x1a);
+        t.muted = QColor(0x66, 0x60, 0x52);
+        t.accent = QColor(0xa8, 0x5a, 0x00);
+        t.accentText = QColor(0x8a, 0x48, 0x00);
+        t.accentBg = QColor(0xf8, 0xe6, 0xc6);
+        t.selection = QColor(0xf3, 0xdd, 0xb4);
+        t.ok = QColor(0x1d, 0x6e, 0x3a);
+        t.okBg = QColor(0xdc, 0xef, 0xdf);
+        t.bad = QColor(0xb0, 0x2a, 0x20);
+        t.badBg = QColor(0xf8, 0xdc, 0xd6);
+        t.warnBg = QColor(0xf8, 0xea, 0xc8);
     }
+    // The LCD stays dark in both themes, like the display of a real radio.
+    t.lcdBg = QColor(0x0b, 0x0d, 0x0b);
+    t.lcdText = QColor(0xff, 0xb5, 0x47);
+    t.lcdClock = QColor(0xe8, 0xdc, 0xc0);
+    t.lcdDim = QColor(0x8a, 0x77, 0x4c);
     return t;
 }
 
@@ -82,10 +92,18 @@ QMenu::separator { height: 1px; background: @border; margin: 4px 8px; }
 QToolTip { background: @surface2; color: @text; border: 1px solid @border; border-radius: 6px; padding: 5px 8px; }
 
 QGroupBox { background: @surface; border: 1px solid @border; border-radius: 10px; margin-top: 18px; padding: 8px 6px 6px 6px; }
-QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 10px; top: 1px; color: @muted; font-weight: 600; }
-QWidget#topBar { background: @surface; border: 1px solid @border; border-radius: 10px; }
-QLabel#freqLabel { color: @text; }
-QLabel#clockLabel { color: @text; font-weight: 600; }
+QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 12px; top: 1px; color: @muted; font-weight: 600; }
+QWidget#topBar { background: transparent; }
+QFrame#plate { background: @plate; border: 1px solid @border; border-radius: 10px; }
+QFrame#lcd { background: @lcdBg; border: 1px solid @border; border-radius: 10px; }
+QFrame#lcd QLabel { background: transparent; }
+QLabel#lcdFreq { color: @lcdText; }
+QLabel#lcdClock { color: @lcdClock; }
+QLabel#lcdSmall { color: @lcdDim; }
+QFrame#lcdLine { background: #2a2a24; }
+QLabel#caption { color: @muted; }
+QLabel#dxCall { color: @text; }
+QFrame#lcd QLabel#nextMsg { color: @lcdText; }
 QLabel#nextMsg { color: @accentText; }
 QLabel#fieldLabel { color: @muted; }
 
@@ -94,9 +112,13 @@ QPushButton:hover { border-color: @accent; }
 QPushButton:pressed { background: @border; }
 QPushButton:checked { background: @selection; border-color: @accent; }
 QPushButton:disabled { color: @muted; }
-QPushButton[role="primary"] { background: @accent; border-color: @accent; color: white; font-weight: 600; }
-QPushButton[role="primary"]:hover { background: @accentText; border-color: @accentText; }
-QPushButton[role="tx"]:checked { background: #c9373f; border-color: #e0525a; color: white; font-weight: 700; }
+QPushButton[role="primary"] { background: @accentBg; border-color: @accent; color: @accentText; font-weight: 600; }
+QPushButton[role="primary"]:hover { background: @selection; }
+QPushButton[role="tx"] { background: #2c1613; border: 1px solid #6e2b24; color: #f2c6bf; font-weight: 700; padding: 8px 18px; border-bottom: 3px solid #1e0d0b; }
+QPushButton[role="tx"]:hover { border-color: #ff6b5a; border-bottom-color: #1e0d0b; }
+QPushButton[role="tx"]:checked { background: #c4362b; border-color: #ff6b5a; border-bottom-color: #7a1d15; color: white; }
+QPushButton[seg="true"] { background: @input; color: @muted; min-width: 34px; padding: 5px 12px; font-weight: 600; }
+QPushButton[seg="true"]:checked { background: @accentBg; border-color: @accent; color: @accent; }
 QPushButton[role="danger"] { color: @bad; }
 QPushButton[role="danger"]:hover { border-color: @bad; }
 
@@ -126,12 +148,12 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 
 QProgressBar { background: @input; border: 1px solid @border; border-radius: 5px; color: @text; text-align: center; }
 QProgressBar::chunk { background: @accent; border-radius: 4px; }
-QProgressBar#slotBar { border: none; border-radius: 2px; background: @surface2; }
-QProgressBar#slotBar::chunk { border-radius: 2px; }
+QProgressBar#slotBar { border: none; border-radius: 3px; background: #1f1b12; }
+QProgressBar#slotBar::chunk { border-radius: 3px; background: @lcdText; }
 
 QSlider::groove:horizontal { height: 4px; background: @border; border-radius: 2px; }
 QSlider::sub-page:horizontal { background: @accent; border-radius: 2px; }
-QSlider::handle:horizontal { background: @text; width: 14px; height: 14px; margin: -6px 0; border-radius: 7px; }
+QSlider::handle:horizontal { background: @accent; border: 2px solid @bg; width: 14px; height: 14px; margin: -7px 0; border-radius: 9px; }
 
 QCheckBox, QRadioButton { spacing: 8px; }
 QCheckBox::indicator { width: 15px; height: 15px; border: 1px solid @muted; border-radius: 4px; background: @input; }
@@ -153,10 +175,11 @@ QTabBar::tab { background: transparent; color: @muted; padding: 6px 14px; border
 QTabBar::tab:selected { color: @text; border-bottom-color: @accent; }
 )";
     const std::pair<const char*, QColor> vars[] = {
-        {"@surface2", surface2}, {"@surface", surface}, {"@selection", selection}, {"@accentText", accentText},
+        {"@accentBg", accentBg}, {"@surface2", surface2}, {"@surface", surface}, {"@selection", selection}, {"@accentText", accentText},
         {"@accent", accent},     {"@border", border},   {"@input", input},         {"@muted", muted},
         {"@text", text},         {"@okBg", okBg},       {"@ok", ok},               {"@badBg", badBg},
-        {"@bad", bad},           {"@bg", bg},
+        {"@bad", bad},           {"@bg", bg},           {"@plate", plate},         {"@lcdBg", lcdBg},
+        {"@lcdText", lcdText},   {"@lcdClock", lcdClock}, {"@lcdDim", lcdDim},
     };
     for (const auto& [k, v] : vars)
         s.replace(k, c(v));

@@ -11,6 +11,8 @@ struct Theme {
     bool dark = true;
     QColor bg, surface, surface2, input, border, text, muted, accent, accentText, selection;
     QColor ok, okBg, bad, badBg, warnBg;
+    // Faceplate: panel blocks, and the always-dark LCD with its amber digits.
+    QColor plate, lcdBg, lcdText, lcdClock, lcdDim, accentBg;
 
     static Theme make(bool dark);
     QPalette palette() const;

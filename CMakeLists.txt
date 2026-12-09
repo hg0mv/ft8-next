@@ -59,7 +59,7 @@ endif()
 
 # ---- packages (cpack -G DEB / RPM) -------------------------------------------
 include(GNUInstallDirs)
-install(FILES LICENSE README.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
+install(FILES LICENSE README.md data/fonts/OFL-ShareTechMono.txt DESTINATION ${CMAKE_INSTALL_DOCDIR})
 
 set(CPACK_PACKAGE_NAME "ft8next")
 set(CPACK_PACKAGE_VENDOR "HG0MV")

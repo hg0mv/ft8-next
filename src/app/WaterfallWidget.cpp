@@ -56,10 +56,10 @@ double WaterfallWidget::xToFreq(int x) const
 
 QRgb WaterfallWidget::colour(float v) const
 {
-    // Perceptually ordered dark-blue -> cyan -> yellow -> white ramp.
+    // Faceplate ramp: near-black -> deep teal -> sea green -> amber -> pale yellow.
     v = std::clamp(v, 0.0f, 1.0f);
-    static const float stops[][3] = {{0.02f, 0.03f, 0.10f}, {0.05f, 0.20f, 0.45f}, {0.10f, 0.60f, 0.70f},
-                                     {0.95f, 0.85f, 0.25f}, {1.0f, 1.0f, 1.0f}};
+    static const float stops[][3] = {{0.03f, 0.05f, 0.045f}, {0.07f, 0.24f, 0.22f}, {0.20f, 0.52f, 0.44f},
+                                     {1.00f, 0.62f, 0.22f}, {1.0f, 0.93f, 0.70f}};
     const float p = v * 4.0f;
     const int i = std::min(3, static_cast<int>(p));
     const float t = p - i;
@@ -132,13 +132,14 @@ void WaterfallWidget::paintEvent(QPaintEvent*)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    const QColor chrome = darkChrome_ ? QColor(0x1f, 0x22, 0x2a) : QColor(0xff, 0xff, 0xff);
-    const QColor tick = darkChrome_ ? QColor(0x8d, 0x94, 0xa3) : QColor(0x63, 0x6b, 0x7a);
+    // The scale strip is part of the dark display in both themes.
+    const QColor chrome(0x0b, 0x0d, 0x0b);
+    const QColor tick(0x8a, 0x84, 0x70);
     QPainterPath clip;
     clip.addRoundedRect(QRectF(rect()), 8, 8);
     p.setClipPath(clip);
     p.fillRect(rect(), chrome);
-    p.fillRect(QRect(0, scaleHeight_, width(), height() - scaleHeight_), QColor(10, 12, 26));
+    p.fillRect(QRect(0, scaleHeight_, width(), height() - scaleHeight_), QColor(colour(0)));
     // Frequency scale
     p.setPen(tick);
     QFont f = font();
@@ -162,9 +163,9 @@ void WaterfallWidget::paintEvent(QPaintEvent*)
         c.setAlpha(26);
         p.fillRect(QRect(x0, scaleHeight_, std::max(1, x1 - x0), height() - scaleHeight_), c);
     };
-    column(rx_, QColor(80, 220, 120));
+    column(rx_, QColor(0x6f, 0xd0, 0x8c));
     if (tx_ != rx_)
-        column(tx_, QColor(240, 80, 80));
+        column(tx_, QColor(0xff, 0x6b, 0x5a));
     auto marker = [&](int hz, QColor c, int y0, int y1) {
         const int x0 = freqToX(hz), x1 = freqToX(hz + signalWidth_);
         c.setAlpha(220);
@@ -173,8 +174,8 @@ void WaterfallWidget::paintEvent(QPaintEvent*)
         p.drawLine(x1, y0, x1, y1);
         p.drawLine(x0, y0, x1, y0);
     };
-    marker(rx_, QColor(80, 220, 120), scaleHeight_ - 6, scaleHeight_ + 4);
-    marker(tx_, QColor(240, 80, 80), scaleHeight_ - 2, scaleHeight_ + 8);
+    marker(rx_, QColor(0x6f, 0xd0, 0x8c), scaleHeight_ - 6, scaleHeight_ + 4);
+    marker(tx_, QColor(0xff, 0x6b, 0x5a), scaleHeight_ - 2, scaleHeight_ + 8);
 }
 
 void WaterfallWidget::resizeEvent(QResizeEvent*)
