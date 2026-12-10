@@ -118,6 +118,10 @@ private:
     void openMap();
     class LogWindow* logWin_ = nullptr;
     void openLog();
+    class BandWatch* bandWatch_ = nullptr;
+    class BandWatchWindow* bandWin_ = nullptr;
+    void openBandWatch();
+    void updateBandLamps();
     void updateMap();
     TimeSync* timeSync_ = nullptr;
 
