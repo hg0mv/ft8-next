@@ -22,6 +22,8 @@ add_executable(ft8next
   QslUploader.cpp QslUploader.h
   MapWidget.cpp MapWidget.h
   MapWindow.cpp MapWindow.h
+  LogModel.cpp LogModel.h
+  LogWindow.cpp LogWindow.h
   map.qrc
   ui.qrc
   cty.qrc

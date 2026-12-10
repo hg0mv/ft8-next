@@ -116,6 +116,8 @@ private:
     QHash<QString, HeardStation> stations_;
     class MapWindow* mapWin_ = nullptr;
     void openMap();
+    class LogWindow* logWin_ = nullptr;
+    void openLog();
     void updateMap();
     TimeSync* timeSync_ = nullptr;
 

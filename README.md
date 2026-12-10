@@ -20,7 +20,7 @@ Native FT8 and FT4 program for Linux, written in C++20 with Qt6, PipeWire and Ha
 * **Hamlib CAT and PTT:** CAT, RTS, DTR or VOX, with `/dev/serial/by-id` ports, rigctld and automatic baud detection.
 * **Map:** azimuthal (from your QTH) and world projections, fully offline.
 * **Alerts:** new DXCC entities, grids and calls, overall or per band, based on your logs.
-* **Logging and spotting:** ADIF log, WSJT-X compatible UDP (GridTracker2, logging programs), PSK Reporter, and LoTW (via TQSL) and QRZ.com upload.
+* **Logging and spotting:** ADIF log with a built-in log window (search, filter by band, mode and date, edit or delete QSOs, every ADIF field kept), WSJT-X compatible UDP (GridTracker2, logging programs), PSK Reporter, and LoTW (via TQSL) and QRZ.com upload.
 * **Clock sync check** (timedatectl / chrony) and DT monitoring.
 * **Interface:** English, Hungarian, German, French and Spanish UI. It follows the system language by default.
 * **Desktop:** dark and light themes, HiDPI fractional scaling and Wayland support.

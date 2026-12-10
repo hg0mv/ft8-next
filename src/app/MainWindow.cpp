@@ -12,6 +12,7 @@
 #include <QDBusMessage>
 #include "PskReporter.h"
 #include "MapWindow.h"
+#include "LogWindow.h"
 #include "core/freqplan.hpp"
 
 #include "SettingsDialog.h"
@@ -240,11 +241,13 @@ void MainWindow::buildUi()
     setup->addAction(tr("TX szint varázsló…"), this, &MainWindow::openTxLevelWizard);
     auto* view = menuBar()->addMenu(tr("&Nézet"));
     view->addAction(tr("Térkép"), this, &MainWindow::openMap)->setShortcut(Qt::Key_F3);
+    view->addAction(tr("Napló"), this, &MainWindow::openLog)->setShortcut(Qt::Key_F5);
     auto* help = menuBar()->addMenu(tr("&Súgó"));
     help->addAction(tr("Billentyűparancsok"), this, [this] {
         QMessageBox::information(this, tr("Billentyűparancsok"),
                                  tr("F2 – Beállítások\nF6 – CQ hívás\nCtrl+T – Adás engedélyezése\n"
-                                    "Esc – Adás leállítása\nF4 – DX törlése\nEnter a dekódlistán – hívás"));
+                                    "Esc – Adás leállítása\nF4 – DX törlése\nF3 – Térkép\nF5 – Napló\n"
+                                    "Enter a dekódlistán – hívás"));
     });
     help->addAction(tr("Névjegy"), this, [this] {
         QMessageBox::about(this, tr("FT-8 Next"),
@@ -1333,6 +1336,8 @@ void MainWindow::logQso()
                 return 0;
             return alertFor(pm.from, ft8::isGrid4(pm.extra) ? pm.extra : std::string());
         });
+        if (logWin_)
+            logWin_->refreshFromFile();
         statusBar()->showMessage(tr("QSO naplózva: %1 (%2)").arg(q.call, AdifLogger::bandFor(q.freqHz)), 10000);
         udp_->sendQsoLogged(q.off, q.call, q.grid, static_cast<quint64>(settings_.dialFreq), q.rstSent, q.rstRcvd,
                             q.on, q.myCall, q.myGrid);
@@ -1341,6 +1346,32 @@ void MainWindow::logQso()
     } else {
         QMessageBox::warning(this, tr("Naplózási hiba"), tr("Nem sikerült írni: %1").arg(logger_.path()));
     }
+}
+
+void MainWindow::openLog()
+{
+    if (!logWin_) {
+        logWin_ = new LogWindow(logger_.path(), &cty_, this);
+        connect(logWin_, &LogWindow::logSaved, this, [this] {
+            // Edits and deletions change what counts as worked before.
+            rebuildWorked();
+            model_->updateAlerts([this](const DecodeRow& r) {
+                const auto pm = ft8::parseMessage(r.text.toStdString());
+                if (r.transmitted || !pm.valid || pm.from.empty())
+                    return 0;
+                return alertFor(pm.from, ft8::isGrid4(pm.extra) ? pm.extra : std::string());
+            });
+        });
+    } else {
+        logWin_->refreshFromFile();
+    }
+    QFont f(faceplate::lcdFamily());
+    f.setStyleHint(QFont::Monospace);
+    f.setPointSize(settings_.decodeFontPt);
+    logWin_->setTableFont(f);
+    logWin_->show();
+    logWin_->raise();
+    logWin_->activateWindow();
 }
 
 void MainWindow::openMap()
@@ -1527,6 +1558,11 @@ void MainWindow::keyPressEvent(QKeyEvent* e)
 
 void MainWindow::closeEvent(QCloseEvent* e)
 {
+    // Unsaved log edits: let the user save, discard or stay.
+    if (logWin_ && logWin_->isModified() && !logWin_->close()) {
+        e->ignore();
+        return;
+    }
     if (transmitting_)
         stopTransmission(false);
     settings_.save();
