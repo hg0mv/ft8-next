@@ -19,15 +19,15 @@ QString DecodeTableModel::alertName(int a)
     return {};
 }
 
-QColor DecodeTableModel::alertColour(int a, bool dark)
+QColor DecodeTableModel::alertColour(int a)
 {
     switch (static_cast<ft8::Alert>(a)) {
-    case ft8::Alert::NewDxcc: return dark ? QColor(0xff, 0xd1, 0x66) : QColor(0xb0, 0x00, 0x8c);
-    case ft8::Alert::NewDxccBand: return dark ? QColor(0xff, 0x96, 0x4d) : QColor(0xb3, 0x58, 0x00);
+    case ft8::Alert::NewDxcc: return QColor(0xff, 0xd1, 0x66);
+    case ft8::Alert::NewDxccBand: return QColor(0xff, 0x96, 0x4d);
     case ft8::Alert::NewGrid:
-    case ft8::Alert::NewGridBand: return dark ? QColor(0x6f, 0xd8, 0xc4) : QColor(0x00, 0x75, 0x88);
+    case ft8::Alert::NewGridBand: return QColor(0x6f, 0xd8, 0xc4);
     case ft8::Alert::NewCall:
-    case ft8::Alert::NewCallBand: return dark ? QColor(0xa9, 0xb8, 0xff) : QColor(0x34, 0x4f, 0xc4);
+    case ft8::Alert::NewCallBand: return QColor(0xa9, 0xb8, 0xff);
     case ft8::Alert::None: break;
     }
     return {};
@@ -55,16 +55,16 @@ QVariant DecodeTableModel::data(const QModelIndex& idx, int role) const
         return idx.column() >= Message ? int(Qt::AlignLeft | Qt::AlignVCenter) : int(Qt::AlignRight | Qt::AlignVCenter);
     if (role == Qt::BackgroundRole) {
         if (r.transmitted)
-            return QBrush(dark_ ? QColor(0x3a, 0x2e, 0x14) : QColor(0xf8, 0xe6, 0xc6));
+            return QBrush(QColor(0x3a, 0x2e, 0x14));
         if (r.toMe)
-            return QBrush(dark_ ? QColor(0x45, 0x1e, 0x1a) : QColor(0xf6, 0xd6, 0xcf));
+            return QBrush(QColor(0x45, 0x1e, 0x1a));
         if (r.fromDx)
-            return QBrush(dark_ ? QColor(0x1f, 0x2c, 0x33) : QColor(0xdb, 0xe7, 0xec));
+            return QBrush(QColor(0x1f, 0x2c, 0x33));
         if (r.isCq)
-            return QBrush(dark_ ? QColor(0x18, 0x26, 0x1d) : QColor(0xe0, 0xee, 0xdf));
+            return QBrush(QColor(0x18, 0x26, 0x1d));
     }
     if (role == Qt::ForegroundRole && r.alert && !r.transmitted && idx.column() >= Message)
-        return QBrush(alertColour(r.alert, dark_));
+        return QBrush(alertColour(r.alert));
     if (role == Qt::FontRole && r.alert && !r.transmitted && idx.column() >= Message
         && r.alert >= int(ft8::Alert::NewDxccBand)) {
         QFont f;

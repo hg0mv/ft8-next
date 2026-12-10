@@ -23,7 +23,7 @@ Native FT8 and FT4 program for Linux, written in C++20 with Qt6, PipeWire and Ha
 * **Logging and spotting:** ADIF log, WSJT-X compatible UDP (GridTracker2, logging programs), PSK Reporter, and LoTW (via TQSL) and QRZ.com upload.
 * **Clock sync check** (timedatectl / chrony) and DT monitoring.
 * **Interface:** English, Hungarian, German, French and Spanish UI. It follows the system language by default.
-* **Desktop:** dark and light themes, HiDPI fractional scaling and Wayland support.
+* **Desktop:** dark faceplate theme, HiDPI fractional scaling and Wayland support.
 
 Design notes (in Hungarian): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

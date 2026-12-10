@@ -132,7 +132,7 @@ void WaterfallWidget::paintEvent(QPaintEvent*)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    // The scale strip is part of the dark display in both themes.
+    // The scale strip is part of the dark display.
     const QColor chrome(0x0b, 0x0d, 0x0b);
     const QColor tick(0x8a, 0x84, 0x70);
     QPainterPath clip;
