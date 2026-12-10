@@ -26,6 +26,7 @@ add_library(ft8core STATIC
   src/core/ap.cpp
   src/core/cty.cpp
   src/core/worked.cpp
+  src/core/adif.cpp
   src/core/qsl.cpp
   src/core/ft4.cpp
   src/core/ft4decoder.cpp

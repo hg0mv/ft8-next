@@ -14,6 +14,7 @@
 #include "core/geo.hpp"
 #include "core/cty.hpp"
 #include "core/worked.hpp"
+#include "core/adif.hpp"
 #include "core/qsl.hpp"
 #include "core/wav.hpp"
 
@@ -607,6 +608,51 @@ static void testAlerts()
     CHECK(w.classify("SP9XYZ", "KO00", "40m", cty, dxOnly) == Alert::None);
 }
 
+// Editable ADIF log: parse, change, write back without losing fields.
+static void testAdifLog()
+{
+    const std::string text = "FT-8 Next ADIF log\n<ADIF_VER:5>3.1.4 <PROGRAMID:9>FT-8 Next <EOH>\n"
+                             "<CALL:4>R4ZZ <GRIDSQUARE:4>LO07 <MODE:3>FT8 <QSO_DATE:8>20261207 <TIME_ON:6>194700 "
+                             "<BAND:3>40m <FREQ:8>7.075500 <APP_X_FOO:3:S>bar <EOR>\n"
+                             "<call:6>M7LYG <mode:4>MFSK <submode:3>FT4 <qso_date:8>20261208 <time_on:4>1922 "
+                             "<comment:6>Füred <eor>\n";
+    auto log = parseAdifLog(text);
+    CHECK(log.header.rfind("FT-8 Next ADIF log", 0) == 0 && log.header.find("<EOH>\n") != std::string::npos);
+    CHECK(log.qsos.size() == 2);
+    if (log.qsos.size() != 2)
+        return;
+    CHECK(log.qsos[0].get("call") == "R4ZZ" && log.qsos[0].mode() == "FT8");
+    CHECK(log.qsos[1].mode() == "FT4" && log.qsos[1].get("COMMENT") == "Füred");
+    CHECK(log.qsos[1].startKey() == "20261208192200");
+    CHECK(log.qsos[0].fields.back().type == "S");
+    // Round trip keeps everything.
+    const std::string out = writeAdifLog(log);
+    const auto again = parseAdifLog(out);
+    CHECK(again.qsos.size() == 2 && again.header == log.header);
+    CHECK(again.qsos[0].get("APP_X_FOO") == "bar" && again.qsos[0].fields.size() == log.qsos[0].fields.size());
+    CHECK(out.find("<APP_X_FOO:3:S>bar") != std::string::npos);
+    CHECK(out.find("<COMMENT:6>Füred") != std::string::npos);   // byte length
+    // Edits.
+    auto& q = log.qsos[0];
+    q.set("CALL", "R4ZZ/P");
+    q.set("comment", "first");
+    q.set("GRIDSQUARE", "");
+    CHECK(q.fields[0].value == "R4ZZ/P" && !q.has("GRIDSQUARE") && q.fields.back().name == "COMMENT");
+    q.setMode("FT4");
+    CHECK(q.get("MODE") == "MFSK" && q.get("SUBMODE") == "FT4" && q.mode() == "FT4");
+    q.setMode("ft8");
+    CHECK(q.get("MODE") == "FT8" && !q.has("SUBMODE"));
+    log.qsos.erase(log.qsos.begin() + 1);
+    CHECK(parseAdifLog(writeAdifLog(log)).qsos.size() == 1);
+    // Header written as tags only, and a log with no header at all.
+    const auto bare = parseAdifLog("<ADIF_VER:5>3.1.4 <EOH>\n<CALL:5>HG0MV <EOR>");
+    CHECK(bare.qsos.size() == 1 && bare.qsos[0].fields.size() == 1 && bare.header.find("ADIF_VER") != std::string::npos);
+    const auto none = parseAdifLog("<CALL:5>HG0MV <EOR>\n");
+    CHECK(none.header.empty() && none.qsos.size() == 1);
+    CHECK(writeAdifLog(none).rfind(defaultAdifHeader(), 0) == 0);
+    CHECK(parseAdifLog("").qsos.empty());
+}
+
 // LoTW / QRZ upload helpers.
 static void testQsl()
 {
@@ -631,6 +677,7 @@ static void testQsl()
 int main()
 {
     testQsl();
+    testAdifLog();
     testAlerts();
     testFt4();
     testGeo();
