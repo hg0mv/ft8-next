@@ -37,6 +37,7 @@ add_library(ft8core STATIC
   src/core/pskreporter.cpp
   src/core/usbtopo.cpp
   src/core/geo.cpp
+  src/core/timesync.cpp
 )
 target_include_directories(ft8core PUBLIC src)
 target_link_libraries(ft8core PUBLIC PkgConfig::FFTW3F Threads::Threads)

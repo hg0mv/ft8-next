@@ -118,8 +118,12 @@ private:
     void openMap();
     class LogWindow* logWin_ = nullptr;
     void openLog();
+    void openTimeSync();
+    void updateClockState();
     void updateMap();
     TimeSync* timeSync_ = nullptr;
+    class TimeSyncWindow* timeSyncWin_ = nullptr;
+    int lastClockLevel_ = 0;
 
     DecodeTableModel* model_ = nullptr;
     QsoFilterModel* bandProxy_ = nullptr;
@@ -180,7 +184,6 @@ private:
     QDateTime qsoStart_;
     qint64 lastWaterfallMs_ = 0;
     int heartbeatCounter_ = 0;
-    std::vector<float> dtHistory_;
     // Stations heard recently (for choosing a clear TX frequency).
     struct Heard {
         qint64 slotMs;

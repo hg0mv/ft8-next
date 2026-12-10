@@ -22,6 +22,8 @@ struct AppSettings {
     bool udpEnabled = true;
     bool pskEnabled = true;     // upload spots to pskreporter.info
     QString pskAntenna;
+    bool ntpCheck = true;       // measure the clock against an NTP server
+    QString ntpServer = "pool.ntp.org";
     QString udpHost = "127.0.0.1";
     int udpPort = 2237;
     int maxRetries = 6;

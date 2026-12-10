@@ -17,6 +17,7 @@ add_executable(ft8next
   AdifLogger.cpp AdifLogger.h
   WsjtxUdp.cpp WsjtxUdp.h
   TimeSync.cpp TimeSync.h
+  TimeSyncWindow.cpp TimeSyncWindow.h
   TxLevelWizard.cpp TxLevelWizard.h
   PskReporter.cpp PskReporter.h
   QslUploader.cpp QslUploader.h
