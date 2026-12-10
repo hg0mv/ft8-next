@@ -37,7 +37,6 @@ public:
     void append(const QVector<DecodeRow>& rows);
     void clear();
     const DecodeRow& row(int r) const { return rows_[r]; }
-    void setDarkTheme(bool dark) { dark_ = dark; }
     // Re-evaluate alerts of the rows already shown (after a QSO is logged).
     template <typename F> void updateAlerts(F alertOf)
     {
@@ -50,11 +49,10 @@ public:
         }
     }
     static QString alertName(int alert);
-    static QColor alertColour(int alert, bool dark);
+    static QColor alertColour(int alert);
 
 private:
     QVector<DecodeRow> rows_;
-    bool dark_ = true;
     static constexpr int kMaxRows = 5000;
 };
 

@@ -680,13 +680,11 @@ void MainWindow::buildUi()
 void MainWindow::applyTheme()
 {
     qApp->setStyle("Fusion");
-    const Theme theme = Theme::make(settings_.darkTheme);
+    const Theme theme = Theme::make();
     qApp->setPalette(theme.palette());
     qApp->setStyleSheet(theme.styleSheet());
-    waterfall_->setDarkChrome(settings_.darkTheme);
-    model_->setDarkTheme(settings_.darkTheme);
     logo_->setColour(theme.accent);
-    const QColor off = settings_.darkTheme ? QColor(0x2a, 0x2d, 0x29) : QColor(0xd4, 0xce, 0xc0);
+    const QColor off(0x2a, 0x2d, 0x29);
     inMeter_->setColours(theme.ok, theme.accent, off);
     stepLeds_->setColours(theme.ok, theme.accent, off, theme.text, theme.muted);
     QFont f(faceplate::lcdFamily());

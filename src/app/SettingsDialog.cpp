@@ -158,9 +158,6 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, QWidg
     auto* langNote = new QLabel(tr("A nyelv a program újraindítása után vált."));
     langNote->setWordWrap(true);
     uif->addRow(QString(), langNote);
-    dark_ = new QCheckBox(tr("Sötét téma"));
-    dark_->setChecked(s.darkTheme);
-    uif->addRow(dark_);
     fontPt_ = new QSpinBox;
     fontPt_->setRange(7, 28);
     fontPt_->setValue(s.decodeFontPt);
@@ -453,7 +450,6 @@ AppSettings SettingsDialog::result() const
     r.rig.pttPort = portValue(pttPort_);
     r.rig.baud = baud_->currentData().toInt();
     r.rig.pttMethod = ptt_->currentData().toString();
-    r.darkTheme = dark_->isChecked();
     r.language = language_->currentData().toString();
     r.decodeFontPt = fontPt_->value();
     r.decoderMinFreq = fMin_->value();
