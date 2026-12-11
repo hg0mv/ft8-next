@@ -1,13 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "RigControl.h"
 
+#include <cerrno>
 #include <cmath>
+#include <cstring>
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
 
 #include <hamlib/rig.h>
+
+#include <fcntl.h>
+#include <sys/ioctl.h>
+#include <termios.h>
+#include <unistd.h>
 
 #include <algorithm>
 
@@ -27,6 +35,54 @@ QString rigError(int rc)
     QString text = QString::fromUtf8(e ? e : "").trimmed();
     const QStringList lines = text.split('\n', Qt::SkipEmptyParts);
     return lines.isEmpty() ? QObject::tr("ismeretlen hiba (%1)").arg(rc) : lines.last().trimmed();
+}
+
+// PTT on the RTS or DTR line of a serial port that Hamlib does not manage (no rig model,
+// or a separate PTT port), like FreeDV's "Use Serial Port PTT". Hamlib would pull both
+// lines low on such a port, which cuts the power of interfaces fed from DTR or RTS.
+class SerialPtt {
+public:
+    ~SerialPtt() { close(); }
+
+    // line: TIOCM_RTS or TIOCM_DTR. other: "ON" keeps the other line high (+V),
+    // anything else keeps it low. Returns an empty string on success.
+    QString open(const QString& path, int line, const QString& other)
+    {
+        close();
+        fd_ = ::open(QFile::encodeName(path).constData(), O_RDWR | O_NOCTTY | O_NONBLOCK);
+        if (fd_ < 0)
+            return QString::fromLocal8Bit(strerror(errno));
+        line_ = line;
+        // The kernel raises both lines on open: drop the PTT line at once, then set the other.
+        set(line_, false);
+        const int otherLine = line_ == TIOCM_RTS ? TIOCM_DTR : TIOCM_RTS;
+        set(otherLine, other == "ON");
+        return {};
+    }
+    bool isOpen() const { return fd_ >= 0; }
+    bool setPtt(bool on) { return fd_ >= 0 && set(line_, on); }
+    void close()
+    {
+        if (fd_ < 0)
+            return;
+        set(line_, false);
+        ::close(fd_);
+        fd_ = -1;
+    }
+
+private:
+    bool set(int line, bool high) { return ioctl(fd_, high ? TIOCMBIS : TIOCMBIC, &line) == 0; }
+    int fd_ = -1;
+    int line_ = TIOCM_RTS;
+};
+
+// Same device? /dev/serial/by-id links and /dev/ttyUSB0 name the same port.
+bool samePort(const QString& a, const QString& b)
+{
+    if (a.isEmpty() || b.isEmpty())
+        return a == b;
+    const QString ca = QFileInfo(a).canonicalFilePath(), cb = QFileInfo(b).canonicalFilePath();
+    return a == b || (!ca.isEmpty() && ca == cb);
 }
 
 } // namespace
@@ -56,7 +112,26 @@ public slots:
             emit status(false, tr("Nincs rigvezérlés"));
             return;
         }
-        // Model 0 with RTS/DTR PTT: use the "dummy" rig so we still get PTT.
+        // RTS/DTR PTT without a rig model, or on a port other than the CAT port: switch the
+        // line ourselves. With a rig on the same port Hamlib shares its open port instead.
+        const bool lineptt = s.pttMethod == "RTS" || s.pttMethod == "DTR";
+        ownPtt_ = lineptt && (s.model <= 0 || (!s.pttPort.isEmpty() && !samePort(s.pttPort, s.port)));
+        if (ownPtt_) {
+            const QString path = s.pttPort.isEmpty() ? s.port : s.pttPort;
+            const bool rts = s.pttMethod == "RTS";
+            const QString err = path.isEmpty() ? tr("nincs megadva port")
+                                               : serialPtt_.open(path, rts ? TIOCM_RTS : TIOCM_DTR,
+                                                                 rts ? s.dtrState : s.rtsState);
+            if (!err.isEmpty()) {
+                emit status(false, tr("A PTT port nem nyitható meg (%1): %2").arg(path, err));
+                return;
+            }
+            if (s.model <= 0) {
+                emit status(true, tr("PTT: %1 vonal, %2").arg(s.pttMethod, path));
+                return;
+            }
+        }
+        // No rig model with VOX: the "dummy" rig keeps the old behaviour.
         const rig_model_t model = s.model > 0 ? s.model : RIG_MODEL_DUMMY;
         const bool serial = s.model > 0 && s.port.startsWith("/dev/");
         QVector<int> rates;
@@ -83,6 +158,7 @@ public slots:
             }
             lastErr = err;
         }
+        serialPtt_.close();
         if (rates.size() > 1)
             emit status(false, tr("A rig nem válaszol egyik sebességen sem (%1). Ellenőrizd a portot, a kábelt és a "
                                   "rádió CAT beállítását.").arg(lastErr));
@@ -128,10 +204,13 @@ public slots:
             if (ok && addr > 0 && addr < 0x100 && rig_token_lookup(rig_, "civaddr") != RIG_CONF_END)
                 conf("civaddr", QString::number(addr));
         }
-        const QString ptt = s.pttMethod == "RTS" ? "RTS" : s.pttMethod == "DTR" ? "DTR" : s.pttMethod == "VOX" ? "None" : "RIG";
+        const QString ptt = ownPtt_ || s.pttMethod == "VOX" ? "None"
+                            : s.pttMethod == "RTS"         ? "RTS"
+                            : s.pttMethod == "DTR"         ? "DTR"
+                                                           : "RIG";
         conf("ptt_type", ptt);
         if (ptt == "RTS" || ptt == "DTR")
-            conf("ptt_pathname", s.pttPort.isEmpty() ? s.port : s.pttPort);
+            conf("ptt_pathname", s.port);
 
         int rc = rig_open(rig_);
         if (rc == RIG_OK && verify) {
@@ -155,6 +234,10 @@ public slots:
     {
         poll_.stop();
         meter_.stop();
+        const bool hadPtt = serialPtt_.isOpen();
+        serialPtt_.close();
+        if (hadPtt && !rig_)
+            emit status(false, tr("Rig lezárva"));
         if (rig_) {
             rig_set_ptt(rig_, RIG_VFO_CURR, RIG_PTT_OFF);
             rig_close(rig_);
@@ -177,8 +260,21 @@ public slots:
 
     void setPtt(bool on)
     {
+        if (serialPtt_.isOpen()) {
+            if (!serialPtt_.setPtt(on) && on) {
+                emit status(true, tr("PTT hiba: %1").arg(QString::fromLocal8Bit(strerror(errno))));
+                emit ptt(false);
+                return;
+            }
+            emit ptt(on);
+            return;
+        }
         if (!rig_) {
             emit ptt(false);
+            return;
+        }
+        if (settings_.pttMethod == "VOX") {   // the radio keys itself on the audio
+            emit ptt(on);
             return;
         }
         const int rc = rig_set_ptt(rig_, RIG_VFO_CURR, on ? RIG_PTT_ON : RIG_PTT_OFF);
@@ -297,6 +393,8 @@ private slots:
 
 private:
     RIG* rig_ = nullptr;
+    SerialPtt serialPtt_;
+    bool ownPtt_ = false;
     RigSettings settings_;
     QTimer poll_{this};
     QTimer meter_{this};

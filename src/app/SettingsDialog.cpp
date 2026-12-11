@@ -179,8 +179,9 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, RigCo
     mf->addRow(tr("DTR vonal:"), dtr_);
     rts_ = choice({{def, QString()}, {tr("Magas"), "ON"}, {tr("Alacsony"), "OFF"}}, s.rig.rtsState);
     mf->addRow(tr("RTS vonal:"), rts_);
-    auto* lineNote = new QLabel(tr("Egyes interfészek a DTR vagy RTS vonalról kapják a tápot, vagy ezzel adásba "
-                                   "kapcsolnak: ha a rádió magától adásba megy, állítsd „Alacsony”-ra."));
+    auto* lineNote = new QLabel(tr("Egyes interfészek (pl. CAT-modem) a DTR vagy RTS vonalról kapják a tápot: "
+                                   "ilyenkor állítsd „Magas”-ra (+V). Ez a PTT portra is vonatkozik, ha a PTT az "
+                                   "RTS vagy DTR vonalon megy. Ha a rádió magától adásba megy, állítsd „Alacsony”-ra."));
     lineNote->setWordWrap(true);
     mf->addRow(lineNote);
     writeDelay_ = new QSpinBox;
@@ -272,8 +273,11 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, RigCo
 
     // Serial-only fields make no sense for rigctld (host:port); lines used for PTT or handshake are taken.
     auto updateEnabled = [this] {
-        const bool serial = port_->currentText().trimmed().startsWith("/dev/") ||
-                            port_->currentData().toString().startsWith("/dev/");
+        auto isSerial = [](QComboBox* c) {
+            return c->currentText().trimmed().startsWith("/dev/") || c->currentData().toString().startsWith("/dev/");
+        };
+        // A separate RTS/DTR PTT port (or the only port, with no rig model) has a line to keep on, too.
+        const bool serial = isSerial(port_) || isSerial(pttPort_);
         for (QWidget* w : std::initializer_list<QWidget*>{dataBits_, stopBits_, parity_, handshake_, dtr_, rts_})
             w->setEnabled(serial);
         const QString ptt = ptt_->currentData().toString();
