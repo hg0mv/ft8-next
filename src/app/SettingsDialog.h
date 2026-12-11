@@ -8,16 +8,25 @@ class QLineEdit;
 class QSpinBox;
 class QCheckBox;
 class PipeWireAudio;
+class RigControl;
+class QPushButton;
+class QLabel;
+class QTimer;
 
 class SettingsDialog : public QDialog {
     Q_OBJECT
 public:
-    SettingsDialog(const AppSettings& s, PipeWireAudio* audio, QWidget* parent = nullptr);
+    // rig (optional) is used by the CAT and PTT test buttons; it is reopened with the
+    // settings on the screen, so the caller should reopen it if the dialog is cancelled.
+    SettingsDialog(const AppSettings& s, PipeWireAudio* audio, RigControl* rig = nullptr, QWidget* parent = nullptr);
+    ~SettingsDialog() override;
     AppSettings result() const;
+    bool rigTested() const { return rigTested_; }
 
 private:
     void fillAudio();
     void fillPorts();
+    RigSettings currentRig() const;
     QString currentCatPort() const;
     // Select the sound card that shares a USB hub with the CAT port. With
     // onlyIfDefault, devices the user already chose are left alone.
@@ -26,6 +35,14 @@ private:
 
     AppSettings s_;
     PipeWireAudio* audio_;
+    RigControl* rig_ = nullptr;
+    bool rigTested_ = false;
+    QComboBox *dataBits_, *stopBits_, *parity_, *handshake_, *dtr_, *rts_, *modeCtl_;
+    QSpinBox *writeDelay_, *pollMs_;
+    QLineEdit* civ_ = nullptr;
+    QPushButton* testPtt_ = nullptr;
+    QLabel* testLabel_ = nullptr;
+    QTimer* pttOff_ = nullptr;
     QLineEdit *call_, *grid_, *udpHost_;
     QComboBox *audioIn_, *audioOut_, *rigModel_, *port_, *ptt_, *pttPort_, *baud_;
     QSpinBox *fontPt_, *udpPort_, *retries_, *fMin_, *fMax_;
@@ -34,7 +51,7 @@ private:
     QLineEdit* pskAntenna_ = nullptr;
     QCheckBox* ntpOn_ = nullptr;
     QLineEdit* ntpServer_ = nullptr;
-    class QLabel* pairLabel_ = nullptr;
+    QLabel* pairLabel_ = nullptr;
     QCheckBox *alDxcc_, *alDxccBand_, *alGrid_, *alGridBand_, *alCall_, *alCallBand_, *alNotify_;
     class QListWidget* logs_ = nullptr;
     QCheckBox *lotwOn_, *qrzOn_;
