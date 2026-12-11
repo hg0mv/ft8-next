@@ -88,7 +88,7 @@ public slots:
                                   "rádió CAT beállítását.").arg(lastErr));
         else
             emit status(false, serial ? tr("A rig nem válaszol (%1). Ellenőrizd a sebességet (baud), a rádió CAT "
-                                           "menüjét (FT-857/897: 019 CAT/LIN/TUN = CAT) és a kábelt.").arg(lastErr)
+                                           "menüjét (FT-857/897: 020 CAT/LIN/TUN = CAT) és a kábelt.").arg(lastErr)
                                       : tr("Rig megnyitása sikertelen: %1").arg(lastErr));
     }
 
