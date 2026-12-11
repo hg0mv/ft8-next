@@ -19,6 +19,7 @@ Native FT8 and FT4 program for Linux, written in C++20 with Qt6, PipeWire and Ha
 * **Native PipeWire audio:** stable device names, and it reconnects when a USB codec comes back. It also pairs the radio with its sound card by USB hub.
 * **Hamlib CAT and PTT:** CAT, RTS, DTR or VOX, with `/dev/serial/by-id` ports, rigctld and automatic baud detection.
 * **Map:** azimuthal (from your QTH) and world projections, fully offline.
+* **Band monitor (F7):** asks PSK Reporter at most every 5 minutes who hears you and what the receivers in your grid square hear, and shows per band how open it is, with a lamp in the band selector.
 * **Alerts:** new DXCC entities, grids and calls, overall or per band, based on your logs.
 * **Logging and spotting:** ADIF log with a built-in log window (search, filter by band, mode and date, edit or delete QSOs, every ADIF field kept), WSJT-X compatible UDP (GridTracker2, logging programs), PSK Reporter, and LoTW (via TQSL) and QRZ.com upload.
 * **Clock sync check** (timedatectl / chrony) and DT monitoring.
