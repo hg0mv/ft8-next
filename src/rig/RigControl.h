@@ -27,6 +27,27 @@ struct RigSettings {
     int baud = 0;                // 0 = backend default
     QString pttMethod = "CAT";   // CAT, RTS, DTR, VOX
     QString pttPort;             // empty = same as CAT port
+    // Manual serial line settings. 0 / empty = the Hamlib backend's default for the rig.
+    int dataBits = 0;            // 7 or 8
+    int stopBits = 0;            // 1 or 2
+    QString parity;              // None, Even, Odd
+    QString handshake;           // None, XONXOFF, Hardware
+    QString dtrState;            // ON, OFF (empty = leave as the backend sets it)
+    QString rtsState;            // ON, OFF
+    int writeDelayMs = 0;        // pause after each CAT command (old or slow rigs)
+    QString civAddress;          // Icom CI-V address in hex, e.g. 94 (empty = model default)
+    int pollMs = 1000;           // how often the frequency and mode are read back
+    QString modeControl = "DATA";   // DATA (DATA-U, else USB), USB, NONE (leave the mode alone)
+
+    bool operator==(const RigSettings& o) const
+    {
+        return model == o.model && port == o.port && baud == o.baud && pttMethod == o.pttMethod &&
+               pttPort == o.pttPort && dataBits == o.dataBits && stopBits == o.stopBits && parity == o.parity &&
+               handshake == o.handshake && dtrState == o.dtrState && rtsState == o.rtsState &&
+               writeDelayMs == o.writeDelayMs && civAddress == o.civAddress && pollMs == o.pollMs &&
+               modeControl == o.modeControl;
+    }
+    bool operator!=(const RigSettings& o) const { return !(*this == o); }
 };
 
 // Transmit meters read back from the radio. NaN = the rig does not report it.

@@ -49,6 +49,8 @@ public slots:
         closeRig();
         settings_ = s;
         failures_ = 0;
+        wrongMode_ = false;
+        poll_.setInterval(std::clamp(s.pollMs, 200, 10000));
         if (s.model <= 0 && s.pttMethod == "CAT") {
             emit status(false, tr("Nincs rigvezérlés"));
             return;
@@ -102,6 +104,24 @@ public slots:
             conf("serial_speed", QString::number(baud));
         if (verify)
             conf("retry", "0");
+        if (s.port.startsWith("/dev/")) {
+            if (s.dataBits > 0)
+                conf("data_bits", QString::number(s.dataBits));
+            if (s.stopBits > 0)
+                conf("stop_bits", QString::number(s.stopBits));
+            conf("serial_parity", s.parity);
+            conf("serial_handshake", s.handshake);
+            conf("dtr_state", s.dtrState);
+            conf("rts_state", s.rtsState);
+        }
+        if (s.writeDelayMs > 0)
+            conf("post_write_delay", QString::number(s.writeDelayMs));
+        if (!s.civAddress.isEmpty()) {
+            bool ok = false;
+            const int addr = s.civAddress.trimmed().remove(QRegularExpression("^(0x|0X)|[hH]$")).toInt(&ok, 16);
+            if (ok && addr > 0 && addr < 0x100 && rig_token_lookup(rig_, "civaddr") != RIG_CONF_END)
+                conf("civaddr", QString::number(addr));
+        }
         const QString ptt = s.pttMethod == "RTS" ? "RTS" : s.pttMethod == "DTR" ? "DTR" : s.pttMethod == "VOX" ? "None" : "RIG";
         conf("ptt_type", ptt);
         if (ptt == "RTS" || ptt == "DTR")
@@ -170,8 +190,12 @@ public slots:
     // takes audio from the rear data jack and switches off speech processing.
     void setDataMode()
     {
-        if (!rig_ || settings_.model <= 0)
+        if (!rig_ || settings_.model <= 0 || settings_.modeControl == "NONE")
             return;
+        if (settings_.modeControl == "USB") {
+            rig_set_mode(rig_, RIG_VFO_CURR, RIG_MODE_USB, RIG_PASSBAND_NOCHANGE);
+            return;
+        }
         if (rig_set_mode(rig_, RIG_VFO_CURR, RIG_MODE_PKTUSB, RIG_PASSBAND_NOCHANGE) != RIG_OK)
             rig_set_mode(rig_, RIG_VFO_CURR, RIG_MODE_USB, RIG_PASSBAND_NOCHANGE);
     }
