@@ -4,6 +4,11 @@
 #include "Nixie.h"
 #include "TxLevelWizard.h"
 #include "Theme.h"
+
+#include <QIcon>
+#include <QPainter>
+#include <QPixmap>
+#include <QSettings>
 #include "QslUploader.h"
 
 #include <QDBusConnection>
@@ -12,6 +17,8 @@
 #include <QDBusMessage>
 #include "PskReporter.h"
 #include "MapWindow.h"
+#include "BandWatch.h"
+#include "BandWatchWindow.h"
 #include "LogWindow.h"
 #include "core/freqplan.hpp"
 
@@ -128,6 +135,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     pskLabel_->setObjectName("fieldLabel");
     connect(psk_, &PskReporter::statusChanged, this, [this](const QString& t) { pskLabel_->setText(t); });
     timeSync_ = new TimeSync(this);
+    bandWatch_ = new BandWatch(this);
+    connect(bandWatch_, &BandWatch::updated, this, &MainWindow::updateBandLamps);
 
     wfIn_ = fftwf_alloc_real(kWfFft);
     wfOut_ = fftwf_alloc_complex(kWfFft / 2 + 1);
@@ -240,11 +249,12 @@ void MainWindow::buildUi()
     view->addAction(tr("Térkép"), this, &MainWindow::openMap)->setShortcut(Qt::Key_F3);
     view->addAction(tr("Napló"), this, &MainWindow::openLog)->setShortcut(Qt::Key_F5);
     view->addAction(tr("Időszinkron…"), this, &MainWindow::openTimeSync);
+    view->addAction(tr("Sávfigyelő"), this, &MainWindow::openBandWatch)->setShortcut(Qt::Key_F7);
     auto* help = menuBar()->addMenu(tr("&Súgó"));
     help->addAction(tr("Billentyűparancsok"), this, [this] {
         QMessageBox::information(this, tr("Billentyűparancsok"),
                                  tr("F2 – Beállítások\nF6 – CQ hívás\nCtrl+T – Adás engedélyezése\n"
-                                    "Esc – Adás leállítása\nF4 – DX törlése\nF3 – Térkép\nF5 – Napló\n"
+                                    "Esc – Adás leállítása\nF4 – DX törlése\nF3 – Térkép\nF5 – Napló\nF7 – Sávfigyelő\n"
                                     "Enter a dekódlistán – hívás"));
     });
     help->addAction(tr("Névjegy"), this, [this] {
@@ -729,6 +739,9 @@ void MainWindow::applySettings(bool reopenDevices)
     udp_->setTarget(settings_.udpHost, static_cast<quint16>(settings_.udpPort), settings_.udpEnabled);
     updateMap();
     psk_->configure(settings_.pskEnabled, settings_.myCall, settings_.myGrid, settings_.pskAntenna);
+    bandWatch_->configure(settings_.myCall, settings_.myGrid);
+    if (bandWatch_->isEnabled() != QSettings().value("bandwatch/enabled", false).toBool())
+        bandWatch_->setEnabled(!bandWatch_->isEnabled());
     qsl_->configure(settings_.qsl);
     setDialFrequency(settings_.dialFreq, false);
     if (reopenDevices) {
@@ -764,6 +777,63 @@ void MainWindow::fillBandCombo()
     else
         for (const auto& p : kBands)
             bandCombo_->addItem(p.name, p.hz);
+    updateBandLamps();
+}
+
+// A small lamp before each band in the band selector, from the band monitor.
+void MainWindow::updateBandLamps()
+{
+    if (!bandWatch_ || !bandCombo_)
+        return;
+    const Theme t = Theme::make();
+    const int sz = QFontMetrics(bandCombo_->font()).height();
+    for (int i = 0; i < bandCombo_->count(); ++i) {
+        const ft8::Opening o = bandWatch_->isEnabled() ? bandWatch_->openingOf(bandCombo_->itemText(i))
+                                                       : ft8::Opening::None;
+        if (!bandWatch_->isEnabled()) {
+            bandCombo_->setItemIcon(i, QIcon());
+            continue;
+        }
+        QPixmap pm(sz * 2, sz * 2);
+        pm.setDevicePixelRatio(2);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(Qt::NoPen);
+        p.setBrush(o == ft8::Opening::Good   ? t.ok
+                   : o == ft8::Opening::Open ? t.lcdText
+                   : o == ft8::Opening::Weak ? t.lcdDim
+                                             : QColor(0x3a, 0x34, 0x2c));
+        p.drawEllipse(QRectF(sz * 0.3, sz * 0.3, sz * 0.4, sz * 0.4));
+        p.end();
+        bandCombo_->setItemIcon(i, QIcon(pm));
+    }
+}
+
+void MainWindow::openBandWatch()
+{
+    if (!bandWin_) {
+        // Opening the monitor for the first time switches the queries on.
+        QSettings s;
+        if (!s.contains("bandwatch/enabled")) {
+            s.setValue("bandwatch/enabled", true);
+            bandWatch_->setEnabled(true);
+        }
+        bandWin_ = new BandWatchWindow(bandWatch_, this);
+        connect(bandWin_->chart(), &BandChart::bandActivated, this, [this](const QString& band) {
+            const int i = bandCombo_->findText(band);
+            if (i < 0) {
+                statusBar()->showMessage(tr("%1: ebben a módban nincs sávkiosztás").arg(band), 8000);
+                return;
+            }
+            bandCombo_->setCurrentIndex(i);
+            setDialFrequency(bandCombo_->itemData(i).toDouble(), true);
+        });
+    }
+    bandWin_->setCurrentBand(bandCombo_->currentIndex() >= 0 ? bandCombo_->currentText() : QString());
+    bandWin_->show();
+    bandWin_->raise();
+    bandWin_->activateWindow();
 }
 
 // Switch between FT8 and FT4. With retune, a dial sitting on one mode's
@@ -905,6 +975,8 @@ void MainWindow::setDialFrequency(double hz, bool commandRig)
         if (std::fabs(bandCombo_->itemData(i).toDouble() - hz) < 30000)
             best = i;
     bandCombo_->setCurrentIndex(best);
+    if (bandWin_)
+        bandWin_->setCurrentBand(best >= 0 ? bandCombo_->itemText(best) : QString());
     lcdSub_->setText((best >= 0 ? bandCombo_->itemText(best) + " · " : QString()) + currentMode_ + " · MHz");
     if (commandRig)
         rig_->setFrequency(hz);

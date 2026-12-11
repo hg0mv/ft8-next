@@ -120,6 +120,10 @@ private:
     void openLog();
     void openTimeSync();
     void updateClockState();
+    class BandWatch* bandWatch_ = nullptr;
+    class BandWatchWindow* bandWin_ = nullptr;
+    void openBandWatch();
+    void updateBandLamps();
     void updateMap();
     TimeSync* timeSync_ = nullptr;
     class TimeSyncWindow* timeSyncWin_ = nullptr;

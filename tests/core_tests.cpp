@@ -18,6 +18,7 @@
 #include "core/adif.hpp"
 #include "core/qsl.hpp"
 #include "core/wav.hpp"
+#include "core/bandwatch.hpp"
 
 #include <fstream>
 #include <set>
@@ -751,9 +752,69 @@ static void testTimeSync()
     CHECK(assessClock(d).level == ClockLevel::Ok);
 }
 
+static void testBandWatch()
+{
+    const std::string xml =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<receptionReports currentSeconds=\"1765400000\">\n"
+        "<lastSequenceNumber value=\"123456\"/>\n"
+        "<activeReceiver callsign=\"HA5XX\" locator=\"JN97\" frequency=\"14075000\" mode=\"FT8\"/>\n"
+        "<receptionReport receiverCallsign=\"k1abc\" receiverLocator=\"FN42hn\" senderCallsign=\"HG0MV\" "
+        "senderLocator=\"KN07\" frequency=\"14075123\" flowStartSeconds=\"1765399900\" mode=\"FT8\" sNR=\"-12\"/>\n"
+        "<receptionReport receiverCallsign=\"K1ABC\" receiverLocator=\"FN42hn\" senderCallsign=\"HG0MV\" "
+        "senderLocator=\"KN07\" frequency=\"14075200\" flowStartSeconds=\"1765399960\" mode=\"FT8\" sNR=\"-5\"/>\n"
+        "<receptionReport receiverCallsign=\"OE1AB\" receiverLocator=\"JN88\" senderCallsign=\"HG0MV\" "
+        "frequency=7075000 flowStartSeconds=1765399950 mode=\"FT8\"/>\n"
+        "<receptionReport receiverCallsign=\"OLD1\" receiverLocator=\"JN88\" senderCallsign=\"HG0MV\" "
+        "frequency=\"7075000\" flowStartSeconds=\"1765390000\" mode=\"FT8\"/>\n"
+        "<receptionReport receiverCallsign=\"A&amp;B\" senderCallsign=\"HG0MV\" frequency=\"9000000\" "
+        "flowStartSeconds=\"1765399950\"/>\n"
+        "</receptionReports>\n";
+    const auto r = parsePskQuery(xml);
+    CHECK(r.ok);
+    CHECK(r.lastSequenceNumber == 123456);
+    CHECK(r.reports.size() == 5);
+    CHECK(r.reports[0].receiverCall == "K1ABC" && r.reports[0].snr && *r.reports[0].snr == -12);
+    CHECK(r.reports[2].frequencyHz == 7075000 && !r.reports[2].snr);   // bare attribute values
+    CHECK(r.reports[4].receiverCall == "A&B");
+
+    CHECK(bandIndexOf(14074000) >= 0 && std::string(amateurBands()[bandIndexOf(14074000)].name) == "20 m");
+    CHECK(bandIndexOf(9000000) == -1);
+    CHECK(std::string(amateurBands()[bandIndexOf(50313000)].name) == "6 m");
+
+    const auto bands = summarizeBands(r.reports, Side::HeardMe, "KN07", "hg0mv", 1765400000, 1800);
+    CHECK(bands.size() == amateurBands().size());
+    const auto& b20 = bands[bandIndexOf(14074000)];
+    CHECK(b20.reports == 2 && b20.stations == 1 && b20.bestSnr && *b20.bestSnr == -5);
+    CHECK(b20.farthestCall == "K1ABC" && b20.maxKm > 6000 && b20.maxKm < 9000);
+    CHECK(b20.latest == 1765399960);
+    CHECK(b20.opening == Opening::Weak);
+    const auto& b40 = bands[bandIndexOf(7074000)];
+    CHECK(b40.stations == 1 && b40.farthest.size() == 1 && b40.farthest[0].first == "OE1AB");   // OLD1 too old
+    CHECK(bands[bandIndexOf(21074000)].opening == Opening::None);
+
+    // The other side: reports by receivers near me, the far end is the sender.
+    std::vector<ReceptionReport> near;
+    for (int i = 0; i < 12; ++i)
+        near.push_back({"HA5RX", "KN07", "W" + std::to_string(i) + "AA", "FN42", "FT8", 28074000, 1765399999, -10});
+    near.push_back({"HA5RX", "KN07", "HG0MV", "KN07", "FT8", 28074000, 1765399999, 0});   // myself: ignored
+    const auto nb = summarizeBands(near, Side::NearMe, "KN07ab", "HG0MV", 1765400000, 900);
+    const auto& b10 = nb[bandIndexOf(28074000)];
+    CHECK(b10.stations == 12 && b10.opening == Opening::Good && b10.farthest.size() == 5);
+
+    CHECK(rateOpening(0, 0) == Opening::None);
+    CHECK(rateOpening(2, 300) == Opening::Weak);
+    CHECK(rateOpening(3, 800) == Opening::Open);
+    CHECK(rateOpening(8, 0) == Opening::Open);
+    CHECK(rateOpening(3, 6000) == Opening::Good);
+
+    const auto bad = parsePskQuery("Your IP has made too many requests\n");
+    CHECK(!bad.ok && bad.error.find("too many") != std::string::npos);
+}
+
 int main()
 {
     testTimeSync();
+    testBandWatch();
     testQsl();
     testAdifLog();
     testAlerts();

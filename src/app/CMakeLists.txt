@@ -23,6 +23,8 @@ add_executable(ft8next
   QslUploader.cpp QslUploader.h
   MapWidget.cpp MapWidget.h
   MapWindow.cpp MapWindow.h
+  BandWatch.cpp BandWatch.h
+  BandWatchWindow.cpp BandWatchWindow.h
   LogModel.cpp LogModel.h
   LogWindow.cpp LogWindow.h
   map.qrc
