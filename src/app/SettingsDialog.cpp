@@ -290,8 +290,10 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, RigCo
         for (QWidget* w : std::initializer_list<QWidget*>{dataBits_, stopBits_, parity_, handshake_})
             w->setEnabled(cat && serial);
         const bool linePtt = ptt == "RTS" || ptt == "DTR";
-        dtr_->setEnabled(cat ? serial : linePtt);
-        rts_->setEnabled(cat ? serial : linePtt);
+        const bool pttSerial = linePtt && (pttPort_->currentText().trimmed().startsWith("/dev/") ||
+                                           pttPort_->currentData().toString().startsWith("/dev/"));
+        dtr_->setEnabled(cat ? serial || pttSerial : linePtt);
+        rts_->setEnabled(cat ? serial || pttSerial : linePtt);
         const bool samePort = !cat || pttPort_->currentText().trimmed().isEmpty();
         if (samePort && ptt == "DTR")
             dtr_->setEnabled(false);

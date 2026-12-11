@@ -64,9 +64,13 @@ public slots:
             emit status(false, tr("Nincs rigvezérlés"));
             return;
         }
-        // No CAT, PTT on a serial line: drive the line ourselves, no Hamlib needed.
+        // PTT on a serial line without CAT, or on a port of its own: drive the line ourselves.
+        // (Hamlib pulls both lines of a separate PTT port low, which cuts the power of
+        // interfaces fed from DTR or RTS, and ignores the DTR/RTS settings there.)
+        const bool linePtt = s.pttMethod == "RTS" || s.pttMethod == "DTR";
+        ownPtt_ = linePtt && (settings_.model <= 0 || (!s.pttPort.isEmpty() && s.pttPort != s.port));
         if (settings_.model <= 0) {
-            openSerialPtt();
+            openSerialPtt(true);
             return;
         }
         // Model 0 with RTS/DTR PTT: use the "dummy" rig so we still get PTT.
@@ -89,6 +93,8 @@ public slots:
             if (err.isEmpty()) {
                 const QString how = rates.size() > 1 ? tr(" (%1 baud, automatikusan felismerve)").arg(baud) : QString();
                 emit status(true, tr("Rig csatlakoztatva") + how);
+                if (ownPtt_)
+                    openSerialPtt(false);
                 setDataMode();
                 pollRig();
                 poll_.start();
@@ -141,7 +147,7 @@ public slots:
             if (ok && addr > 0 && addr < 0x100 && rig_token_lookup(rig_, "civaddr") != RIG_CONF_END)
                 conf("civaddr", QString::number(addr));
         }
-        const QString ptt = s.pttMethod == "RTS" ? "RTS" : s.pttMethod == "DTR" ? "DTR" : s.pttMethod == "VOX" ? "None" : "RIG";
+        const QString ptt = ownPtt_ ? "None" : s.pttMethod == "RTS" ? "RTS" : s.pttMethod == "DTR" ? "DTR" : s.pttMethod == "VOX" ? "None" : "RIG";
         conf("ptt_type", ptt);
         if (ptt == "RTS" || ptt == "DTR")
             conf("ptt_pathname", s.pttPort.isEmpty() ? s.port : s.pttPort);
@@ -172,7 +178,8 @@ public slots:
             setLine(pttBit_, false);
             ::close(pttFd_);
             pttFd_ = -1;
-            emit status(false, tr("Rig lezárva"));
+            if (!rig_)
+                emit status(false, tr("Rig lezárva"));
         }
         if (rig_) {
             rig_set_ptt(rig_, RIG_VFO_CURR, RIG_PTT_OFF);
@@ -196,6 +203,10 @@ public slots:
 
     void setPtt(bool on)
     {
+        if (settings_.pttMethod == "VOX") {   // the rig keys itself on the audio
+            emit ptt(on);
+            return;
+        }
         if (pttFd_ >= 0) {
             if (!setLine(pttBit_, on)) {
                 emit status(true, tr("PTT hiba: %1").arg(QString::fromLocal8Bit(std::strerror(errno))));
@@ -263,16 +274,17 @@ public slots:
 
 private:
     // PTT on the RTS or DTR line of a serial port without CAT (like FreeDV's "serial port PTT").
-    void openSerialPtt()
+    // announce: report the serial PTT as the connection status (no CAT).
+    void openSerialPtt(bool announce)
     {
         const QString path = settings_.pttPort.isEmpty() ? settings_.port : settings_.pttPort;
         if (!path.startsWith("/dev/")) {
-            emit status(false, tr("Soros PTT-hez válassz portot."));
+            emit status(rig_ != nullptr, tr("Soros PTT-hez válassz portot."));
             return;
         }
         const int fd = ::open(path.toLocal8Bit().constData(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
         if (fd < 0) {
-            emit status(false, tr("A PTT port nem nyitható meg (%1): %2")
+            emit status(rig_ != nullptr, tr("A PTT port nem nyitható meg (%1): %2")
                                    .arg(path, QString::fromLocal8Bit(std::strerror(errno))));
             return;
         }
@@ -288,7 +300,8 @@ private:
             setLine(otherBit, true);
         else if (other == "OFF")
             setLine(otherBit, false);
-        emit status(true, tr("Soros PTT: %1 (%2 vonal), CAT nélkül").arg(QFileInfo(path).fileName(), settings_.pttMethod));
+        if (announce)
+            emit status(true, tr("Soros PTT: %1 (%2 vonal), CAT nélkül").arg(QFileInfo(path).fileName(), settings_.pttMethod));
     }
 
     bool setLine(int bit, bool on)
@@ -297,6 +310,7 @@ private:
     }
 
     int pttFd_ = -1;
+    bool ownPtt_ = false;
     int pttBit_ = TIOCM_RTS;
 
 signals:
