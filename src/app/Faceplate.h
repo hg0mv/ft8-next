@@ -5,6 +5,7 @@
 #include <QColor>
 #include <QStringList>
 #include <QWidget>
+#include <functional>
 
 namespace faceplate {
 // The bundled display font (Share Tech Mono); falls back to monospace.
@@ -22,12 +23,16 @@ public:
     void setState(State s);
     State state() const { return state_; }
     QSize sizeHint() const override;
+    // Makes the lamp a button (pointing-hand cursor, called on click).
+    void setOnClick(std::function<void()> f);
 
 protected:
     void paintEvent(QPaintEvent*) override;
+    void mouseReleaseEvent(QMouseEvent* e) override;
 
 private:
     QString caption_;
+    std::function<void()> onClick_;
     State state_ = State::Off;
 };
 

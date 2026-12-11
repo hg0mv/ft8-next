@@ -142,6 +142,7 @@ QRadioButton::indicator:checked { border-color: @accent; background: qradialgrad
 QLabel[chip="true"] { background: @surface2; color: @muted; border-radius: 10px; padding: 2px 10px; }
 QLabel[chip="true"][state="ok"] { background: @okBg; color: @ok; }
 QLabel[chip="true"][state="bad"] { background: @badBg; color: @bad; font-weight: 700; }
+QLabel[chip="true"][state="warn"] { background: @warnBg; color: @accent; }
 
 QStatusBar { background: @surface; color: @muted; border-top: 1px solid @border; }
 QStatusBar::item { border: none; }

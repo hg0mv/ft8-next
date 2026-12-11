@@ -12,6 +12,7 @@
 #include "core/pskreporter.hpp"
 #include "core/usbtopo.hpp"
 #include "core/geo.hpp"
+#include "core/timesync.hpp"
 #include "core/cty.hpp"
 #include "core/worked.hpp"
 #include "core/adif.hpp"
@@ -675,6 +676,82 @@ static void testQsl()
     CHECK(locs.size() == 2 && locs[0] == "Home & QTH" && locs[1] == "Portable");
 }
 
+// SNTP offset/delay arithmetic, request matching, the 2036 wrap and the verdict.
+static void testTimeSync()
+{
+    auto reply = [](UnixUs t1, UnixUs t2, UnixUs t3, int stratum = 2) {
+        std::array<uint8_t, 48> p {};
+        p[0] = (0 << 6) | (4 << 3) | 4;
+        p[1] = static_cast<uint8_t>(stratum);
+        const auto a = sntpRequest(t1), b = sntpRequest(t2), c = sntpRequest(t3);
+        std::copy(a.begin() + 40, a.end(), p.begin() + 24);   // originate = our transmit
+        std::copy(b.begin() + 40, b.end(), p.begin() + 32);   // receive
+        std::copy(c.begin() + 40, c.end(), p.begin() + 40);   // transmit
+        return p;
+    };
+    for (UnixUs base : {UnixUs(1765400000) * 1000000 + 123456, UnixUs(2240000000) * 1000000 + 987654}) {
+        // Server 250 ms ahead, 20 ms each way, 1 ms in the server.
+        const UnixUs t1 = base, t2 = base + 270000, t3 = t2 + 1000, t4 = base + 41000;
+        const auto p = reply(t1, t2, t3);
+        const auto s = sntpParse(p.data(), p.size(), t1, t4);
+        CHECK(s.ok);
+        CHECK(std::fabs(s.offsetMs - 250.0) < 0.01);
+        CHECK(std::fabs(s.delayMs - 40.0) < 0.01);
+        CHECK(s.stratum == 2);
+        // A reply to another request is refused.
+        CHECK(!sntpParse(p.data(), p.size(), t1 + 1000, t4).ok);
+        // Unsynchronised server (stratum 0 = kiss-o'-death) is refused.
+        const auto k = reply(t1, t2, t3, 0);
+        CHECK(!sntpParse(k.data(), k.size(), t1, t4).ok);
+        CHECK(!sntpParse(p.data(), 40, t1, t4).ok);
+    }
+    const auto req = sntpRequest(0);
+    CHECK(req[0] == 0x23);
+
+    std::vector<SntpSample> ss(3);
+    ss[0] = {true, 30, 80, 2, ""};
+    ss[1] = {true, 12, 15, 2, ""};
+    ss[2] = {false, 0, 1, 0, "x"};
+    CHECK(bestSntpSample(ss) && bestSntpSample(ss)->offsetMs == 12);
+    CHECK(!bestSntpSample({}));
+
+    const auto st = dtStats({0.1f, 0.2f, 0.3f, 0.4f, 5.0f});
+    CHECK(st.count == 5);
+    CHECK(std::fabs(st.median - 0.3) < 1e-6);
+    CHECK(std::fabs(st.mean - 1.2) < 1e-6);
+    CHECK(std::fabs(st.spread - 0.1) < 1e-6);
+    CHECK(std::fabs(dtStats({0.1f, 0.3f}).median - 0.2) < 1e-6);
+    CHECK(dtStats({}).count == 0);
+
+    ClockInputs in;
+    CHECK(assessClock(in).level == ClockLevel::Unknown);
+    in.daemonSynced = true;
+    CHECK(assessClock(in).level == ClockLevel::Ok);
+    in.ntpOffsetMs = -300;   // clock 300 ms fast
+    auto v = assessClock(in);
+    CHECK(v.level == ClockLevel::Warn && v.reason == ClockVerdict::Reason::Offset);
+    CHECK(v.clockErrorMs && *v.clockErrorMs == 300);
+    in.ntpOffsetMs = 900;
+    CHECK(assessClock(in).level == ClockLevel::Bad);
+    in.ntpOffsetMs = 20;
+    in.daemonSynced = false;
+    v = assessClock(in);
+    CHECK(v.level == ClockLevel::Warn && v.reason == ClockVerdict::Reason::NotSynced);
+    in.ntpOffsetMs.reset();
+    CHECK(assessClock(in).level == ClockLevel::Bad);
+    // DT alone, only with enough decodes.
+    ClockInputs d;
+    d.dt.count = 5;
+    d.dt.median = 1.5;
+    CHECK(assessClock(d).level == ClockLevel::Unknown);
+    d.dt.count = 20;
+    CHECK(assessClock(d).level == ClockLevel::Bad);
+    d.dt.median = -0.7;
+    CHECK(assessClock(d).level == ClockLevel::Warn);
+    d.dt.median = 0.1;
+    CHECK(assessClock(d).level == ClockLevel::Ok);
+}
+
 static void testBandWatch()
 {
     const std::string xml =
@@ -736,6 +813,7 @@ static void testBandWatch()
 
 int main()
 {
+    testTimeSync();
     testBandWatch();
     testQsl();
     testAdifLog();

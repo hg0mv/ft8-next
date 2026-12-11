@@ -43,7 +43,9 @@ FUSE 2 (`sudo apt install libfuse2`) or start it with
   `sudo systemctl disable --now ModemManager`.
 * **Clock:** FT8 needs accurate time. On most systems `systemd-timesyncd` or
   `chrony` takes care of this. The program warns you if the clock is not
-  synchronised.
+  synchronised, and measures the offset itself against an NTP server
+  (`pool.ntp.org` by default, UDP port 123; change or turn it off under
+  Settings → Network). Click the Clock lamp for details.
 * **LoTW upload:** install TQSL with `sudo apt install trustedqsl` (or
   `sudo dnf install trustedqsl` on Fedora).
 

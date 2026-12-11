@@ -37,6 +37,10 @@ void AppSettings::load()
     udpEnabled = s.value("udp/enabled", udpEnabled).toBool();
     pskEnabled = s.value("psk/enabled", pskEnabled).toBool();
     pskAntenna = s.value("psk/antenna", pskAntenna).toString();
+    ntpCheck = s.value("clock/ntpCheck", ntpCheck).toBool();
+    ntpServer = s.value("clock/ntpServer", ntpServer).toString().trimmed();
+    if (ntpServer.isEmpty())
+        ntpServer = "pool.ntp.org";
     udpHost = s.value("udp/host", udpHost).toString();
     udpPort = s.value("udp/port", udpPort).toInt();
     maxRetries = s.value("qso/maxRetries", maxRetries).toInt();
@@ -101,6 +105,8 @@ void AppSettings::save() const
     s.setValue("udp/enabled", udpEnabled);
     s.setValue("psk/enabled", pskEnabled);
     s.setValue("psk/antenna", pskAntenna);
+    s.setValue("clock/ntpCheck", ntpCheck);
+    s.setValue("clock/ntpServer", ntpServer);
     s.setValue("udp/host", udpHost);
     s.setValue("udp/port", udpPort);
     s.setValue("qso/maxRetries", maxRetries);

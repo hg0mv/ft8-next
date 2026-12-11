@@ -347,6 +347,18 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, RigCo
                                 "kell hozzá. AP-vel dekódolt sorokat nem tölt fel."));
     pskNote->setWordWrap(true);
     nwf->addRow(pskNote);
+    ntpOn_ = new QCheckBox(tr("Óra ellenőrzése NTP-szerverrel"));
+    ntpOn_->setChecked(s.ntpCheck);
+    ntpServer_ = new QLineEdit(s.ntpServer);
+    ntpServer_->setPlaceholderText("pool.ntp.org");
+    connect(ntpOn_, &QCheckBox::toggled, ntpServer_, &QWidget::setEnabled);
+    ntpServer_->setEnabled(s.ntpCheck);
+    nwf->addRow(ntpOn_);
+    nwf->addRow(tr("NTP-szerver:"), ntpServer_);
+    auto* ntpNote = new QLabel(tr("Induláskor és 10 percenként megméri, mennyit tér el a gép órája. Az FT8-hoz "
+                                "±0,1 s pontosság kell. A rendszer saját időszinkronját nem állítja."));
+    ntpNote->setWordWrap(true);
+    nwf->addRow(ntpNote);
     tabs->addTab(scrollable(nw), tr("Hálózat"));
 
     // Alerts
@@ -624,6 +636,8 @@ AppSettings SettingsDialog::result() const
     r.udpEnabled = udpOn_->isChecked();
     r.pskEnabled = pskOn_->isChecked();
     r.pskAntenna = pskAntenna_->text().trimmed();
+    r.ntpCheck = ntpOn_->isChecked();
+    r.ntpServer = ntpServer_->text().trimmed().isEmpty() ? QString("pool.ntp.org") : ntpServer_->text().trimmed();
     r.udpHost = udpHost_->text().trimmed();
     r.udpPort = udpPort_->value();
     r.alertNewDxcc = alDxcc_->isChecked();

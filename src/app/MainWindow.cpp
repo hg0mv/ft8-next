@@ -24,6 +24,7 @@
 
 #include "SettingsDialog.h"
 #include "TimeSync.h"
+#include "TimeSyncWindow.h"
 #include "WaterfallWidget.h"
 #include "WsjtxUdp.h"
 #include "audio/PipeWireAudio.h"
@@ -198,11 +199,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
         pickDecode(r);
     });
     connect(udp_, &WsjtxUdp::haltRequested, this, [this] { setTxEnabled(false); });
-    connect(timeSync_, &TimeSync::changed, this, [this] {
-        const bool ok = timeSync_->state() == TimeSync::State::Synced;
-        lampClock_->setState(ok ? Lamp::State::Ok : Lamp::State::Bad);
-        lampClock_->setToolTip((ok ? tr("Óra: OK") : tr("Óra: ellenőrizd!")) + "\n" + timeSync_->detail());
-    });
+    connect(timeSync_, &TimeSync::changed, this, &MainWindow::updateClockState);
     timeSync_->check();
 
     timer_.setInterval(50);
@@ -251,6 +248,7 @@ void MainWindow::buildUi()
     auto* view = menuBar()->addMenu(tr("&Nézet"));
     view->addAction(tr("Térkép"), this, &MainWindow::openMap)->setShortcut(Qt::Key_F3);
     view->addAction(tr("Napló"), this, &MainWindow::openLog)->setShortcut(Qt::Key_F5);
+    view->addAction(tr("Időszinkron…"), this, &MainWindow::openTimeSync);
     view->addAction(tr("Sávfigyelő"), this, &MainWindow::openBandWatch)->setShortcut(Qt::Key_F7);
     auto* help = menuBar()->addMenu(tr("&Súgó"));
     help->addAction(tr("Billentyűparancsok"), this, [this] {
@@ -392,7 +390,8 @@ void MainWindow::buildUi()
     lampAudio_ = new Lamp(tr("Hang"));
     lampClock_ = new Lamp(tr("Óra"));
     lampTx_ = new Lamp(tr("Adás"));
-    lampClock_->setToolTip(tr("Óra: ?"));
+    lampClock_->setToolTip(tr("Óra: még nincs mérés"));
+    lampClock_->setOnClick([this] { openTimeSync(); });
     lampG->addWidget(lampCat_, 0, 0);
     lampG->addWidget(lampAudio_, 0, 1);
     lampG->addWidget(lampClock_, 1, 0);
@@ -420,7 +419,7 @@ void MainWindow::buildUi()
     rigLabel_->setProperty("chip", true);
     dtLabel_ = new QLabel;
     dtLabel_->setProperty("chip", true);
-    dtLabel_->setToolTip(tr("A dekódok átlagos időeltérése (DT). Ha tartósan 0,5 s-nál nagyobb, ellenőrizd az órát."));
+    dtLabel_->setToolTip(tr("A dekódok DT-mediánja. Ha tartósan 0,5 s-nál nagyobb, ellenőrizd az órát."));
 
     topL->addWidget(logoBox);
     topL->addWidget(modeBox);
@@ -722,6 +721,7 @@ void MainWindow::applyTheme()
 
 void MainWindow::applySettings(bool reopenDevices)
 {
+    timeSync_->setNtpServer(settings_.ntpServer, settings_.ntpCheck);
     seq_.setStation(settings_.myCall.toStdString(), settings_.myGrid.toStdString());
     seq_.setMaxRetries(settings_.maxRetries);
     auto opt = decoder_->options();
@@ -1096,6 +1096,7 @@ void MainWindow::handleDecodes(qint64 slotStartMs, const std::vector<ft8::Decode
     QVector<DecodeRow> rows;
     const std::string me = settings_.myCall.toUpper().toStdString();
     bool first = true;
+    std::vector<float> slotDts;
     for (const auto& d : decodes) {
         DecodeRow r;
         r.slotUtc = slotUtc;
@@ -1126,7 +1127,8 @@ void MainWindow::handleDecodes(qint64 slotStartMs, const std::vector<ft8::Decode
         rows.push_back(r);
         if (live)
             udp_->sendDecode(slotUtc.time(), r.snr, r.dt, static_cast<quint32>(r.freq), r.text);
-        dtHistory_.push_back(d.dt);
+        if (live)
+            slotDts.push_back(d.dt);
         if (live)
             heard_.push_back({slotStartMs, r.freq, r.text});
         // PSK Reporter: the sending station, with its locator when the message carries one.
@@ -1144,16 +1146,9 @@ void MainWindow::handleDecodes(qint64 slotStartMs, const std::vector<ft8::Decode
     model_->append(rows);
     updateMap();
 
-    // DT health: median of recent decodes.
-    if (dtHistory_.size() > 200)
-        dtHistory_.erase(dtHistory_.begin(), dtHistory_.end() - 200);
-    if (dtHistory_.size() >= 5) {
-        auto tmp = dtHistory_;
-        std::nth_element(tmp.begin(), tmp.begin() + tmp.size() / 2, tmp.end());
-        const float med = tmp[tmp.size() / 2];
-        dtLabel_->setText(QString::asprintf("DT %+.2f s", med));
-        setStyleState(dtLabel_, "state", std::fabs(med) > 0.5f ? "bad" : "");
-    }
+    // Clock health from the DT of live decodes (a WAV file says nothing about our clock).
+    if (live)
+        timeSync_->addSlot(slotStartMs, slotDts);
 
     if (!live)
         return;
@@ -1442,6 +1437,44 @@ void MainWindow::openLog()
     logWin_->show();
     logWin_->raise();
     logWin_->activateWindow();
+}
+
+void MainWindow::openTimeSync()
+{
+    if (!timeSyncWin_)
+        timeSyncWin_ = new TimeSyncWindow(timeSync_, this);
+    timeSyncWin_->show();
+    timeSyncWin_->raise();
+    timeSyncWin_->activateWindow();
+}
+
+void MainWindow::updateClockState()
+{
+    using L = ft8::ClockLevel;
+    const auto v = timeSync_->verdict();
+    lampClock_->setState(v.level == L::Ok ? Lamp::State::Ok
+                         : v.level == L::Warn ? Lamp::State::Warn
+                         : v.level == L::Bad  ? Lamp::State::Bad
+                                              : Lamp::State::Off);
+    lampClock_->setToolTip(timeSync_->summary());
+    const auto& dt = timeSync_->inputs().dt;
+    if (dt.count >= 5) {
+        const double a = std::fabs(dt.median);
+        dtLabel_->setText(QString::asprintf("DT %+.2f s", dt.median));
+        setStyleState(dtLabel_, "state", a > 1.0 ? "bad" : a > 0.5 ? "warn" : "");
+    } else {
+        dtLabel_->clear();
+        setStyleState(dtLabel_, "state", "");
+    }
+    // Say it once when the clock goes bad, not on every check.
+    if (v.level == L::Bad && lastClockLevel_ != static_cast<int>(L::Bad)) {
+        const QString amount = v.clockErrorMs ? TimeSync::formatMs(*v.clockErrorMs) : QString::asprintf("DT %+.2f s", dt.median);
+        statusBar()->showMessage(tr("Figyelem: a rendszeróra eltér (%1)! FT8-hoz ±0,1 s pontosság kell. "
+                                    "Részletek: kattints az Óra lámpára.").arg(amount),
+                                 30000);
+        qWarning().noquote() << "Clock check:" << timeSync_->summary().replace('\n', "; ");
+    }
+    lastClockLevel_ = static_cast<int>(v.level);
 }
 
 void MainWindow::openMap()

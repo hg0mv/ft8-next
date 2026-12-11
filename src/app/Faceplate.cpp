@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Faceplate.h"
+#include <QMouseEvent>
 
 #include <QFontDatabase>
 #include <QPainter>
@@ -50,6 +51,19 @@ void Lamp::setState(State s)
         return;
     state_ = s;
     update();
+}
+
+void Lamp::setOnClick(std::function<void()> f)
+{
+    onClick_ = std::move(f);
+    setCursor(onClick_ ? Qt::PointingHandCursor : Qt::ArrowCursor);
+}
+
+void Lamp::mouseReleaseEvent(QMouseEvent* e)
+{
+    if (onClick_ && e->button() == Qt::LeftButton && rect().contains(e->position().toPoint()))
+        onClick_();
+    QWidget::mouseReleaseEvent(e);
 }
 
 QSize Lamp::sizeHint() const

@@ -80,8 +80,22 @@ felvételeken végzett nyilvános összehasonlítás (lásd P1).
   számoljuk, melyik minta melyik UTC pillanathoz tartozik.
 * Adás: a PTT a szelet elején kapcsol, a hang 0,5 s-nál indul; ha az adást a
   szelet első 2 másodpercében engedélyezik, késve még elindul.
-* Óraellenőrzés: `timedatectl` (NTPSynchronized) és `chronyc tracking`, plusz
-  a dekódok DT-mediánja a fejlécben (piros, ha 0,5 s fölött van).
+* Óraellenőrzés (`core/timesync` + `app/TimeSync`): három forrás.
+  1. `timedatectl` (NTPSynchronized) és `chronyc -c tracking` (a chrony
+     korrekció előjele: pozitív = az óra késik, mint az NTP offsetnél).
+  2. Saját SNTP mérés (RFC 4330) a beállított szerverrel (alapból
+     `pool.ntp.org`, Beállítások → Hálózat, kikapcsolható): indításkor és
+     40 szeletenként 4 kérés 250 ms-onként, a legrövidebb oda-vissza
+     idejű válasz számít. A válasznak vissza kell adnia a kérés transmit
+     időbélyegét; a 2036-os NTP-éra váltást is kezeli.
+  3. Az élő dekódok DT-je: az utolsó 200 dekód (legfeljebb 30 perc)
+     mediánja, átlaga és MAD-szórása, plusz szeletenkénti medián az ábrához.
+     Pozitív DT ≈ siető óra (vagy késő hangút). WAV-fájl dekódja nem számít.
+  Ítélet (`assessClock`): mért eltérés ≤100 ms rendben, ≤500 ms figyelmeztetés,
+  fölötte hiba; nem szinkronizált rendszer figyelmeztetés (mérés nélkül hiba);
+  DT-medián (legalább 10 dekódból) 0,5 s fölött figyelmeztetés, 1 s fölött
+  hiba. A legrosszabb forrás dönt. Az „Óra” lámpa ennek színét mutatja, és
+  rákattintva (vagy Nézet → Időszinkron…) nyílik a részletes ablak.
 
 ## QSO-léptetés
 
@@ -105,7 +119,7 @@ Csak hivatalos 77 bites üzenettípusokat küldünk.
 | ADIF napló, WSJT-X UDP (Heartbeat, Status, Decode, Reply, Halt, QSOLogged) | kész |
 | AP (a priori) dekódolás: CQ, saját hívójel, saját + partner hívójel, RRR/73/RR73 | kész (lásd lent) |
 | PSK Reporter feltöltés (IPFIX, `core/pskreporter`, 5 percenként, óránként egyszer hívójelenként és sávonként) | kész |
-| Időszinkron-ellenőrzés, első indítási beállítás | kész (alapszint) |
+| Időszinkron-ellenőrzés (NTP-mérés, DT-statisztika), első indítási beállítás | kész |
 | Rig és USB hangkártya automatikus párosítása (ugyanaz az USB hub, `core/usbtopo`) | kész |
 
 ## Térkép (P1)
