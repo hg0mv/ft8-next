@@ -50,6 +50,7 @@ public slots:
         settings_ = s;
         failures_ = 0;
         wrongMode_ = false;
+        dataFallback_ = false;
         poll_.setInterval(std::clamp(s.pollMs, 200, 10000));
         if (s.model <= 0 && s.pttMethod == "CAT") {
             emit status(false, tr("Nincs rigvezérlés"));
@@ -71,7 +72,7 @@ public slots:
         }
         QString lastErr;
         for (int baud : rates) {
-            const QString err = tryOpen(model, s, baud, serial && rates.size() > 1);
+            const QString err = tryOpen(model, s, baud, serial, rates.size() > 1);
             if (err.isEmpty()) {
                 const QString how = rates.size() > 1 ? tr(" (%1 baud, automatikusan felismerve)").arg(baud) : QString();
                 emit status(true, tr("Rig csatlakoztatva") + how);
@@ -86,11 +87,16 @@ public slots:
             emit status(false, tr("A rig nem válaszol egyik sebességen sem (%1). Ellenőrizd a portot, a kábelt és a "
                                   "rádió CAT beállítását.").arg(lastErr));
         else
-            emit status(false, tr("Rig megnyitása sikertelen: %1").arg(lastErr));
+            emit status(false, serial ? tr("A rig nem válaszol (%1). Ellenőrizd a sebességet (baud), a rádió CAT "
+                                           "menüjét (FT-857/897: 019 CAT/LIN/TUN = CAT) és a kábelt.").arg(lastErr)
+                                      : tr("Rig megnyitása sikertelen: %1").arg(lastErr));
     }
 
-    // Returns an empty string on success.
-    QString tryOpen(rig_model_t model, const RigSettings& s, int baud, bool verify)
+    // Returns an empty string on success. With verify the rig must answer a frequency read:
+    // many serial rigs (e.g. the old Yaesu 5-byte protocol) never acknowledge anything, so
+    // rig_open() alone succeeds even with a wrong speed or a dead cable.
+    // fastFail drops Hamlib's retries while probing speeds.
+    QString tryOpen(rig_model_t model, const RigSettings& s, int baud, bool verify, bool fastFail)
     {
         rig_ = rig_init(model);
         if (!rig_)
@@ -102,7 +108,7 @@ public slots:
         conf("rig_pathname", s.port);
         if (baud > 0)
             conf("serial_speed", QString::number(baud));
-        if (verify)
+        if (fastFail)
             conf("retry", "0");
         if (s.port.startsWith("/dev/")) {
             if (s.dataBits > 0)
@@ -196,8 +202,23 @@ public slots:
             rig_set_mode(rig_, RIG_VFO_CURR, RIG_MODE_USB, RIG_PASSBAND_NOCHANGE);
             return;
         }
-        if (rig_set_mode(rig_, RIG_VFO_CURR, RIG_MODE_PKTUSB, RIG_PASSBAND_NOCHANGE) != RIG_OK)
+        if (dataFallback_ || rig_set_mode(rig_, RIG_VFO_CURR, RIG_MODE_PKTUSB, RIG_PASSBAND_NOCHANGE) != RIG_OK) {
             rig_set_mode(rig_, RIG_VFO_CURR, RIG_MODE_USB, RIG_PASSBAND_NOCHANGE);
+            return;
+        }
+        // Some rigs have one "DIG" mode whose sideband comes from a menu (FT-817/857/897:
+        // DIG MODE = RTTY-L, PSK31-L, USER-L ...). If the rig did not end up in upper-sideband
+        // data, use plain USB from now on instead of fighting the menu on every band change.
+        rmode_t mode = RIG_MODE_NONE;
+        pbwidth_t width = 0;
+        if (rig_get_mode(rig_, RIG_VFO_CURR, &mode, &width) == RIG_OK && mode != RIG_MODE_PKTUSB &&
+            mode != RIG_MODE_USB) {
+            dataFallback_ = true;
+            rig_set_mode(rig_, RIG_VFO_CURR, RIG_MODE_USB, RIG_PASSBAND_NOCHANGE);
+            emit status(true, tr("A rádió adat (DIG) üzemmódja nem felső oldalsávos (%1), ezért USB-t használok. "
+                                 "FT-817/857/897: a menüben DIG MODE = USER-U, vagy a Beállításokban válaszd az USB-t.")
+                                  .arg(QString::fromUtf8(rig_strrmode(mode))));
+        }
     }
 
     void setMetering(bool on)
@@ -281,6 +302,7 @@ private:
     QTimer meter_{this};
     int failures_ = 0;
     bool wrongMode_ = false;
+    bool dataFallback_ = false;   // the rig's data mode is not USB-based: use USB
     freq_t lastFreq_ = 0;
     rmode_t lastMode_ = RIG_MODE_USB;
 };
