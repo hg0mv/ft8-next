@@ -13,6 +13,10 @@
 #include <QCompleter>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QGroupBox>
+#include <QLocale>
+#include <QSignalBlocker>
+#include <QTimer>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -39,8 +43,8 @@ QComboBox* makeCombo()
 
 } // namespace
 
-SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, QWidget* parent)
-    : QDialog(parent), s_(s), audio_(audio)
+SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, RigControl* rig, QWidget* parent)
+    : QDialog(parent), s_(s), audio_(audio), rig_(rig)
 {
     setWindowTitle(tr("Beállítások"));
     auto* tabs = new QTabWidget;
@@ -144,6 +148,146 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, QWidg
     ptt_->setCurrentIndex(std::max(0, ptt_->findData(s.rig.pttMethod)));
     rgf->addRow(tr("PTT módja:"), ptt_);
     rgf->addRow(tr("PTT port (ha eltér):"), pttPort_);
+
+    // Manual CAT settings: everything Hamlib would otherwise take from the rig model's defaults.
+    auto* man = new QGroupBox(tr("Kézi CAT beállítások"));
+    auto* mf = new QFormLayout(man);
+    auto* mnote = new QLabel(tr("Az „Alapértelmezett” a kiválasztott rig típus gyári értékét használja. Csak akkor "
+                                "módosítsd, ha a rádió CAT menüje mást ír, vagy a rig nem válaszol."));
+    mnote->setWordWrap(true);
+    mf->addRow(mnote);
+    auto choice = [](std::initializer_list<std::pair<QString, QVariant>> items, const QVariant& cur) {
+        auto* c = makeCombo();
+        for (const auto& [text, value] : items)
+            c->addItem(text, value);
+        c->setCurrentIndex(std::max(0, c->findData(cur)));
+        return c;
+    };
+    const QString def = tr("Alapértelmezett");
+    dataBits_ = choice({{def, 0}, {"8", 8}, {"7", 7}}, s.rig.dataBits);
+    mf->addRow(tr("Adatbitek:"), dataBits_);
+    stopBits_ = choice({{def, 0}, {"1", 1}, {"2", 2}}, s.rig.stopBits);
+    mf->addRow(tr("Stopbitek:"), stopBits_);
+    parity_ = choice({{def, QString()}, {tr("Nincs"), "None"}, {tr("Páros"), "Even"}, {tr("Páratlan"), "Odd"}},
+                     s.rig.parity);
+    mf->addRow(tr("Paritás:"), parity_);
+    handshake_ = choice({{def, QString()}, {tr("Nincs"), "None"}, {"XON/XOFF", "XONXOFF"},
+                         {tr("Hardveres (RTS/CTS)"), "Hardware"}},
+                        s.rig.handshake);
+    mf->addRow(tr("Kézfogás:"), handshake_);
+    dtr_ = choice({{def, QString()}, {tr("Magas"), "ON"}, {tr("Alacsony"), "OFF"}}, s.rig.dtrState);
+    mf->addRow(tr("DTR vonal:"), dtr_);
+    rts_ = choice({{def, QString()}, {tr("Magas"), "ON"}, {tr("Alacsony"), "OFF"}}, s.rig.rtsState);
+    mf->addRow(tr("RTS vonal:"), rts_);
+    auto* lineNote = new QLabel(tr("Egyes interfészek a DTR vagy RTS vonalról kapják a tápot, vagy ezzel adásba "
+                                   "kapcsolnak: ha a rádió magától adásba megy, állítsd „Alacsony”-ra."));
+    lineNote->setWordWrap(true);
+    mf->addRow(lineNote);
+    writeDelay_ = new QSpinBox;
+    writeDelay_->setRange(0, 500);
+    writeDelay_->setSuffix(" ms");
+    writeDelay_->setSpecialValueText(def);
+    writeDelay_->setValue(s.rig.writeDelayMs);
+    mf->addRow(tr("Szünet parancsok után:"), writeDelay_);
+    civ_ = new QLineEdit(s.rig.civAddress);
+    civ_->setPlaceholderText(tr("pl. 94 (csak Icom)"));
+    civ_->setValidator(new QRegularExpressionValidator(QRegularExpression("(0[xX])?[0-9A-Fa-f]{1,2}[hH]?"), civ_));
+    mf->addRow(tr("CI-V cím (hex):"), civ_);
+    pollMs_ = new QSpinBox;
+    pollMs_->setRange(200, 10000);
+    pollMs_->setSingleStep(100);
+    pollMs_->setSuffix(" ms");
+    pollMs_->setValue(s.rig.pollMs);
+    mf->addRow(tr("Lekérdezés gyakorisága:"), pollMs_);
+    modeCtl_ = choice({{tr("DATA-U (ha nincs, USB)"), "DATA"}, {QStringLiteral("USB"), "USB"},
+                       {tr("Ne állítsa (kézzel állítom)"), "NONE"}},
+                      s.rig.modeControl);
+    mf->addRow(tr("Üzemmód beállítása:"), modeCtl_);
+    auto* reset = new QPushButton(tr("Alapértékek visszaállítása"));
+    connect(reset, &QPushButton::clicked, this, [this] {
+        for (QComboBox* c : {dataBits_, stopBits_, parity_, handshake_, dtr_, rts_})
+            c->setCurrentIndex(0);
+        writeDelay_->setValue(0);
+        civ_->clear();
+        pollMs_->setValue(RigSettings{}.pollMs);
+        modeCtl_->setCurrentIndex(0);
+    });
+    mf->addRow(QString(), reset);
+    rgf->addRow(man);
+
+    // Test the settings on the screen before saving them.
+    if (rig_) {
+        auto* test = new QGroupBox(tr("Próba"));
+        auto* tl = new QVBoxLayout(test);
+        auto* row = new QHBoxLayout;
+        auto* testCat = new QPushButton(tr("CAT teszt"));
+        testCat->setToolTip(tr("Megnyitja a rigot a fenti (még nem mentett) beállításokkal."));
+        testPtt_ = new QPushButton(tr("PTT teszt"));
+        testPtt_->setCheckable(true);
+        testPtt_->setEnabled(false);
+        testPtt_->setToolTip(tr("Adásba kapcsolja a rádiót hang nélkül, legfeljebb 5 másodpercre."));
+        row->addWidget(testCat);
+        row->addWidget(testPtt_);
+        row->addStretch(1);
+        tl->addLayout(row);
+        testLabel_ = new QLabel;
+        testLabel_->setWordWrap(true);
+        tl->addWidget(testLabel_);
+        rgf->addRow(test);
+        pttOff_ = new QTimer(this);
+        pttOff_->setSingleShot(true);
+        pttOff_->setInterval(5000);
+        connect(pttOff_, &QTimer::timeout, this, [this] { testPtt_->setChecked(false); });
+        connect(testCat, &QPushButton::clicked, this, [this] {
+            testPtt_->setChecked(false);
+            rigTested_ = true;
+            testLabel_->setText(tr("Csatlakozás…"));
+            rig_->open(currentRig());
+        });
+        connect(rig_, &RigControl::statusChanged, this, [this](bool open, const QString& msg) {
+            if (!rigTested_)
+                return;
+            QString text = msg;
+            if (open && rig_->frequency() > 0)
+                text += tr(" – %1 kHz").arg(QLocale().toString(rig_->frequency() / 1000.0, 'f', 3));
+            testLabel_->setText(text);
+            testPtt_->setEnabled(open);
+            if (!open)
+                testPtt_->setChecked(false);
+        });
+        connect(testPtt_, &QPushButton::toggled, this, [this](bool on) {
+            rig_->setPtt(on);
+            on ? pttOff_->start() : pttOff_->stop();
+        });
+        connect(rig_, &RigControl::pttChanged, this, [this](bool on) {
+            if (!rigTested_)
+                return;
+            testLabel_->setText(on ? tr("PTT bekapcsolva – a rádiónak adásban kell lennie.") : tr("PTT kikapcsolva."));
+            if (!on && testPtt_->isChecked()) {
+                QSignalBlocker b(testPtt_);
+                testPtt_->setChecked(false);
+            }
+        });
+    }
+
+    // Serial-only fields make no sense for rigctld (host:port); lines used for PTT or handshake are taken.
+    auto updateEnabled = [this] {
+        const bool serial = port_->currentText().trimmed().startsWith("/dev/") ||
+                            port_->currentData().toString().startsWith("/dev/");
+        for (QWidget* w : std::initializer_list<QWidget*>{dataBits_, stopBits_, parity_, handshake_, dtr_, rts_})
+            w->setEnabled(serial);
+        const QString ptt = ptt_->currentData().toString();
+        const bool samePort = pttPort_->currentText().trimmed().isEmpty();
+        if (samePort && ptt == "DTR")
+            dtr_->setEnabled(false);
+        if ((samePort && ptt == "RTS") || handshake_->currentData().toString() == "Hardware")
+            rts_->setEnabled(false);
+    };
+    connect(port_, &QComboBox::currentTextChanged, this, updateEnabled);
+    connect(pttPort_, &QComboBox::currentTextChanged, this, updateEnabled);
+    connect(ptt_, &QComboBox::currentIndexChanged, this, updateEnabled);
+    connect(handshake_, &QComboBox::currentIndexChanged, this, updateEnabled);
+    updateEnabled();
     tabs->addTab(scrollable(rg), tr("Rádió"));
 
     // Display + decoder
@@ -429,6 +573,37 @@ void SettingsDialog::fillPorts()
     select(pttPort_, curPtt);
 }
 
+SettingsDialog::~SettingsDialog()
+{
+    if (rig_ && testPtt_ && testPtt_->isChecked())
+        rig_->setPtt(false);
+}
+
+RigSettings SettingsDialog::currentRig() const
+{
+    RigSettings r;
+    r.model = rigModel_->currentData().toInt();
+    auto portValue = [](QComboBox* c) {
+        const QString data = c->currentData().toString();
+        return data.isEmpty() || c->currentText() != c->itemText(c->currentIndex()) ? c->currentText().trimmed() : data;
+    };
+    r.port = portValue(port_);
+    r.pttPort = portValue(pttPort_);
+    r.baud = baud_->currentData().toInt();
+    r.pttMethod = ptt_->currentData().toString();
+    r.dataBits = dataBits_->currentData().toInt();
+    r.stopBits = stopBits_->currentData().toInt();
+    r.parity = parity_->currentData().toString();
+    r.handshake = handshake_->currentData().toString();
+    r.dtrState = dtr_->isEnabled() ? dtr_->currentData().toString() : QString();
+    r.rtsState = rts_->isEnabled() ? rts_->currentData().toString() : QString();
+    r.writeDelayMs = writeDelay_->value();
+    r.civAddress = civ_->text().trimmed();
+    r.pollMs = pollMs_->value();
+    r.modeControl = modeCtl_->currentData().toString();
+    return r;
+}
+
 AppSettings SettingsDialog::result() const
 {
     AppSettings r = s_;
@@ -441,15 +616,7 @@ AppSettings SettingsDialog::result() const
     r.apDecoding = ap_->isChecked();
     r.audioIn = audioIn_->currentData().toString();
     r.audioOut = audioOut_->currentData().toString();
-    r.rig.model = rigModel_->currentData().toInt();
-    auto portValue = [](QComboBox* c) {
-        const QString data = c->currentData().toString();
-        return data.isEmpty() || c->currentText() != c->itemText(c->currentIndex()) ? c->currentText().trimmed() : data;
-    };
-    r.rig.port = portValue(port_);
-    r.rig.pttPort = portValue(pttPort_);
-    r.rig.baud = baud_->currentData().toInt();
-    r.rig.pttMethod = ptt_->currentData().toString();
+    r.rig = currentRig();
     r.language = language_->currentData().toString();
     r.decodeFontPt = fontPt_->value();
     r.decoderMinFreq = fMin_->value();

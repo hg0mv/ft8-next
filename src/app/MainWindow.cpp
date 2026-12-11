@@ -1544,16 +1544,17 @@ void MainWindow::sendUdpStatus()
 
 void MainWindow::openSettings()
 {
-    SettingsDialog dlg(settings_, audio_, this);
-    if (dlg.exec() != QDialog::Accepted)
+    SettingsDialog dlg(settings_, audio_, rig_, this);
+    if (dlg.exec() != QDialog::Accepted) {
+        if (dlg.rigTested())
+            rig_->open(settings_.rig);   // back to the saved settings
         return;
+    }
     const AppSettings old = settings_;
     settings_ = dlg.result();
     settings_.save();
     const bool devices = old.audioIn != settings_.audioIn || old.audioOut != settings_.audioOut ||
-                         old.rig.model != settings_.rig.model || old.rig.port != settings_.rig.port ||
-                         old.rig.baud != settings_.rig.baud || old.rig.pttMethod != settings_.rig.pttMethod ||
-                         old.rig.pttPort != settings_.rig.pttPort;
+                         old.rig != settings_.rig || dlg.rigTested();
     applyTheme();
     applySettings(devices);
     if (old.extraLogs != settings_.extraLogs)
