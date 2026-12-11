@@ -23,6 +23,7 @@ struct SerialPortInfo {
 
 struct RigSettings {
     int model = 0;               // 0 = no rig control
+    bool catEnabled = true;      // off: no CAT at all (model kept), PTT through a serial line or VOX
     QString port;                // serial path, or host:port for rigctld (model 2)
     int baud = 0;                // 0 = backend default
     QString pttMethod = "CAT";   // CAT, RTS, DTR, VOX
@@ -41,12 +42,14 @@ struct RigSettings {
 
     bool operator==(const RigSettings& o) const
     {
-        return model == o.model && port == o.port && baud == o.baud && pttMethod == o.pttMethod &&
+        return model == o.model && catEnabled == o.catEnabled && port == o.port && baud == o.baud && pttMethod == o.pttMethod &&
                pttPort == o.pttPort && dataBits == o.dataBits && stopBits == o.stopBits && parity == o.parity &&
                handshake == o.handshake && dtrState == o.dtrState && rtsState == o.rtsState &&
                writeDelayMs == o.writeDelayMs && civAddress == o.civAddress && pollMs == o.pollMs &&
                modeControl == o.modeControl;
     }
+    // Something should be open: CAT, or a serial line for PTT.
+    bool inUse() const { return (catEnabled && model > 0) || pttMethod == "RTS" || pttMethod == "DTR"; }
     bool operator!=(const RigSettings& o) const { return !(*this == o); }
 };
 

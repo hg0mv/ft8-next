@@ -40,6 +40,8 @@ private:
     QComboBox *dataBits_, *stopBits_, *parity_, *handshake_, *dtr_, *rts_, *modeCtl_;
     QSpinBox *writeDelay_, *pollMs_;
     QLineEdit* civ_ = nullptr;
+    QCheckBox* catOn_ = nullptr;
+    QLabel* catNote_ = nullptr;
     QPushButton* testPtt_ = nullptr;
     QLabel* testLabel_ = nullptr;
     QTimer* pttOff_ = nullptr;
