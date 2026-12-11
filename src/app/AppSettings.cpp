@@ -17,6 +17,7 @@ void AppSettings::load()
     rig.baud = s.value("rig/baud", 0).toInt();
     rig.pttMethod = s.value("rig/ptt", "CAT").toString();
     rig.pttPort = s.value("rig/pttPort").toString();
+    rig.catEnabled = s.value("rig/cat", true).toBool();
     rig.dataBits = s.value("rig/dataBits", 0).toInt();
     rig.stopBits = s.value("rig/stopBits", 0).toInt();
     rig.parity = s.value("rig/parity").toString();
@@ -84,6 +85,7 @@ void AppSettings::save() const
     s.setValue("rig/baud", rig.baud);
     s.setValue("rig/ptt", rig.pttMethod);
     s.setValue("rig/pttPort", rig.pttPort);
+    s.setValue("rig/cat", rig.catEnabled);
     s.setValue("rig/dataBits", rig.dataBits);
     s.setValue("rig/stopBits", rig.stopBits);
     s.setValue("rig/parity", rig.parity);

@@ -115,6 +115,11 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, RigCo
     rigModel_->completer()->setFilterMode(Qt::MatchContains);
     rigModel_->completer()->setCompletionMode(QCompleter::PopupCompletion);
     rigModel_->setCurrentIndex(std::max(0, rigModel_->findData(s.rig.model)));
+    catOn_ = new QCheckBox(tr("CAT vezérlés (frekvencia, üzemmód, mérők)"));
+    catOn_->setChecked(s.rig.catEnabled);
+    catOn_->setToolTip(tr("Kikapcsolva a program nem küld CAT parancsot. A PTT ilyenkor a soros port RTS vagy DTR "
+                          "vonalán megy (a program maga kapcsolja), vagy VOX-szal."));
+    rgf->addRow(QString(), catOn_);
     rgf->addRow(tr("Rig típus (Hamlib):"), rigModel_);
 
     port_ = makeCombo();
@@ -148,6 +153,9 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, RigCo
     ptt_->setCurrentIndex(std::max(0, ptt_->findData(s.rig.pttMethod)));
     rgf->addRow(tr("PTT módja:"), ptt_);
     rgf->addRow(tr("PTT port (ha eltér):"), pttPort_);
+    catNote_ = new QLabel(tr("CAT nélkül a „CAT parancs” PTT nem működik: válaszd az RTS vagy DTR vonalat, vagy a VOX-ot."));
+    catNote_->setWordWrap(true);
+    rgf->addRow(catNote_);
 
     // Manual CAT settings: everything Hamlib would otherwise take from the rig model's defaults.
     auto* man = new QGroupBox(tr("Kézi CAT beállítások"));
@@ -271,18 +279,28 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, RigCo
     }
 
     // Serial-only fields make no sense for rigctld (host:port); lines used for PTT or handshake are taken.
+    // Without CAT only the PTT port and its other line ("keep on") matter.
     auto updateEnabled = [this] {
         const bool serial = port_->currentText().trimmed().startsWith("/dev/") ||
                             port_->currentData().toString().startsWith("/dev/");
-        for (QWidget* w : std::initializer_list<QWidget*>{dataBits_, stopBits_, parity_, handshake_, dtr_, rts_})
-            w->setEnabled(serial);
+        const bool cat = catOn_->isChecked();
         const QString ptt = ptt_->currentData().toString();
-        const bool samePort = pttPort_->currentText().trimmed().isEmpty();
+        for (QWidget* w : std::initializer_list<QWidget*>{rigModel_, baud_, writeDelay_, civ_, pollMs_, modeCtl_})
+            w->setEnabled(cat);
+        for (QWidget* w : std::initializer_list<QWidget*>{dataBits_, stopBits_, parity_, handshake_})
+            w->setEnabled(cat && serial);
+        const bool linePtt = ptt == "RTS" || ptt == "DTR";
+        dtr_->setEnabled(cat ? serial : linePtt);
+        rts_->setEnabled(cat ? serial : linePtt);
+        const bool samePort = !cat || pttPort_->currentText().trimmed().isEmpty();
         if (samePort && ptt == "DTR")
             dtr_->setEnabled(false);
-        if ((samePort && ptt == "RTS") || handshake_->currentData().toString() == "Hardware")
+        if ((samePort && ptt == "RTS") || (cat && handshake_->currentData().toString() == "Hardware"))
             rts_->setEnabled(false);
+        catNote_->setVisible(!cat && ptt == "CAT");
     };
+    connect(catOn_, &QCheckBox::toggled, this, updateEnabled);
+    connect(rigModel_, &QComboBox::currentIndexChanged, this, updateEnabled);
     connect(port_, &QComboBox::currentTextChanged, this, updateEnabled);
     connect(pttPort_, &QComboBox::currentTextChanged, this, updateEnabled);
     connect(ptt_, &QComboBox::currentIndexChanged, this, updateEnabled);
@@ -595,6 +613,7 @@ RigSettings SettingsDialog::currentRig() const
 {
     RigSettings r;
     r.model = rigModel_->currentData().toInt();
+    r.catEnabled = catOn_->isChecked();
     auto portValue = [](QComboBox* c) {
         const QString data = c->currentData().toString();
         return data.isEmpty() || c->currentText() != c->itemText(c->currentIndex()) ? c->currentText().trimmed() : data;

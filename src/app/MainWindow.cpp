@@ -185,8 +185,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     connect(rig_, &RigControl::statusChanged, this, [this](bool open, const QString& msg) {
         rigLabel_->setToolTip(msg);
         rigLabel_->setText(rigLabel_->fontMetrics().elidedText(msg, Qt::ElideRight, rigLabel_->maximumWidth()));
-        setStyleState(rigLabel_, "state", open ? "ok" : (settings_.rig.model > 0 ? "bad" : ""));
-        lampCat_->setState(open ? Lamp::State::Ok : (settings_.rig.model > 0 ? Lamp::State::Bad : Lamp::State::Off));
+        setStyleState(rigLabel_, "state", open ? "ok" : (settings_.rig.inUse() ? "bad" : ""));
+        lampCat_->setState(open ? Lamp::State::Ok : (settings_.rig.inUse() ? Lamp::State::Bad : Lamp::State::Off));
         lampCat_->setToolTip(msg);
     });
     connect(rig_, &RigControl::frequencyChanged, this, [this](double hz) { setDialFrequency(hz, false); });

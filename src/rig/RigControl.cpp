@@ -2,6 +2,12 @@
 #include "RigControl.h"
 
 #include <cmath>
+#include <cstring>
+
+#include <fcntl.h>
+#include <sys/ioctl.h>
+#include <termios.h>
+#include <unistd.h>
 
 #include <QDir>
 #include <QFileInfo>
@@ -48,17 +54,24 @@ public slots:
     {
         closeRig();
         settings_ = s;
+        if (!s.catEnabled)
+            settings_.model = 0;
         failures_ = 0;
         wrongMode_ = false;
         dataFallback_ = false;
         poll_.setInterval(std::clamp(s.pollMs, 200, 10000));
-        if (s.model <= 0 && s.pttMethod == "CAT") {
+        if (settings_.model <= 0 && (s.pttMethod == "CAT" || s.pttMethod == "VOX")) {
             emit status(false, tr("Nincs rigvezérlés"));
             return;
         }
+        // No CAT, PTT on a serial line: drive the line ourselves, no Hamlib needed.
+        if (settings_.model <= 0) {
+            openSerialPtt();
+            return;
+        }
         // Model 0 with RTS/DTR PTT: use the "dummy" rig so we still get PTT.
-        const rig_model_t model = s.model > 0 ? s.model : RIG_MODEL_DUMMY;
-        const bool serial = s.model > 0 && s.port.startsWith("/dev/");
+        const rig_model_t model = settings_.model;
+        const bool serial = s.port.startsWith("/dev/");
         QVector<int> rates;
         if (s.baud > 0 || !serial) {
             rates = {s.baud};
@@ -155,6 +168,12 @@ public slots:
     {
         poll_.stop();
         meter_.stop();
+        if (pttFd_ >= 0) {
+            setLine(pttBit_, false);
+            ::close(pttFd_);
+            pttFd_ = -1;
+            emit status(false, tr("Rig lezárva"));
+        }
         if (rig_) {
             rig_set_ptt(rig_, RIG_VFO_CURR, RIG_PTT_OFF);
             rig_close(rig_);
@@ -177,6 +196,17 @@ public slots:
 
     void setPtt(bool on)
     {
+        if (pttFd_ >= 0) {
+            if (!setLine(pttBit_, on)) {
+                emit status(true, tr("PTT hiba: %1").arg(QString::fromLocal8Bit(std::strerror(errno))));
+                if (on) {
+                    emit ptt(false);
+                    return;
+                }
+            }
+            emit ptt(on);
+            return;
+        }
         if (!rig_) {
             emit ptt(false);
             return;
@@ -230,6 +260,44 @@ public slots:
             meter_.stop();
         }
     }
+
+private:
+    // PTT on the RTS or DTR line of a serial port without CAT (like FreeDV's "serial port PTT").
+    void openSerialPtt()
+    {
+        const QString path = settings_.pttPort.isEmpty() ? settings_.port : settings_.pttPort;
+        if (!path.startsWith("/dev/")) {
+            emit status(false, tr("Soros PTT-hez válassz portot."));
+            return;
+        }
+        const int fd = ::open(path.toLocal8Bit().constData(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+        if (fd < 0) {
+            emit status(false, tr("A PTT port nem nyitható meg (%1): %2")
+                                   .arg(path, QString::fromLocal8Bit(std::strerror(errno))));
+            return;
+        }
+        pttFd_ = fd;
+        const bool rts = settings_.pttMethod == "RTS";
+        pttBit_ = rts ? TIOCM_RTS : TIOCM_DTR;
+        // Opening a tty raises both lines: drop the PTT line at once so the rig does not key up.
+        setLine(pttBit_, false);
+        // The other line can power the interface ("Keep on"), or be held low.
+        const int otherBit = rts ? TIOCM_DTR : TIOCM_RTS;
+        const QString other = rts ? settings_.dtrState : settings_.rtsState;
+        if (other == "ON")
+            setLine(otherBit, true);
+        else if (other == "OFF")
+            setLine(otherBit, false);
+        emit status(true, tr("Soros PTT: %1 (%2 vonal), CAT nélkül").arg(QFileInfo(path).fileName(), settings_.pttMethod));
+    }
+
+    bool setLine(int bit, bool on)
+    {
+        return pttFd_ >= 0 && ::ioctl(pttFd_, on ? TIOCMBIS : TIOCMBIC, &bit) == 0;
+    }
+
+    int pttFd_ = -1;
+    int pttBit_ = TIOCM_RTS;
 
 signals:
     void status(bool open, const QString& message);

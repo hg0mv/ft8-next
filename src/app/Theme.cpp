@@ -89,6 +89,7 @@ QPushButton:hover { border-color: @accent; }
 QPushButton:pressed { background: @border; }
 QPushButton:checked { background: @selection; border-color: @accent; }
 QPushButton:disabled { color: @muted; }
+QComboBox:disabled, QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled { color: @muted; }
 QPushButton[role="primary"] { background: @accentBg; border-color: @accent; color: @accentText; font-weight: 600; }
 QPushButton[role="primary"]:hover { background: @selection; }
 QPushButton[role="tx"] { background: #2c1613; border: 1px solid #6e2b24; color: #f2c6bf; font-weight: 700; padding: 8px 18px; border-bottom: 3px solid #1e0d0b; }
