@@ -146,6 +146,13 @@ ft8::UsbLocation usbLocationOfInstanceId(const QString& id)
     return usbLocationOfNode(inst);
 }
 
+// IPart::GetTopologyObject is misspelt GetTopologyObjects in MinGW-w64's devicetopology.h.
+#ifdef __MINGW32__
+HRESULT getTopologyObject(IPart* part, IDeviceTopology** out) { return part->GetTopologyObjects(out); }
+#else
+HRESULT getTopologyObject(IPart* part, IDeviceTopology** out) { return part->GetTopologyObject(out); }
+#endif
+
 // The adapter behind a WASAPI endpoint, through its device topology:
 // "{2}.\\?\usb#vid_0d8c&pid_0012&mi_00#6&2b1d9d8a&0&0000#{6994ad04-...}\global"
 // -> instance id "usb\vid_0d8c&pid_0012&mi_00\6&2b1d9d8a&0&0000".
@@ -169,7 +176,7 @@ QString adapterInstanceId(const QString& endpointId)
             SUCCEEDED(dev->Activate(kIidIDeviceTopology, CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&topo))) &&
             SUCCEEDED(topo->GetConnector(0, &conn)) && SUCCEEDED(conn->GetConnectedTo(&to)) &&
             SUCCEEDED(to->QueryInterface(kIidIPart, reinterpret_cast<void**>(&part))) &&
-            SUCCEEDED(part->GetTopologyObject(&adapter)) && SUCCEEDED(adapter->GetDeviceId(&devId)) && devId) {
+            SUCCEEDED(getTopologyObject(part.p, &adapter)) && SUCCEEDED(adapter->GetDeviceId(&devId)) && devId) {
             const QString s = QString::fromWCharArray(devId);
             CoTaskMemFree(devId);
             const int at = s.indexOf(QLatin1String("\\\\?\\"));
