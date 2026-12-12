@@ -80,9 +80,13 @@ if [ -n "$missing" ]; then
     echo "$missing" >&2
     exit 1
 fi
-for f in "$stage"/avcodec*.dll; do
-    [ -e "$f" ] && echo "Note: FFmpeg is still in the package ($(basename "$f"))"
-done
+# Which file pulls in FFmpeg (direct imports), if anything does.
+while IFS= read -r f; do
+    if objdump -p "$f" 2>/dev/null | grep -qiE 'DLL Name: (avcodec|avformat|avutil|swresample)'; then
+        echo "Note: ${f#$stage/} imports FFmpeg"
+    fi
+done < <(find "$stage" -iname '*.exe' -o -iname '*.dll')
+ls "$stage/multimedia" 2>/dev/null || true
 mkdir -p "$out"
 (cd "$out" && rm -f "FT8Next-$version-windows-x64.zip" && zip -qr9 "FT8Next-$version-windows-x64.zip" FT8Next)
 echo "$version" > "$out/version.txt"
