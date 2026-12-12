@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "MapWidget.h"
 
+#include "Faceplate.h"
+#include "Theme.h"
+
 #include <QDateTime>
 #include <QFile>
 #include <QMouseEvent>
@@ -51,15 +54,36 @@ const WorldData& world()
     return w;
 }
 
+// The map uses the faceplate colours: an LCD-dark sea, graphite land and
+// amber markings, so it looks like part of the radio's front panel.
+const Theme& theme()
+{
+    static const Theme t = Theme::make();
+    return t;
+}
+
+QColor withAlpha(QColor c, int a)
+{
+    c.setAlpha(a);
+    return c;
+}
+
+// Same meaning as in the band activity list: green CQ, red "to me",
+// amber (the accent) for the QSO partner, muted for the rest.
+QColor colorCq() { return theme().ok; }
+QColor colorToMe() { return theme().bad; }
+QColor colorPartner() { return theme().accent; }
+QColor colorOther() { return theme().muted; }
+
 QColor stationColor(const MapStation& s)
 {
     if (s.partner)
-        return QColor(66, 197, 255);
+        return colorPartner();
     if (s.toMe)
-        return QColor(255, 90, 90);
+        return colorToMe();
     if (s.cq)
-        return QColor(58, 209, 106);
-    return QColor(240, 192, 64);
+        return colorCq();
+    return colorOther();
 }
 } // namespace
 
@@ -251,7 +275,7 @@ void MapWidget::rebuildNight()
             // Full night below -12 degrees (nautical dusk), fading to day at 0.
             const double t = std::clamp(-el / 12.0, 0.0, 1.0);
             const int a = static_cast<int>(t * 120);
-            line[x] = qPremultiply(qRgba(0, 0, 20, a));
+            line[x] = qPremultiply(qRgba(0, 0, 0, a));
         }
     }
     nightAt_ = QDateTime::currentMSecsSinceEpoch();
@@ -292,9 +316,10 @@ void MapWidget::drawPolyline(QPainter& p, const std::vector<ft8::LatLon>& pts) c
 
 void MapWidget::paintEvent(QPaintEvent*)
 {
+    const Theme& th = theme();
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(rect(), QColor(8, 12, 22));
+    p.fillRect(rect(), th.bg);
 
     const double s = fitScale() * zoom_;
     QTransform t;
@@ -305,7 +330,7 @@ void MapWidget::paintEvent(QPaintEvent*)
     p.save();
     p.setTransform(t);
     p.setPen(Qt::NoPen);
-    p.setBrush(QColor(13, 33, 56));
+    p.setBrush(th.lcdBg);
     QPainterPath globe;
     if (proj_ == Projection::Azimuthal)
         globe.addEllipse(QPointF(0, 0), kPi, kPi);
@@ -313,18 +338,18 @@ void MapWidget::paintEvent(QPaintEvent*)
         globe.addRect(QRectF(-kPi, -kPi / 2, 2 * kPi, kPi));
     p.drawPath(globe);
     p.setClipPath(globe);
-    p.setBrush(QColor(44, 62, 46));
-    QPen coast(QColor(92, 120, 96));
+    p.setBrush(th.surface2);
+    QPen coast(th.border.lighter(170));
     coast.setCosmetic(true);
     coast.setWidthF(0.8);
     p.setPen(coast);
     p.drawPath(land_);
-    QPen grat(QColor(120, 150, 190, 45));
+    QPen grat(withAlpha(th.lcdDim, 50));
     grat.setCosmetic(true);
     p.setPen(grat);
     p.setBrush(Qt::NoBrush);
     p.drawPath(graticule_);
-    QPen bord(QColor(110, 130, 110, 140));
+    QPen bord(withAlpha(th.border.lighter(140), 160));
     bord.setCosmetic(true);
     bord.setWidthF(0.6);
     p.setPen(bord);
@@ -343,18 +368,19 @@ void MapWidget::paintEvent(QPaintEvent*)
 
     // Distance rings and compass for the azimuthal view.
     if (proj_ == Projection::Azimuthal && homeValid_) {
-        p.setPen(QPen(QColor(160, 190, 230, 70), 1, Qt::DashLine));
+        const QPen ring(withAlpha(th.lcdDim, 110), 1, Qt::DashLine);
+        p.setPen(ring);
         p.setBrush(Qt::NoBrush);
-        p.setFont(QFont(font().family(), 8));
+        p.setFont(QFont(faceplate::lcdFamily(), 8));
         const QPointF c = toScreen({0, 0});
         for (int km : {2500, 5000, 10000, 15000}) {
             const double r = km / 6371.0 * s;
             p.drawEllipse(c, r, r);
-            p.setPen(QColor(160, 190, 230, 130));
+            p.setPen(th.lcdDim);
             p.drawText(c + QPointF(4, -r - 3), QString("%1 km").arg(km));
-            p.setPen(QPen(QColor(160, 190, 230, 70), 1, Qt::DashLine));
+            p.setPen(ring);
         }
-        p.setPen(QColor(180, 200, 230, 170));
+        p.setPen(th.lcdText);
         const double R = kPi * s + 10;
         const char* dirs[] = {QT_TR_NOOP("É"), QT_TR_NOOP("K"), QT_TR_NOOP("D"), QT_TR_NOOP("Ny")};
         for (int i = 0; i < 4; ++i) {
@@ -378,9 +404,9 @@ void MapWidget::paintEvent(QPaintEvent*)
     };
     for (const auto& st : stations_)
         if (st.partner && visible(st, now))
-            pathTo(st, QColor(66, 197, 255, 200), Qt::SolidLine);
+            pathTo(st, withAlpha(colorPartner(), 210), Qt::SolidLine);
     if (hover_ >= 0 && hover_ < stations_.size())
-        pathTo(stations_[hover_], QColor(255, 255, 255, 140), Qt::DashLine);
+        pathTo(stations_[hover_], withAlpha(th.lcdClock, 150), Qt::DashLine);
 
     // Stations: older first so fresh ones are on top.
     QVector<int> order;
@@ -389,7 +415,7 @@ void MapWidget::paintEvent(QPaintEvent*)
             order.push_back(i);
     std::sort(order.begin(), order.end(), [&](int a, int b) { return stations_[a].lastMs < stations_[b].lastMs; });
     QVector<QRectF> labels;
-    QFont lf(font().family(), 8);
+    QFont lf(faceplate::lcdFamily(), 9);
     p.setFont(lf);
     const QFontMetrics fm(lf);
     for (int idx : order) {
@@ -401,7 +427,7 @@ void MapWidget::paintEvent(QPaintEvent*)
         QColor col = stationColor(st);
         col.setAlpha(alpha);
         const double r = 3.0 + std::clamp((st.snr + 24) / 8.0, 0.0, 4.0);
-        p.setPen(QPen(QColor(0, 0, 0, alpha), 1));
+        p.setPen(QPen(withAlpha(th.lcdBg, alpha), 1));
         p.setBrush(col);
         p.drawEllipse(q, r, r);
         // Labels where they do not collide (important ones first is good enough
@@ -415,7 +441,7 @@ void MapWidget::paintEvent(QPaintEvent*)
             }
         if (!clash || st.partner || st.toMe) {
             labels.push_back(lr);
-            p.setPen(QColor(230, 235, 240, alpha));
+            p.setPen(withAlpha(th.text, alpha));
             p.drawText(lr, Qt::AlignVCenter | Qt::AlignLeft, st.call);
         }
     }
@@ -423,8 +449,8 @@ void MapWidget::paintEvent(QPaintEvent*)
     // Home.
     if (homeValid_) {
         const QPointF h = toScreen(project(home_));
-        p.setPen(QPen(Qt::black, 1));
-        p.setBrush(QColor(255, 255, 255));
+        p.setPen(QPen(th.lcdBg, 1));
+        p.setBrush(th.lcdClock);
         QPolygonF star;
         for (int i = 0; i < 10; ++i) {
             const double a = i * kPi / 5 - kPi / 2;
@@ -441,12 +467,12 @@ void MapWidget::paintEvent(QPaintEvent*)
     p.setFont(QFont(font().family(), 9));
     const QFontMetrics lm(p.font());
     QRectF box(8, height() - lm.height() - 14, lm.horizontalAdvance(legend) + 16, lm.height() + 8);
-    p.setPen(Qt::NoPen);
-    p.setBrush(QColor(0, 0, 0, 150));
-    p.drawRoundedRect(box, 4, 4);
+    p.setPen(QPen(th.border, 1));
+    p.setBrush(withAlpha(th.plate, 230));
+    p.drawRoundedRect(box, 6, 6);
     // Coloured bullets: draw the text in pieces.
     const QStringList parts = legend.split(QStringLiteral("●"));
-    const QColor bullets[] = {QColor(58, 209, 106), QColor(255, 90, 90), QColor(66, 197, 255), QColor(240, 192, 64)};
+    const QColor bullets[] = {colorCq(), colorToMe(), colorPartner(), colorOther()};
     double x = box.left() + 8;
     const double y = box.top() + 4 + lm.ascent();
     for (int i = 0; i < parts.size(); ++i) {
@@ -455,13 +481,13 @@ void MapWidget::paintEvent(QPaintEvent*)
             p.drawText(QPointF(x, y), QStringLiteral("●"));
             x += lm.horizontalAdvance(QStringLiteral("●"));
         }
-        p.setPen(QColor(220, 225, 230));
+        p.setPen(th.muted);
         p.drawText(QPointF(x, y), parts[i]);
         x += lm.horizontalAdvance(parts[i]);
     }
 
     if (!homeValid_) {
-        p.setPen(QColor(255, 200, 120));
+        p.setPen(th.accentText);
         p.drawText(rect().adjusted(10, 10, -10, -10), Qt::AlignTop | Qt::AlignHCenter,
                    tr("Add meg a lokátorodat a Beállításokban, hogy a térkép tőled mutassa az irányokat."));
     }

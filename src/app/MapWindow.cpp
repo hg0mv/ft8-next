@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "MapWindow.h"
 
+#include "Theme.h"
+
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
@@ -60,7 +62,7 @@ MapWindow::MapWindow(QWidget* parent) : QWidget(parent, Qt::Window)
     bar->addWidget(cq);
     bar->addStretch();
     auto* hint = new QLabel(tr("Görgő: nagyítás · húzás: mozgatás · dupla kattintás: hívás / alapnézet"));
-    hint->setStyleSheet("color: gray");
+    hint->setStyleSheet(QStringLiteral("color: %1").arg(Theme::make().muted.name()));
     bar->addWidget(hint);
 
     auto* lay = new QVBoxLayout(this);
