@@ -113,8 +113,14 @@ TimeSyncWindow::TimeSyncWindow(TimeSync* sync, QWidget* parent) : QWidget(parent
 
     auto* sys = new QGroupBox(tr("Rendszeróra"));
     auto* sf = new QFormLayout(sys);
+#ifdef Q_OS_WIN
+    // timedatectl and chrony are Linux tools; on Windows the own NTP measurement below tells.
+    daemon_->hide();
+    chrony_->hide();
+#else
     sf->addRow(tr("Rendszer szinkron:"), daemon_);
     sf->addRow(tr("chrony szerint:"), chrony_);
+#endif
     sf->addRow(tr("Saját NTP mérés:"), ntp_);
 
     auto* dt = new QGroupBox(tr("Vett jelek időeltérése (DT)"));
@@ -235,10 +241,18 @@ void TimeSyncWindow::refresh()
     }
 
     const bool fix = v.level == L::Warn || v.level == L::Bad;
+#ifdef Q_OS_WIN
+    tips_->setText(fix ? tr("<b>Javítás:</b> Gépház → Idő és nyelv → Dátum és idő → „Szinkronizálás most”, vagy "
+                            "rendszergazdai parancssorban: <tt>w32tm /resync</tt>. A Windows ritkán szinkronizál: "
+                            "FT8-hoz érdemes egy NTP-kliens (pl. Meinberg NTP). Utána nyomd meg a "
+                            "„DT törlése”, majd a „Mérés most” gombot.")
+                       : QString());
+#else
     tips_->setText(fix ? tr("<b>Javítás:</b> kapcsold be az időszinkront: <tt>sudo timedatectl set-ntp true</tt>. "
                             "chrony esetén azonnali állítás: <tt>sudo chronyc makestep</tt>. Utána nyomd meg a "
                             "„DT törlése”, majd a „Mérés most” gombot.")
                        : QString());
+#endif
     tips_->setVisible(fix);
     plot_->update();
 }

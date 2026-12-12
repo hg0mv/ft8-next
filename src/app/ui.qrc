@@ -3,5 +3,6 @@
     <file alias="up.png">../../data/ui/up.png</file>
     <file alias="check.png">../../data/ui/check.png</file>
     <file alias="down.png">../../data/ui/down.png</file>
+    <file alias="ft8next.png">../../data/icons/ft8next-256.png</file>
   </qresource>
 </RCC>

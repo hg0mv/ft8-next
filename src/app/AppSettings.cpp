@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QSettings>
+#include <QStandardPaths>
 
 void AppSettings::load()
 {
@@ -62,8 +63,10 @@ void AppSettings::load()
         extraLogs = s.value("alerts/extraLogs").toStringList();
     } else {
         // First run: count QSOs from the usual WSJT-X / JTDX logs too.
-        for (const char* rel : {".local/share/WSJT-X/wsjtx_log.adi", ".local/share/JTDX/wsjtx_log.adi"}) {
-            const QString p = QDir::home().filePath(rel);
+        // ~/.local/share on Linux, %LOCALAPPDATA% on Windows.
+        const QDir data(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation));
+        for (const char* rel : {"WSJT-X/wsjtx_log.adi", "JTDX/wsjtx_log.adi"}) {
+            const QString p = data.filePath(rel);
             if (QFileInfo::exists(p))
                 extraLogs << p;
         }

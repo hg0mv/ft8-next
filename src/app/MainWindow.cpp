@@ -11,10 +11,8 @@
 #include <QSettings>
 #include "QslUploader.h"
 
-#include <QDBusConnection>
 #include <QFile>
 #include <QStandardPaths>
-#include <QDBusMessage>
 #include "PskReporter.h"
 #include "MapWindow.h"
 #include "BandWatch.h"
@@ -27,7 +25,8 @@
 #include "TimeSyncWindow.h"
 #include "WaterfallWidget.h"
 #include "WsjtxUdp.h"
-#include "audio/PipeWireAudio.h"
+#include "DesktopNotify.h"
+#include "audio/AudioEngine.h"
 #include "core/synth.hpp"
 #include "core/wav.hpp"
 #include "rig/RigControl.h"
@@ -118,7 +117,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     settings_.load();
     decoder_ = std::make_unique<ft8::Decoder>();
     ft4Decoder_ = std::make_unique<ft8::Ft4Decoder>();
-    audio_ = new PipeWireAudio(this);
+    audio_ = AudioEngine::create(this);
     rig_ = new RigControl(this);
     udp_ = new WsjtxUdp(this);
     psk_ = new PskReporter(this);
@@ -153,7 +152,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     applyTheme();
     applySettings(true);
 
-    connect(audio_, &PipeWireAudio::devicesChanged, this, [this] {
+    connect(audio_, &AudioEngine::devicesChanged, this, [this] {
         // A USB codec came back: reconnect the streams to the remembered devices.
         static QStringList last;
         QStringList names;
@@ -169,7 +168,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
             audio_->startPlayback(settings_.audioOut);
         last = names;
     });
-    connect(audio_, &PipeWireAudio::formatInfo, this, [this](const QString& m) {
+    connect(audio_, &AudioEngine::formatInfo, this, [this](const QString& m) {
         audioFormatInfo_ = audioFormatInfo_.isEmpty() || m.startsWith(audioFormatInfo_.section(':', 0, 0))
                                ? m
                                : audioFormatInfo_ + "\n" + m;
@@ -177,8 +176,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
         statusBar()->showMessage(m, 8000);
         qInfo().noquote() << m;
     });
-    connect(audio_, &PipeWireAudio::error, this, [this](const QString& m) { statusBar()->showMessage(m, 8000); });
-    connect(audio_, &PipeWireAudio::playbackFinished, this, [this] {
+    connect(audio_, &AudioEngine::error, this, [this](const QString& m) { statusBar()->showMessage(m, 8000); });
+    connect(audio_, &AudioEngine::playbackFinished, this, [this] {
         if (transmitting_ && !tuning_)
             QTimer::singleShot(80, this, [this] { stopTransmission(true); });   // let the last buffer leave
     });
@@ -940,7 +939,7 @@ QString MainWindow::countryOf(const std::string& call) const
     return n;
 }
 
-// Desktop notification (freedesktop D-Bus) for a new DXCC, at most once per
+// Desktop notification for a new DXCC, at most once per
 // station per 15 minutes.
 void MainWindow::notifyAlert(const QString& call, const QString& country, int alert)
 {
@@ -950,15 +949,7 @@ void MainWindow::notifyAlert(const QString& call, const QString& country, int al
     if (now - notified_.value(call, -1e12) < 15 * 60 * 1000)
         return;
     notified_[call] = now;
-    QDBusMessage m = QDBusMessage::createMethodCall("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
-                                                    "org.freedesktop.Notifications", "Notify");
-    const QString body = tr("%1 – %2, %3").arg(call, country, DecodeTableModel::alertName(alert));
-    QVariantMap hints;
-    hints["sound-name"] = "message-new-instant";
-    hints["category"] = "im.received";
-    m << QString("FT-8 Next") << uint(0) << QString("network-wireless") << tr("CQ: %1").arg(call) << body
-      << QStringList() << hints << int(10000);
-    QDBusConnection::sessionBus().send(m);
+    desktopNotify(tr("CQ: %1").arg(call), tr("%1 – %2, %3").arg(call, country, DecodeTableModel::alertName(alert)));
 }
 
 void MainWindow::setDialFrequency(double hz, bool commandRig)
@@ -1304,7 +1295,7 @@ void MainWindow::toggleTune(bool on)
             w[i] = static_cast<float>(std::sin(2.0 * M_PI * (settings_.txFreq + 25) * i / audio_->playbackRate()));
         rig_->setPtt(true);
         audio_->play(std::move(w), static_cast<float>(std::pow(10.0, settings_.txLevelDb / 20.0)));
-        connect(audio_, &PipeWireAudio::playbackFinished, this, [this] {
+        connect(audio_, &AudioEngine::playbackFinished, this, [this] {
             if (tuning_)
                 stopTransmission(false);
         }, Qt::SingleShotConnection);

@@ -1,6 +1,6 @@
 # FT-8 Next
 
-Native FT8 and FT4 program for Linux and Windows, written in C++20 with Qt6, PipeWire and Hamlib. Licensed under GPLv3.
+Native FT8 and FT4 program for Linux and Windows, written in C++20 with Qt6 and Hamlib (PipeWire audio on Linux, WASAPI on Windows). Licensed under GPLv3.
 
 > **Status:** early pre-release (0.1). Tested on air with a Yaesu FT-891 so far.
 > Reports from other radios are welcome.
@@ -16,22 +16,22 @@ Native FT8 and FT4 program for Linux and Windows, written in C++20 with Qt6, Pip
 * **Automatic QSO sequencing** (CQ / reply / report / RR73 / 73), started by double-click.
 * **TX frequency tools:** a "Free spot" button that finds a clear TX frequency, and a warning when someone transmits on yours.
 * **TX level wizard:** sets the audio drive from the radio's ALC and power meters.
-* **Native PipeWire audio:** stable device names, and it reconnects when a USB codec comes back. It also pairs the radio with its sound card by USB hub.
-* **Hamlib CAT and PTT:** CAT, RTS, DTR or VOX, with `/dev/serial/by-id` ports, rigctld and automatic baud detection.
+* **Native audio:** PipeWire on Linux, WASAPI (through Qt Multimedia) on Windows. Stable device names, and it reconnects when a USB codec comes back. It also pairs the radio with its sound card by USB hub.
+* **Hamlib CAT and PTT:** CAT, RTS, DTR or VOX, with `/dev/serial/by-id` or COM ports, rigctld and automatic baud detection.
 * **Map:** azimuthal (from your QTH) and world projections, fully offline.
 * **Band monitor (F7):** asks PSK Reporter at most every 5 minutes who hears you and what the receivers in your grid square hear, and shows per band how open it is, with a lamp in the band selector.
 * **Alerts:** new DXCC entities, grids and calls, overall or per band, based on your logs.
 * **Logging and spotting:** ADIF log with a built-in log window (search, filter by band, mode and date, edit or delete QSOs, every ADIF field kept), WSJT-X compatible UDP (GridTracker2, logging programs), PSK Reporter, and LoTW (via TQSL) and QRZ.com upload.
-* **Clock sync check**: its own NTP measurement plus timedatectl / chrony, and the mean and median DT of
+* **Clock sync check**: its own NTP measurement plus timedatectl / chrony on Linux, and the mean and median DT of
   received signals, with a details window and a per-slot DT plot (click the Clock lamp).
 * **Interface:** English, Hungarian, German, French and Spanish UI. It follows the system language by default.
-* **Desktop:** dark faceplate theme, HiDPI fractional scaling and Wayland support.
+* **Desktop:** dark faceplate theme, HiDPI fractional scaling and Wayland support; desktop notifications on Linux and Windows.
 
 Design notes (in Hungarian): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Installing
 
-Ready-made packages are attached to each [release](https://github.com/hg0mv/ft8-next/releases): `.deb` for Ubuntu and Debian, `.rpm` for Fedora, and an AppImage for everything else. See [docs/INSTALL.md](docs/INSTALL.md).
+Ready-made packages are attached to each [release](https://github.com/hg0mv/ft8-next/releases): `.deb` for Ubuntu and Debian, `.rpm` for Fedora, an AppImage for everything else, and an installer and a portable zip for Windows 10 and 11 (64-bit). See [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Building from source
 
@@ -51,6 +51,18 @@ Fedora: `sudo dnf install cmake gcc-c++ qt6-qtbase-devel pipewire-devel fftw-dev
 Arch: `sudo pacman -S cmake qt6-base pipewire fftw hamlib`
 
 The minimum versions are Qt 6.2, PipeWire 0.3.48 and Hamlib 4.4 (Ubuntu 22.04).
+
+Windows: build in an [MSYS2](https://www.msys2.org/) UCRT64 shell against the official Hamlib
+Windows build (`hamlib-w64-*.zip` from the [Hamlib releases](https://github.com/Hamlib/Hamlib/releases)):
+
+```sh
+pacman -S mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,fftw,qt6-base,qt6-multimedia,qt6-multimedia-wmf,qt6-tools} zip
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHAMLIB_ROOT=C:/path/to/hamlib-w64-4.6.5
+cmake --build build
+packaging/windows/package.sh build C:/path/to/hamlib-w64-4.6.5 dist   # self-contained folder + zip
+```
+
+The `.github/workflows/windows.yml` workflow does the same and also builds the Inno Setup installer.
 
 ## Command-line tool
 

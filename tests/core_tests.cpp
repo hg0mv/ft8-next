@@ -451,6 +451,18 @@ static void testUsbTopology()
     // Different buses.
     CHECK(sharedHubDepth(serial, comp) == -1);
     CHECK(!usbLocationFromSysfs("/sys/devices/pci0000:00/0000:00:1f.3/sound/card0").valid());
+
+    // Windows location paths: a CP2105 interface and a codec on the radio's own hub.
+    const auto wSer = usbLocationFromWindowsPath("PCIROOT(0)#PCI(1400)#USBROOT(0)#USB(2)#USB(1)#USBMI(0)");
+    const auto wCodec = usbLocationFromWindowsPath("PCIROOT(0)#PCI(1400)#USBROOT(0)#USB(2)#USB(2)");
+    const auto wCam = usbLocationFromWindowsPath("PCIROOT(0)#PCI(1400)#USBROOT(0)#USB(5)");
+    const auto wOther = usbLocationFromWindowsPath("PCIROOT(0)#PCI(0D00)#USBROOT(0)#USB(2)#USB(2)");
+    CHECK(wSer.valid() && wSer.ports == std::vector<int>({2, 1}));
+    CHECK(sharedHubDepth(wSer, wCodec) == 1);
+    CHECK(sharedHubDepth(wSer, wCam) == 0);
+    CHECK(sharedHubDepth(wSer, wOther) == -1);
+    CHECK(!usbLocationFromWindowsPath("ACPI(_SB_)#ACPI(PCI0)#ACPI(XHC_)#ACPI(RHUB)#ACPI(HS02)").valid());
+    CHECK(!usbLocationFromWindowsPath("PCIROOT(0)#PCI(1F03)").valid());
 }
 
 static void testGeo()

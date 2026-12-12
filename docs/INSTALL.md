@@ -12,6 +12,7 @@ Pick the one for your distribution:
 | Debian 12 (bookworm) | `ft8next_<version>_debian12_amd64.deb` | `sudo apt install ./ft8next_*_debian12_amd64.deb` |
 | Fedora 43 | `ft8next-<version>_fedora43.x86_64.rpm` | `sudo dnf install ./ft8next-*_fedora43.x86_64.rpm` |
 | Anything else (Arch, openSUSE, …) | `FT-8_Next-<version>-x86_64.AppImage` | see below |
+| Windows 10 / 11 (64-bit) | `FT8Next-<version>-windows-x64-setup.exe` or `FT8Next-<version>-windows-x64.zip` | see [Windows](#windows) |
 
 `apt` and `dnf` install the dependencies (Qt6, Hamlib, FFTW, PipeWire) for you.
 After that, the program shows up in the menu as "FT-8 Next". You can also start
@@ -33,7 +34,31 @@ installed. If the AppImage does not start because of a FUSE error, install
 FUSE 2 (`sudo apt install libfuse2`) or start it with
 `--appimage-extract-and-run`.
 
-## After the first start
+## Windows
+
+Run `FT8Next-<version>-windows-x64-setup.exe`. It installs for the current user or
+for everyone (it asks), and adds FT-8 Next to the Start menu. Windows SmartScreen
+may warn because the installer is not signed: click "More info", then "Run anyway".
+
+The zip is the portable version: unpack it anywhere and start `ft8next.exe`.
+Both contain everything needed (Qt, Hamlib); nothing else has to be installed.
+
+* **COM port:** Device Manager → Ports (COM & LPT) shows which COM number the
+  radio got. Radios with a Silicon Labs CP210x interface (Yaesu FT-891, FT-991A,
+  Icom IC-7300 …) need the CP210x driver if Windows did not install it.
+* **Sound card:** choose the radio's codec (e.g. "USB Audio CODEC") under
+  Settings → Audio, or press "Pair with the radio".
+* **Clock:** Windows synchronises its clock rarely. Click the Clock lamp to see
+  the measured offset; a dedicated NTP client (e.g. Meinberg NTP) keeps it within
+  FT8's tolerance.
+* **LoTW upload:** install [TQSL](https://www.arrl.org/tqsl-download). FT-8 Next
+  finds it in its usual folder.
+
+Settings are kept in the registry under `HKEY_CURRENT_USER\Software\ft8next`,
+the log and the upload queues in `%APPDATA%\ft8next\FT-8 Next`. Uninstall from
+Settings → Apps.
+
+## After the first start (Linux)
 
 * **Serial port access:** for CAT, your user must be in the `dialout` group
   (`uucp` on Fedora and Arch). Run `sudo usermod -aG dialout $USER`, then
@@ -49,7 +74,7 @@ FUSE 2 (`sudo apt install libfuse2`) or start it with
 * **LoTW upload:** install TQSL with `sudo apt install trustedqsl` (or
   `sudo dnf install trustedqsl` on Fedora).
 
-## Removing
+## Removing (Linux)
 
 Use `sudo apt remove ft8next` or `sudo dnf remove ft8next`. For the AppImage,
 delete the file. Settings stay in `~/.config/ft8next/`. The log and the upload
@@ -60,9 +85,9 @@ queues stay in `~/.local/share/ft8next/`.
 1. Raise the version in the `project(… VERSION …)` line of `CMakeLists.txt`.
 2. Push a `v*` tag, e.g. `git tag v0.2.0 && git push origin v0.2.0`.
 
-The tag starts the **Packages** workflow. It builds every package, installs
-each one on a clean system, starts it, and attaches the packages to a *draft*
-release. Publish the draft on GitHub.
+The tag starts the **Packages** workflow. It builds every package (the Windows
+installer and zip too), installs each one on a clean system, starts it, and
+attaches the packages to a *draft* release. Publish the draft on GitHub.
 
 To build locally with Docker:
 
