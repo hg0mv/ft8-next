@@ -42,6 +42,10 @@ if [ -d "$stage/multimedia" ]; then
     fi
 fi
 
+# PNG is built into Qt; the image format plugins (AVIF, HEIF, JPEG XL, SVG ...)
+# would only drag in their codec libraries.
+rm -rf "$stage/imageformats" "$stage/generic"
+
 # Everything else the binaries load from the MSYS2 prefix (libstdc++, ICU,
 # zstd, freetype, OpenSSL ...): repeat until nothing new turns up.
 prefix=$(cygpath -u "$MINGW_PREFIX")
@@ -70,12 +74,15 @@ find "$stage" -type f -printf '%s %P\n' | sort -rn | head -15 | awk '{printf "  
 
 # Every DLL must load from the folder alone (a missing one would only show up
 # as a loader error box on the user's machine).
-missing=$(cd "$stage" && PATH=/c/Windows/System32:/c/Windows ldd ft8next.exe 2>&1 | grep -iE 'not found|\?\?\?' || true)
+missing=$(cd "$stage" && PATH=/c/Windows/System32:/c/Windows /usr/bin/ldd ft8next.exe 2>&1 | grep -iE 'not found|\?\?\?' || true)
 if [ -n "$missing" ]; then
     echo "Missing DLLs:" >&2
     echo "$missing" >&2
     exit 1
 fi
+for f in "$stage"/avcodec*.dll; do
+    [ -e "$f" ] && echo "Note: FFmpeg is still in the package ($(basename "$f"))"
+done
 mkdir -p "$out"
 (cd "$out" && rm -f "FT8Next-$version-windows-x64.zip" && zip -qr9 "FT8Next-$version-windows-x64.zip" FT8Next)
 echo "$version" > "$out/version.txt"
