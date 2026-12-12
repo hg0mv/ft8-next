@@ -80,13 +80,33 @@ if [ -n "$missing" ]; then
     echo "$missing" >&2
     exit 1
 fi
-# Which file pulls in FFmpeg (direct imports), if anything does.
+# ldd can list libraries a process merely happened to load. Keep only the DLLs
+# that the program and its plugins actually import, directly or indirectly.
+declare -A keep=()
+queue=("$stage/ft8next.exe")
+while IFS= read -r f; do queue+=("$f"); done < <(find "$stage" -mindepth 2 -iname '*.dll')
+while [ ${#queue[@]} -gt 0 ]; do
+    f=${queue[0]}
+    queue=("${queue[@]:1}")
+    for name in $(objdump -p "$f" 2>/dev/null | sed -n 's/^\s*DLL Name: //p' | tr -d '\r'); do
+        lower=${name,,}
+        [ -n "${keep[$lower]:-}" ] && continue
+        local_file=$(find "$stage" -maxdepth 1 -iname "$name" | head -1)
+        [ -n "$local_file" ] || continue   # a Windows system DLL
+        keep[$lower]=1
+        queue+=("$local_file")
+    done
+done
+removed=0
 while IFS= read -r f; do
-    if objdump -p "$f" 2>/dev/null | grep -qiE 'DLL Name: (avcodec|avformat|avutil|swresample)'; then
-        echo "Note: ${f#$stage/} imports FFmpeg"
+    base=$(basename "$f")
+    if [ -z "${keep[${base,,}]:-}" ]; then
+        rm -f "$f"
+        removed=$((removed + 1))
     fi
-done < <(find "$stage" -iname '*.exe' -o -iname '*.dll')
-ls "$stage/multimedia" 2>/dev/null || true
+done < <(find "$stage" -maxdepth 1 -iname '*.dll')
+find "$stage" -type f -printf '%s %P\n' | sort -rn | head -8 | awk '{printf "  %6.1f MB  %s\n", $1/1048576, $2}'
+echo "Removed $removed DLLs nothing imports. Now $(find "$stage" -type f | wc -l) files, $(du -sh "$stage" | cut -f1)."
 mkdir -p "$out"
 (cd "$out" && rm -f "FT8Next-$version-windows-x64.zip" && zip -qr9 "FT8Next-$version-windows-x64.zip" FT8Next)
 echo "$version" > "$out/version.txt"
