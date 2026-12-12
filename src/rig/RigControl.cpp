@@ -2,16 +2,10 @@
 #include "RigControl.h"
 
 #include <cmath>
-#include <cstring>
 
-#include <fcntl.h>
-#include <sys/ioctl.h>
-#include <termios.h>
-#include <unistd.h>
-
-#include <QDir>
-#include <QFileInfo>
 #include <QRegularExpression>
+
+#include "platform/SerialLine.h"
 
 #include <hamlib/rig.h>
 
@@ -75,7 +69,7 @@ public slots:
         }
         // Model 0 with RTS/DTR PTT: use the "dummy" rig so we still get PTT.
         const rig_model_t model = settings_.model;
-        const bool serial = s.port.startsWith("/dev/");
+        const bool serial = isSerialPortName(s.port);
         QVector<int> rates;
         if (s.baud > 0 || !serial) {
             rates = {s.baud};
@@ -129,7 +123,7 @@ public slots:
             conf("serial_speed", QString::number(baud));
         if (fastFail)
             conf("retry", "0");
-        if (s.port.startsWith("/dev/")) {
+        if (isSerialPortName(s.port)) {
             if (s.dataBits > 0)
                 conf("data_bits", QString::number(s.dataBits));
             if (s.stopBits > 0)
@@ -174,10 +168,9 @@ public slots:
     {
         poll_.stop();
         meter_.stop();
-        if (pttFd_ >= 0) {
-            setLine(pttBit_, false);
-            ::close(pttFd_);
-            pttFd_ = -1;
+        if (pttLine_.isOpen()) {
+            pttLine_.set(pttBit_, false);
+            pttLine_.close();
             if (!rig_)
                 emit status(false, tr("Rig lezárva"));
         }
@@ -207,9 +200,9 @@ public slots:
             emit ptt(on);
             return;
         }
-        if (pttFd_ >= 0) {
-            if (!setLine(pttBit_, on)) {
-                emit status(true, tr("PTT hiba: %1").arg(QString::fromLocal8Bit(std::strerror(errno))));
+        if (pttLine_.isOpen()) {
+            if (!pttLine_.set(pttBit_, on)) {
+                emit status(true, tr("PTT hiba: %1").arg(pttLine_.lastError()));
                 if (on) {
                     emit ptt(false);
                     return;
@@ -278,40 +271,32 @@ private:
     void openSerialPtt(bool announce)
     {
         const QString path = settings_.pttPort.isEmpty() ? settings_.port : settings_.pttPort;
-        if (!path.startsWith("/dev/")) {
+        if (!isSerialPortName(path)) {
             emit status(rig_ != nullptr, tr("Soros PTT-hez válassz portot."));
             return;
         }
-        const int fd = ::open(path.toLocal8Bit().constData(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
-        if (fd < 0) {
-            emit status(rig_ != nullptr, tr("A PTT port nem nyitható meg (%1): %2")
-                                   .arg(path, QString::fromLocal8Bit(std::strerror(errno))));
+        if (!pttLine_.open(path)) {
+            emit status(rig_ != nullptr, tr("A PTT port nem nyitható meg (%1): %2").arg(path, pttLine_.lastError()));
             return;
         }
-        pttFd_ = fd;
         const bool rts = settings_.pttMethod == "RTS";
-        pttBit_ = rts ? TIOCM_RTS : TIOCM_DTR;
-        // Opening a tty raises both lines: drop the PTT line at once so the rig does not key up.
-        setLine(pttBit_, false);
+        pttBit_ = rts ? SerialLine::Rts : SerialLine::Dtr;
+        // Opening a port can raise both lines: drop the PTT line at once so the rig does not key up.
+        pttLine_.set(pttBit_, false);
         // The other line can power the interface ("Keep on"), or be held low.
-        const int otherBit = rts ? TIOCM_DTR : TIOCM_RTS;
+        const SerialLine::Line otherLine = rts ? SerialLine::Dtr : SerialLine::Rts;
         const QString other = rts ? settings_.dtrState : settings_.rtsState;
         if (other == "ON")
-            setLine(otherBit, true);
+            pttLine_.set(otherLine, true);
         else if (other == "OFF")
-            setLine(otherBit, false);
+            pttLine_.set(otherLine, false);
         if (announce)
-            emit status(true, tr("Soros PTT: %1 (%2 vonal), CAT nélkül").arg(QFileInfo(path).fileName(), settings_.pttMethod));
+            emit status(true, tr("Soros PTT: %1 (%2 vonal), CAT nélkül").arg(serialPortShortName(path), settings_.pttMethod));
     }
 
-    bool setLine(int bit, bool on)
-    {
-        return pttFd_ >= 0 && ::ioctl(pttFd_, on ? TIOCMBIS : TIOCMBIC, &bit) == 0;
-    }
-
-    int pttFd_ = -1;
+    SerialLine pttLine_;
     bool ownPtt_ = false;
-    int pttBit_ = TIOCM_RTS;
+    SerialLine::Line pttBit_ = SerialLine::Rts;
 
 signals:
     void status(bool open, const QString& message);
@@ -452,26 +437,7 @@ QVector<RigModel> RigControl::models()
 
 QVector<SerialPortInfo> RigControl::serialPorts()
 {
-    QVector<SerialPortInfo> out;
-    QDir byId("/dev/serial/by-id");
-    for (const QFileInfo& fi : byId.entryInfoList(QDir::System | QDir::Files | QDir::NoDotAndDotDot)) {
-        SerialPortInfo p;
-        p.stablePath = fi.absoluteFilePath();
-        p.devicePath = fi.symLinkTarget();
-        QString label = fi.fileName();
-        label.remove(QRegularExpression("^usb-"));
-        p.label = QString("%1  (%2)").arg(label, QFileInfo(p.devicePath).fileName());
-        out.push_back(p);
-    }
-    // Ports without a by-id entry (built-in UARTs, Bluetooth, ...)
-    QDir dev("/dev");
-    for (const QFileInfo& fi : dev.entryInfoList({"ttyUSB*", "ttyACM*", "ttyS[0-3]", "rfcomm*"}, QDir::System)) {
-        const QString path = fi.absoluteFilePath();
-        const bool covered = std::any_of(out.begin(), out.end(), [&](const SerialPortInfo& p) { return p.devicePath == path; });
-        if (!covered)
-            out.push_back({path, path, path});
-    }
-    return out;
+    return listSerialPorts();
 }
 
 #include "RigControl.moc"

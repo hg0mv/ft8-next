@@ -17,12 +17,12 @@ class QLabel;
 class QProgressBar;
 class QPushButton;
 class QSlider;
-class PipeWireAudio;
+class AudioEngine;
 
 class TxLevelWizard : public QDialog {
     Q_OBJECT
 public:
-    TxLevelWizard(PipeWireAudio* audio, RigControl* rig, double txFreqHz, double currentDb, QWidget* parent = nullptr);
+    TxLevelWizard(AudioEngine* audio, RigControl* rig, double txFreqHz, double currentDb, QWidget* parent = nullptr);
     ~TxLevelWizard() override;
 
     double levelDb() const;
@@ -42,7 +42,7 @@ private:
     void updateLevelLabel();
     void fitLabels();
 
-    PipeWireAudio* audio_;
+    AudioEngine* audio_;
     RigControl* rig_;
     double txFreq_;
 

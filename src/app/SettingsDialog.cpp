@@ -2,9 +2,10 @@
 #include "SettingsDialog.h"
 #include "QslUploader.h"
 #include "Translator.h"
-#include "audio/PipeWireAudio.h"
+#include "audio/AudioEngine.h"
 #include "rig/RigControl.h"
 #include "core/usbtopo.hpp"
+#include "platform/SerialLine.h"
 
 #include <QFileInfo>
 
@@ -43,7 +44,7 @@ QComboBox* makeCombo()
 
 } // namespace
 
-SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, RigControl* rig, QWidget* parent)
+SettingsDialog::SettingsDialog(const AppSettings& s, AudioEngine* audio, RigControl* rig, QWidget* parent)
     : QDialog(parent), s_(s), audio_(audio), rig_(rig)
 {
     setWindowTitle(tr("Beállítások"));
@@ -87,9 +88,15 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, RigCo
     pairLabel_ = new QLabel;
     pairLabel_->setWordWrap(true);
     auf->addRow(pairLabel_);
+#ifdef Q_OS_WIN
+    auto* note = new QLabel(tr("Az eszközöket a Windows hangrendszerének stabil azonosítója jelöli, így újraindítás "
+                               "vagy USB újracsatlakoztatás után is ugyanazt találjuk meg (ugyanabba az USB aljzatba "
+                               "dugva). Új eszköz bedugásakor a lista magától frissül."));
+#else
     auto* note = new QLabel(tr("Az eszközöket a PipeWire stabil neve azonosítja, így újraindítás vagy USB "
                                "újracsatlakoztatás után is ugyanazt találjuk meg. Új eszköz bedugásakor a lista "
                                "magától frissül."));
+#endif
     note->setWordWrap(true);
     auf->addRow(note);
     if (audio_ && !audio_->isConnected()) {
@@ -100,7 +107,7 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, RigCo
     }
     fillAudio();
     if (audio_)
-        connect(audio_, &PipeWireAudio::devicesChanged, this, &SettingsDialog::fillAudio);
+        connect(audio_, &AudioEngine::devicesChanged, this, &SettingsDialog::fillAudio);
     tabs->addTab(scrollable(au), tr("Hang"));
 
     // Radio
@@ -132,11 +139,19 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, RigCo
     rgf->addRow(tr("CAT port:"), port_);
     connect(port_, &QComboBox::currentIndexChanged, this, [this] { pairAudio(true); });
     rgf->addRow(QString(), refresh);
+#ifdef Q_OS_WIN
+    auto* pnote = new QLabel(tr("A COM port számát a Windows az eszközhöz rendeli, így újraindítás után is ugyanaz "
+                                "marad (Eszközkezelő → Portok (COM és LPT)). rigctld használatához válaszd a "
+                                "„Hamlib NET rigctl” típust és add meg: localhost:4532. A sebességnek egyeznie kell a rádió CAT "
+                                "menüjében beállítottal (pl. FT-897: 019 CAT RATE); automatikus módban a program "
+                                "végigpróbálja a lehetséges értékeket."));
+#else
     auto* pnote = new QLabel(tr("A /dev/serial/by-id útvonal a rádió USB-azonosítóját tartalmazza, ezért nem "
                                 "„vándorol” újraindításkor, mint a /dev/ttyUSB0. rigctld használatához válaszd a "
                                 "„Hamlib NET rigctl” típust és add meg: localhost:4532. A sebességnek egyeznie kell a rádió CAT "
                                 "menüjében beállítottal (pl. FT-897: 019 CAT RATE); automatikus módban a program "
                                 "végigpróbálja a lehetséges értékeket."));
+#endif
     pnote->setWordWrap(true);
     rgf->addRow(pnote);
     baud_ = makeCombo();
@@ -281,8 +296,8 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, RigCo
     // Serial-only fields make no sense for rigctld (host:port); lines used for PTT or handshake are taken.
     // Without CAT only the PTT port and its other line ("keep on") matter.
     auto updateEnabled = [this] {
-        const bool serial = port_->currentText().trimmed().startsWith("/dev/") ||
-                            port_->currentData().toString().startsWith("/dev/");
+        const bool serial = isSerialPortName(port_->currentText().trimmed()) ||
+                            isSerialPortName(port_->currentData().toString());
         const bool cat = catOn_->isChecked();
         const QString ptt = ptt_->currentData().toString();
         for (QWidget* w : std::initializer_list<QWidget*>{rigModel_, baud_, writeDelay_, civ_, pollMs_, modeCtl_})
@@ -290,8 +305,8 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, RigCo
         for (QWidget* w : std::initializer_list<QWidget*>{dataBits_, stopBits_, parity_, handshake_})
             w->setEnabled(cat && serial);
         const bool linePtt = ptt == "RTS" || ptt == "DTR";
-        const bool pttSerial = linePtt && (pttPort_->currentText().trimmed().startsWith("/dev/") ||
-                                           pttPort_->currentData().toString().startsWith("/dev/"));
+        const bool pttSerial = linePtt && (isSerialPortName(pttPort_->currentText().trimmed()) ||
+                                           isSerialPortName(pttPort_->currentData().toString()));
         dtr_->setEnabled(cat ? serial || pttSerial : linePtt);
         rts_->setEnabled(cat ? serial || pttSerial : linePtt);
         const bool samePort = !cat || pttPort_->currentText().trimmed().isEmpty();
@@ -442,9 +457,15 @@ SettingsDialog::SettingsDialog(const AppSettings& s, PipeWireAudio* audio, RigCo
     upf->addRow(tr("TQSL állomáshely:"), lotwLoc_);
     tqslPath_ = new QLineEdit(s.qsl.tqslPath);
     upf->addRow(tr("TQSL program:"), tqslPath_);
+#ifdef Q_OS_WIN
+    auto* lotwNote = new QLabel(tr("A feltöltést a TQSL program végzi (arrl.org/tqsl-download), a te "
+                                   "tanúsítványoddal. Az állomáshelyet a TQSL-ben kell egyszer létrehozni; "
+                                   "minden naplózott QSO után magától aláírja és feltölti."));
+#else
     auto* lotwNote = new QLabel(tr("A feltöltést a TQSL program végzi (sudo apt install trustedqsl), a te "
                                    "tanúsítványoddal. Az állomáshelyet a TQSL-ben kell egyszer létrehozni; "
                                    "minden naplózott QSO után magától aláírja és feltölti."));
+#endif
     lotwNote->setWordWrap(true);
     upf->addRow(lotwNote);
     qrzOn_ = new QCheckBox(tr("QSO-k feltöltése a QRZ.com naplóba"));
@@ -514,27 +535,11 @@ QString SettingsDialog::currentCatPort() const
                                                                                            : data;
 }
 
-static ft8::UsbLocation serialLocation(const QString& port)
-{
-    // /dev/serial/by-id/... -> /dev/ttyUSB0 -> /sys/class/tty/ttyUSB0/device -> real sysfs path
-    const QString dev = QFileInfo(port).canonicalFilePath();
-    if (dev.isEmpty())
-        return {};
-    const QString sys = QFileInfo("/sys/class/tty/" + QFileInfo(dev).fileName() + "/device").canonicalFilePath();
-    return ft8::usbLocationFromSysfs(sys.toStdString());
-}
-
-static ft8::UsbLocation cardLocation(int card)
-{
-    const QString sys = QFileInfo(QString("/sys/class/sound/card%1/device").arg(card)).canonicalFilePath();
-    return ft8::usbLocationFromSysfs(sys.toStdString());
-}
-
 void SettingsDialog::pairAudio(bool onlyIfDefault)
 {
     if (!audio_ || !pairLabel_)
         return;
-    const auto rig = serialLocation(currentCatPort());
+    const auto rig = usbLocationOfSerialPort(currentCatPort());
     if (!rig.valid()) {
         if (!onlyIfDefault)
             pairLabel_->setText(tr("A CAT port nem USB-eszköz (vagy nincs kiválasztva), így nincs mihez párosítani."));
@@ -544,9 +549,10 @@ void SettingsDialog::pairAudio(bool onlyIfDefault)
     QString inName, outName, inDesc, outDesc;
     int inDepth = 0, outDepth = 0;
     for (const auto& d : audio_->devices()) {
-        if (d.alsaCard < 0)
+        const auto loc = usbLocationOfAudioDevice(d);
+        if (!loc.valid())
             continue;
-        const int depth = ft8::sharedHubDepth(rig, cardLocation(d.alsaCard));
+        const int depth = ft8::sharedHubDepth(rig, loc);
         if (d.isSource && depth > inDepth) {
             inDepth = depth;
             inName = d.name;

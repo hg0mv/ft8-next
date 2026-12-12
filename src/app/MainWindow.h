@@ -32,7 +32,7 @@ class QCheckBox;
 class QTableView;
 class QRadioButton;
 class WaterfallWidget;
-class PipeWireAudio;
+class AudioEngine;
 class RigControl;
 class WsjtxUdp;
 class TimeSync;
@@ -101,7 +101,7 @@ private:
     ft8::WorkedIndex worked_;
     QHash<QString, qint64> notified_;   // call -> last desktop notification (ms)
 
-    PipeWireAudio* audio_ = nullptr;
+    AudioEngine* audio_ = nullptr;
     RigControl* rig_ = nullptr;
     WsjtxUdp* udp_ = nullptr;
     class PskReporter* psk_ = nullptr;

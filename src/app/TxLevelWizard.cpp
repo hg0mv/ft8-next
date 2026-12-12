@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "TxLevelWizard.h"
 
-#include "audio/PipeWireAudio.h"
+#include "audio/AudioEngine.h"
 
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -23,7 +23,7 @@ constexpr int kMaxCarrierMs = 45000;
 QString fmtDb(double db) { return QString::asprintf("%.1f dB", db); }
 } // namespace
 
-TxLevelWizard::TxLevelWizard(PipeWireAudio* audio, RigControl* rig, double txFreqHz, double currentDb, QWidget* parent)
+TxLevelWizard::TxLevelWizard(AudioEngine* audio, RigControl* rig, double txFreqHz, double currentDb, QWidget* parent)
     : QDialog(parent), audio_(audio), rig_(rig), txFreq_(txFreqHz)
 {
     setWindowTitle(tr("TX szint varázsló"));

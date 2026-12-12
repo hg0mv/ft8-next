@@ -7,7 +7,7 @@ class QComboBox;
 class QLineEdit;
 class QSpinBox;
 class QCheckBox;
-class PipeWireAudio;
+class AudioEngine;
 class RigControl;
 class QPushButton;
 class QLabel;
@@ -18,7 +18,7 @@ class SettingsDialog : public QDialog {
 public:
     // rig (optional) is used by the CAT and PTT test buttons; it is reopened with the
     // settings on the screen, so the caller should reopen it if the dialog is cancelled.
-    SettingsDialog(const AppSettings& s, PipeWireAudio* audio, RigControl* rig = nullptr, QWidget* parent = nullptr);
+    SettingsDialog(const AppSettings& s, AudioEngine* audio, RigControl* rig = nullptr, QWidget* parent = nullptr);
     ~SettingsDialog() override;
     AppSettings result() const;
     bool rigTested() const { return rigTested_; }
@@ -34,7 +34,7 @@ private:
     QWidget* scrollable(QWidget* page);
 
     AppSettings s_;
-    PipeWireAudio* audio_;
+    AudioEngine* audio_;
     RigControl* rig_ = nullptr;
     bool rigTested_ = false;
     QComboBox *dataBits_, *stopBits_, *parity_, *handshake_, *dtr_, *rts_, *modeCtl_;

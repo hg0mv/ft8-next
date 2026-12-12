@@ -1,6 +1,7 @@
 name: Packages
 
-# Builds .deb, .rpm and AppImage packages. On a tag like v0.2.0 they are
+# Builds .deb, .rpm and AppImage packages (and, for a release, the Windows zip
+# and installer through windows.yml). On a tag like v0.2.0 they are
 # attached to a GitHub release; otherwise they are kept as workflow artifacts.
 on:
   push:
@@ -50,9 +51,13 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  windows:
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/windows.yml
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -60,6 +65,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: ft8next-*
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:

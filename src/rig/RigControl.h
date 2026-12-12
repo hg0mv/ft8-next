@@ -10,16 +10,13 @@
 #include <QVector>
 #include <QtNumeric>
 
+#include "platform/Devices.h"
+
 struct RigModel {
     int id = 0;
     QString name;   // "Icom IC-7300"
 };
 
-struct SerialPortInfo {
-    QString stablePath;   // /dev/serial/by-id/... (survives reboots and re-plugging)
-    QString devicePath;   // /dev/ttyUSB0 it currently points to
-    QString label;
-};
 
 struct RigSettings {
     int model = 0;               // 0 = no rig control

@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -109,9 +110,28 @@ void QslUploader::submit(const QString& rec)
     }
 }
 
+// "tqsl" is on the PATH on Linux; on Windows the installer does not add it there.
+static QString resolveTqsl(const QString& setting)
+{
+#ifdef Q_OS_WIN
+    if (setting == "tqsl" && QStandardPaths::findExecutable("tqsl").isEmpty()) {
+        for (const QString& env : {QStringLiteral("ProgramFiles(x86)"), QStringLiteral("ProgramFiles")}) {
+            const QString p = QDir(qEnvironmentVariable(env.toUtf8().constData())).filePath("TrustedQSL/tqsl.exe");
+            if (!qEnvironmentVariableIsEmpty(env.toUtf8().constData()) && QFileInfo::exists(p))
+                return p;
+        }
+    }
+#endif
+    return setting;
+}
+
 QStringList QslUploader::tqslLocations()
 {
+#ifdef Q_OS_WIN
+    QFile f(QDir(qEnvironmentVariable("APPDATA")).filePath("TrustedQSL/station_data"));
+#else
     QFile f(QDir::home().filePath(".tqsl/station_data"));
+#endif
     QStringList out;
     if (!f.open(QIODevice::ReadOnly))
         return out;
@@ -181,12 +201,16 @@ void QslUploader::flushLotw()
         file->deleteLater();
         appendQueue(kLotwQueue, lotwInFlight_);
         lotwInFlight_.clear();
+#ifdef Q_OS_WIN
+        emit statusChanged(tr("LoTW: a TQSL program nem található (%1). Telepítsd: https://www.arrl.org/tqsl-download")
+#else
         emit statusChanged(tr("LoTW: a TQSL program nem található (%1). Telepítsd: sudo apt install trustedqsl")
+#endif
                                .arg(s_.tqslPath),
                            true);
     });
     emit statusChanged(tr("LoTW: feltöltés…"), false);
-    tqsl_->start(s_.tqslPath, args);
+    tqsl_->start(resolveTqsl(s_.tqslPath), args);
 }
 
 void QslUploader::flushQrz()

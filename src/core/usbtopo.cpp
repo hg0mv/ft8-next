@@ -2,6 +2,7 @@
 #include "core/usbtopo.hpp"
 
 #include <cctype>
+#include <functional>
 #include <sstream>
 
 namespace ft8 {
@@ -45,6 +46,36 @@ UsbLocation usbLocationFromSysfs(const std::string& path)
             best = l;
     }
     return best;
+}
+
+UsbLocation usbLocationFromWindowsPath(const std::string& path)
+{
+    UsbLocation loc;
+    std::string controller;   // everything up to and including USBROOT(n)
+    std::stringstream ss(path);
+    std::string comp;
+    bool inUsb = false;
+    while (std::getline(ss, comp, '#')) {
+        if (!inUsb) {
+            controller += comp + "#";
+            if (comp.rfind("USBROOT(", 0) == 0)
+                inUsb = true;
+            continue;
+        }
+        if (comp.rfind("USB(", 0) != 0 || comp.size() < 6 || comp.back() != ')')
+            break;   // USBMI(n): an interface of the device, the location is complete
+        const std::string num = comp.substr(4, comp.size() - 5);
+        if (num.empty() || num.size() > 4)
+            return {};
+        for (char ch : num)
+            if (!std::isdigit(static_cast<unsigned char>(ch)))
+                return {};
+        loc.ports.push_back(std::stoi(num));
+    }
+    if (!inUsb || loc.ports.empty())
+        return {};
+    loc.bus = static_cast<int>(std::hash<std::string>{}(controller) & 0x7fffffff);
+    return loc;
 }
 
 int sharedHubDepth(const UsbLocation& a, const UsbLocation& b)
