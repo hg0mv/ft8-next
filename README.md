@@ -1,6 +1,6 @@
 # FT-8 Next
 
-Native FT8 and FT4 program for Linux, written in C++20 with Qt6, PipeWire and Hamlib. Licensed under GPLv3.
+Native FT8 and FT4 program for Linux and Windows, written in C++20 with Qt6, PipeWire and Hamlib. Licensed under GPLv3.
 
 > **Status:** early pre-release (0.1). Tested on air with a Yaesu FT-891 so far.
 > Reports from other radios are welcome.
