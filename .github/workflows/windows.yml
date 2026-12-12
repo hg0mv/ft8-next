@@ -17,6 +17,7 @@ env:
 jobs:
   windows:
     runs-on: windows-2022
+    timeout-minutes: 40
     defaults:
       run:
         shell: msys2 {0}
@@ -66,17 +67,22 @@ jobs:
         shell: pwsh
         run: |
           $env:PATH = "C:\Windows\System32;C:\Windows"
-          $env:QT_QPA_PLATFORM = "offscreen"
           $env:QT_COMMAND_LINE_PARSER_NO_GUI_MESSAGE_BOXES = "1"
           $exe = "$PWD\dist\FT8Next\ft8next.exe"
-          $p = Start-Process -FilePath $exe -ArgumentList "--version" -Wait -PassThru -NoNewWindow `
-               -RedirectStandardOutput version.txt -RedirectStandardError version-err.txt
-          Get-Content version.txt, version-err.txt
-          if ($p.ExitCode -ne 0) { throw "ft8next --version failed: $($p.ExitCode)" }
-          $p = Start-Process -FilePath $exe -ArgumentList "--screenshot", "$PWD\dist\windows-screenshot.png" -Wait -PassThru `
-               -NoNewWindow -RedirectStandardOutput run.txt -RedirectStandardError run-err.txt
-          Get-Content run.txt, run-err.txt
-          if ($p.ExitCode -ne 0) { throw "ft8next failed to start: $($p.ExitCode)" }
+          # A GUI program can stop on an error box nobody clicks: never wait for ever.
+          function Invoke-App([string[]]$arguments, [string]$name, [int]$seconds) {
+            $p = Start-Process -FilePath $exe -ArgumentList $arguments -PassThru -NoNewWindow `
+                 -RedirectStandardOutput "$name.txt" -RedirectStandardError "$name-err.txt"
+            $null = $p.Handle
+            $done = $p.WaitForExit($seconds * 1000)
+            if (-not $done) { Stop-Process -Id $p.Id -Force }
+            Get-Content "$name.txt", "$name-err.txt"
+            if (-not $done) { throw "ft8next $arguments did not finish in $seconds s" }
+            if ($p.ExitCode -ne 0) { throw "ft8next $arguments exited with $($p.ExitCode)" }
+          }
+          Invoke-App @("--version") "version" 60
+          $env:FT8NEXT_SCREENSHOT_DELAY_MS = "5000"
+          Invoke-App @("--screenshot", "$PWD\dist\windows-screenshot.png") "run" 120
           if (-not (Test-Path dist\windows-screenshot.png)) { throw "no screenshot" }
       - uses: actions/upload-artifact@v4
         with:
@@ -86,6 +92,7 @@ jobs:
             dist/*-setup.exe
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: windows-screenshot
           path: dist/windows-screenshot.png
