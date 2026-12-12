@@ -11,11 +11,11 @@
 class QMediaDevices;
 class QtAudioIo;
 
-class QtAudio : public AudioEngine {
+class QtAudioEngine : public AudioEngine {
     Q_OBJECT
 public:
-    explicit QtAudio(QObject* parent = nullptr);
-    ~QtAudio() override;
+    explicit QtAudioEngine(QObject* parent = nullptr);
+    ~QtAudioEngine() override;
 
     QVector<AudioDevice> devices() const override;
     void startCapture(const QString& name) override;

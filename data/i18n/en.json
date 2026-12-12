@@ -399,7 +399,6 @@
  "WAV fájlok (*.wav)": "WAV files (*.wav)",
  "WAV fájlok dekódolása": "Decode WAV files",
  "WSJT-X kompatibilis UDP üzenetek küldése": "Send WSJT-X compatible UDP messages",
- "alulcsordulás": "underrun",
  "az eszköz nem nyitható meg": "the device cannot be opened",
  "az eszköz nem érhető el": "the device is not available",
  "az imént": "just now",

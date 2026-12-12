@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "QtAudio.h"
+#include "QtAudioEngine.h"
 
 #include <QAudioDevice>
 #include <QAudioFormat>
@@ -109,7 +109,7 @@ QAudioFormat chooseFormat(const QAudioDevice& dev, int rate)
 // Receives captured bytes from QAudioSource (push mode) and feeds the ring buffer.
 class QtCaptureDevice : public QIODevice {
 public:
-    QtCaptureDevice(QtAudio* engine, const QAudioFormat& f, QObject* parent)
+    QtCaptureDevice(QtAudioEngine* engine, const QAudioFormat& f, QObject* parent)
         : QIODevice(parent), engine_(engine), format_(f)
     {
         open(QIODevice::WriteOnly);
@@ -120,7 +120,7 @@ protected:
     qint64 readData(char*, qint64) override { return -1; }
     qint64 writeData(const char* data, qint64 len) override
     {
-        const double now = QtAudio::nowUtcMs();
+        const double now = QtAudioEngine::nowUtcMs();
         pending_.insert(pending_.end(), data, data + len);
         const int bpf = format_.bytesPerFrame();
         if (bpf <= 0)
@@ -137,7 +137,7 @@ protected:
     }
 
 private:
-    QtAudio* engine_;
+    QtAudioEngine* engine_;
     QAudioFormat format_;
     std::vector<char> pending_;
     std::vector<float> mono_;
@@ -147,7 +147,7 @@ private:
 // keeps running between transmissions, so starting one has no device latency.
 class QtPlaybackDevice : public QIODevice {
 public:
-    QtPlaybackDevice(QtAudio* engine, const QAudioFormat& f, QObject* parent)
+    QtPlaybackDevice(QtAudioEngine* engine, const QAudioFormat& f, QObject* parent)
         : QIODevice(parent), engine_(engine), format_(f)
     {
         open(QIODevice::ReadOnly);
@@ -173,7 +173,7 @@ protected:
     }
 
 private:
-    QtAudio* engine_;
+    QtAudioEngine* engine_;
     QAudioFormat format_;
     std::vector<float> buf_;
 };
@@ -182,7 +182,7 @@ private:
 class QtAudioIo : public QObject {
     Q_OBJECT
 public:
-    explicit QtAudioIo(QtAudio* engine) : engine_(engine) {}
+    explicit QtAudioIo(QtAudioEngine* engine) : engine_(engine) {}
     ~QtAudioIo() override { stopAll(); }
 
 public slots:
@@ -226,7 +226,7 @@ public slots:
         sink_->setBufferSize(f.bytesPerFrame() * f.sampleRate() / 10);   // 100 ms: short TX latency
         playDev_ = new QtPlaybackDevice(engine_, f, this);
         connect(sink_, &QAudioSink::stateChanged, this, [this, desc = dev.description()](QAudio::State) {
-            if (sink_ && sink_->error() != QAudio::NoError && sink_->error() != QAudio::UnderrunError)
+            if (sink_ && sink_->error() != QAudio::NoError)
                 report(QObject::tr("Hangkimenet hiba (%1): %2").arg(desc, errorText(sink_->error())), true);
         });
         sink_->start(playDev_);
@@ -270,7 +270,6 @@ private:
         switch (e) {
         case QAudio::OpenError: return QObject::tr("az eszköz nem nyitható meg");
         case QAudio::IOError: return QObject::tr("írási/olvasási hiba");
-        case QAudio::UnderrunError: return QObject::tr("alulcsordulás");
         case QAudio::FatalError: return QObject::tr("az eszköz nem érhető el");
         default: return QString::number(static_cast<int>(e));
         }
@@ -278,7 +277,7 @@ private:
 
     void report(const QString& msg, bool isError)
     {
-        QtAudio* e = engine_;
+        QtAudioEngine* e = engine_;
         QMetaObject::invokeMethod(e, [e, msg, isError] {
             if (isError)
                 emit e->error(msg);
@@ -287,14 +286,14 @@ private:
         }, Qt::QueuedConnection);
     }
 
-    QtAudio* engine_;
+    QtAudioEngine* engine_;
     QAudioSource* source_ = nullptr;
     QAudioSink* sink_ = nullptr;
     QtCaptureDevice* capDev_ = nullptr;
     QtPlaybackDevice* playDev_ = nullptr;
 };
 
-QtAudio::QtAudio(QObject* parent) : AudioEngine(parent)
+QtAudioEngine::QtAudioEngine(QObject* parent) : AudioEngine(parent)
 {
     media_ = new QMediaDevices(this);
     connect(media_, &QMediaDevices::audioInputsChanged, this, &AudioEngine::devicesChanged);
@@ -311,14 +310,14 @@ QtAudio::QtAudio(QObject* parent) : AudioEngine(parent)
     QMetaObject::invokeMethod(this, "devicesChanged", Qt::QueuedConnection);
 }
 
-QtAudio::~QtAudio()
+QtAudioEngine::~QtAudioEngine()
 {
     QMetaObject::invokeMethod(io_, "stopAll", Qt::BlockingQueuedConnection);
     thread_.quit();
     thread_.wait();
 }
 
-QVector<AudioDevice> QtAudio::devices() const
+QVector<AudioDevice> QtAudioEngine::devices() const
 {
     QVector<AudioDevice> out;
     uint32_t n = 0;
@@ -338,14 +337,14 @@ QVector<AudioDevice> QtAudio::devices() const
     return out;
 }
 
-void QtAudio::startCapture(const QString& name)
+void QtAudioEngine::startCapture(const QString& name)
 {
     QMetaObject::invokeMethod(io_, "startCapture", Qt::QueuedConnection, Q_ARG(QString, name));
 }
 
-void QtAudio::startPlayback(const QString& name)
+void QtAudioEngine::startPlayback(const QString& name)
 {
     QMetaObject::invokeMethod(io_, "startPlayback", Qt::QueuedConnection, Q_ARG(QString, name));
 }
 
-#include "QtAudio.moc"
+#include "QtAudioEngine.moc"

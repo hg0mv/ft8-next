@@ -4,7 +4,7 @@
 #if defined(FT8NEXT_AUDIO_PIPEWIRE)
 #include "PipeWireAudio.h"
 #elif defined(FT8NEXT_AUDIO_QT)
-#include "QtAudio.h"
+#include "QtAudioEngine.h"
 #else
 #error "No audio backend selected (FT8NEXT_AUDIO_PIPEWIRE or FT8NEXT_AUDIO_QT)"
 #endif
@@ -100,7 +100,7 @@ AudioEngine* AudioEngine::create(QObject* parent)
 #if defined(FT8NEXT_AUDIO_PIPEWIRE)
     return new PipeWireAudio(parent);
 #else
-    return new QtAudio(parent);
+    return new QtAudioEngine(parent);
 #endif
 }
 
