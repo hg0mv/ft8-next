@@ -86,9 +86,8 @@ queues stay in `~/.local/share/ft8next/`.
 2. Push a `v*` tag, e.g. `git tag v0.2.0 && git push origin v0.2.0`.
 
 The tag starts the **Packages** workflow. It builds every package (the Windows
-installer and zip too), installs
-each one on a clean system, starts it, and attaches the packages to a *draft*
-release. Publish the draft on GitHub.
+installer and zip too), installs each one on a clean system, starts it, and
+attaches the packages to a *draft* release. Publish the draft on GitHub.
 
 To build locally with Docker:
 
