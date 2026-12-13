@@ -36,6 +36,34 @@ private:
     State state_ = State::Off;
 };
 
+// A small painted status pictogram for the front panel, in place of a captioned lamp.
+// Clock: an analogue clock face; Speaker: a loudspeaker (sound waves when it works);
+// Tower: a lattice mast (red with radio waves while transmitting); Cat: a sitting cat
+// whose tail is up while CAT is connected and down when it is not.
+// The same states as Lamp; Off draws the pictogram unlit.
+class StatusIcon : public QWidget {
+public:
+    enum class Kind { Clock, Speaker, Tower, Cat };
+    using State = Lamp::State;
+    explicit StatusIcon(Kind kind, QWidget* parent = nullptr);
+    void setState(State s);
+    State state() const { return state_; }
+    QSize sizeHint() const override { return {40, 32}; }
+    QSize minimumSizeHint() const override { return sizeHint(); }
+    void setOnClick(std::function<void()> f);
+    // Paints the pictogram into a 32x26 logical box (used by the widget and for previews).
+    static void paintIcon(QPainter& p, Kind kind, State state);
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+    void mouseReleaseEvent(QMouseEvent* e) override;
+
+private:
+    Kind kind_;
+    State state_ = State::Off;
+    std::function<void()> onClick_;
+};
+
 // A row of LED segments, e.g. for the input level: value in [0,1].
 class SegmentMeter : public QWidget {
 public:
