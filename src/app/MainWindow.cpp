@@ -186,7 +186,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
         rigLabel_->setText(rigLabel_->fontMetrics().elidedText(msg, Qt::ElideRight, rigLabel_->maximumWidth()));
         setStyleState(rigLabel_, "state", open ? "ok" : (settings_.rig.inUse() ? "bad" : ""));
         lampCat_->setState(open ? Lamp::State::Ok : (settings_.rig.inUse() ? Lamp::State::Bad : Lamp::State::Off));
-        lampCat_->setToolTip(msg);
+        lampCat_->setToolTip(tr("CAT: %1").arg(msg));
     });
     connect(rig_, &RigControl::frequencyChanged, this, [this](double hz) { setDialFrequency(hz, false); });
     connect(udp_, &WsjtxUdp::replyRequested, this, [this](const QString& msg, int snr, quint32 df) {
@@ -385,16 +385,23 @@ void MainWindow::buildUi()
     lampG->setContentsMargins(16, 8, 16, 8);
     lampG->setHorizontalSpacing(18);
     lampG->setVerticalSpacing(5);
-    lampCat_ = new Lamp(tr("CAT"));
-    lampAudio_ = new Lamp(tr("Hang"));
-    lampClock_ = new Lamp(tr("Óra"));
-    lampTx_ = new Lamp(tr("Adás"));
+    lampClock_ = new StatusIcon(StatusIcon::Kind::Clock);
+    lampAudio_ = new StatusIcon(StatusIcon::Kind::Speaker);
+    lampTx_ = new StatusIcon(StatusIcon::Kind::Tower);
+    lampCat_ = new StatusIcon(StatusIcon::Kind::Cat);
     lampClock_->setToolTip(tr("Óra: még nincs mérés"));
     lampClock_->setOnClick([this] { openTimeSync(); });
-    lampG->addWidget(lampCat_, 0, 0);
-    lampG->addWidget(lampAudio_, 0, 1);
-    lampG->addWidget(lampClock_, 1, 0);
-    lampG->addWidget(lampTx_, 1, 1);
+    lampAudio_->setState(Lamp::State::Bad);
+    lampAudio_->setToolTip(tr("Hang: nincs kapcsolat a hangeszközzel"));
+    lampTx_->setToolTip(tr("Adás: vétel"));
+    lampCat_->setToolTip(tr("CAT: nincs rádióvezérlés"));
+    auto* iconRow = new QHBoxLayout;
+    iconRow->setSpacing(14);
+    iconRow->addStretch();
+    for (auto* icon : {lampClock_, lampAudio_, lampTx_, lampCat_})
+        iconRow->addWidget(icon);
+    iconRow->addStretch();
+    lampG->addLayout(iconRow, 0, 0, 1, 2);
     inMeter_ = new SegmentMeter(16);
     inMeter_->setFixedHeight(8);
     inLevelLabel_ = new QLabel;
@@ -407,7 +414,7 @@ void MainWindow::buildUi()
     inRow->addWidget(caption(tr("Bemenet")));
     inRow->addWidget(inMeter_, 1);
     inRow->addWidget(inLevelLabel_);
-    lampG->addLayout(inRow, 2, 0, 1, 2);
+    lampG->addLayout(inRow, 1, 0, 1, 2);
     for (QWidget* w : std::initializer_list<QWidget*>{inMeter_, inLevelLabel_})
         w->setToolTip(tr("Bemeneti jelszint. Zajban kb. −40…−25 dBFS az ideális."));
 
@@ -987,10 +994,20 @@ void MainWindow::tick()
     const float inDb = std::max(-80.0f, audio_->inputLevelDb());
     inMeter_->setValue((inDb + 80.0) / 80.0);
     inLevelLabel_->setText(QString::number(static_cast<int>(inDb)));
-    lampAudio_->setState(!audio_->isConnected() ? Lamp::State::Bad
-                         : inDb > -8 ? Lamp::State::Warn
-                                     : Lamp::State::Ok);
-    lampTx_->setState(transmitting_ ? Lamp::State::Tx : Lamp::State::Off);
+    const auto audioState = !audio_->isConnected() ? Lamp::State::Bad
+                            : inDb > -8            ? Lamp::State::Warn
+                                                   : Lamp::State::Ok;
+    if (audioState != lampAudio_->state()) {
+        lampAudio_->setState(audioState);
+        lampAudio_->setToolTip(audioState == Lamp::State::Bad    ? tr("Hang: nincs kapcsolat a hangeszközzel")
+                               : audioState == Lamp::State::Warn ? tr("Hang: túl erős a bemenet")
+                                                                 : tr("Hang: rendben"));
+    }
+    const auto txState = transmitting_ ? Lamp::State::Tx : Lamp::State::Off;
+    if (txState != lampTx_->state()) {
+        lampTx_->setState(txState);
+        lampTx_->setToolTip(transmitting_ ? tr("Adás: adásban") : tr("Adás: vétel"));
+    }
 
     if (slot != lastSlot_) {
         lastSlot_ = slot;

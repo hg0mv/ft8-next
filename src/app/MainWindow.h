@@ -142,10 +142,10 @@ private:
     QPushButton* modeFt8_ = nullptr;
     QPushButton* modeFt4_ = nullptr;
     class LogoMark* logo_ = nullptr;
-    class Lamp* lampCat_ = nullptr;
-    class Lamp* lampAudio_ = nullptr;
-    class Lamp* lampClock_ = nullptr;
-    class Lamp* lampTx_ = nullptr;
+    class StatusIcon* lampCat_ = nullptr;
+    class StatusIcon* lampAudio_ = nullptr;
+    class StatusIcon* lampClock_ = nullptr;
+    class StatusIcon* lampTx_ = nullptr;
     class SegmentMeter* inMeter_ = nullptr;
     class StepLeds* stepLeds_ = nullptr;
     QLabel* inLevelLabel_ = nullptr;
