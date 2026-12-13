@@ -114,8 +114,11 @@ private:
         DecodeRow row;   // last message from it
     };
     QHash<QString, HeardStation> stations_;
+    QString lastBand_;   // the band the map's stations were heard on
+    void clearMap();
     class MapWindow* mapWin_ = nullptr;
     void openMap();
+    void openMapWindow(bool show);
     class LogWindow* logWin_ = nullptr;
     void openLog();
     void openTimeSync();
