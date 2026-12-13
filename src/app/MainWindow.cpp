@@ -393,6 +393,7 @@ void MainWindow::buildUi()
     lampClock_->setOnClick([this] { openTimeSync(); });
     lampAudio_->setState(Lamp::State::Bad);
     lampAudio_->setToolTip(tr("Hang: nincs kapcsolat a hangeszközzel"));
+    lampTx_->setState(Lamp::State::Ok);
     lampTx_->setToolTip(tr("Adás: vétel"));
     lampCat_->setToolTip(tr("CAT: nincs rádióvezérlés"));
     auto* iconRow = new QHBoxLayout;
@@ -1003,7 +1004,7 @@ void MainWindow::tick()
                                : audioState == Lamp::State::Warn ? tr("Hang: túl erős a bemenet")
                                                                  : tr("Hang: rendben"));
     }
-    const auto txState = transmitting_ ? Lamp::State::Tx : Lamp::State::Off;
+    const auto txState = transmitting_ ? Lamp::State::Tx : Lamp::State::Ok;
     if (txState != lampTx_->state()) {
         lampTx_->setState(txState);
         lampTx_->setToolTip(transmitting_ ? tr("Adás: adásban") : tr("Adás: vétel"));

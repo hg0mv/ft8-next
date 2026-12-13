@@ -376,11 +376,13 @@ void paintSpeaker(QPainter& p, QColor c, bool lit, bool sound)
     }
 }
 
-void paintTower(QPainter& p, QColor c, bool tx)
+void paintTower(QPainter& p, QColor c, bool lit, bool tx)
 {
     const QPointF top(16, 6);
     if (tx)
         halo(p, top, 16, c, 90);
+    else if (lit)
+        halo(p, {16, 15}, 14, c, 55);
     // lattice mast: two legs, cross-bracing, a ball on top
     p.setPen(strokePen(c, 1.6));
     p.setBrush(Qt::NoBrush);
@@ -472,7 +474,7 @@ void StatusIcon::paintIcon(QPainter& p, Kind kind, State state)
     switch (kind) {
     case Kind::Clock: paintClock(p, c, lit); break;
     case Kind::Speaker: paintSpeaker(p, c, lit, state == State::Ok || state == State::Warn); break;
-    case Kind::Tower: paintTower(p, c, state == State::Tx); break;
+    case Kind::Tower: paintTower(p, c, lit, state == State::Tx); break;
     case Kind::Cat: paintCat(p, c, lit, state == State::Ok); break;
     }
     p.restore();
