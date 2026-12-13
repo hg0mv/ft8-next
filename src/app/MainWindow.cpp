@@ -976,6 +976,17 @@ void MainWindow::setDialFrequency(double hz, bool commandRig)
     bandCombo_->setCurrentIndex(best);
     if (bandWin_)
         bandWin_->setCurrentBand(best >= 0 ? bandCombo_->itemText(best) : QString());
+    if (best >= 0) {
+        const QString band = bandCombo_->itemText(best);
+        // A new band: offer to clear the map of the old band's stations.
+        if (!lastBand_.isEmpty() && band != lastBand_ &&
+            std::any_of(stations_.cbegin(), stations_.cend(), [](const HeardStation& h) { return !h.grid.isEmpty(); })) {
+            if (!mapWin_)
+                openMapWindow(false);
+            mapWin_->offerClear(band);
+        }
+        lastBand_ = band;
+    }
     lcdSub_->setText((best >= 0 ? bandCombo_->itemText(best) + " · " : QString()) + currentMode_ + " · MHz");
     if (commandRig)
         rig_->setFrequency(hz);
@@ -1488,6 +1499,11 @@ void MainWindow::updateClockState()
 
 void MainWindow::openMap()
 {
+    openMapWindow(true);
+}
+
+void MainWindow::openMapWindow(bool show)
+{
     if (!mapWin_) {
         mapWin_ = new MapWindow(this);
         connect(mapWin_->map(), &MapWidget::stationActivated, this, [this](const QString& call) {
@@ -1495,11 +1511,27 @@ void MainWindow::openMap()
             if (it != stations_.constEnd())
                 pickDecode(it->row);
         });
+        connect(mapWin_, &MapWindow::clearRequested, this, &MainWindow::clearMap);
     }
+    if (!show)
+        return;
     mapWin_->show();
     updateMap();
     mapWin_->raise();
     mapWin_->activateWindow();
+}
+
+// Forget the stations heard so far; the partner of a QSO in progress stays.
+void MainWindow::clearMap()
+{
+    const QString dx = QString::fromStdString(seq_.dxCall());
+    const int before = stations_.size();
+    for (auto it = stations_.begin(); it != stations_.end();)
+        it = (!dx.isEmpty() && it.key() == dx) ? std::next(it) : stations_.erase(it);
+    if (mapWin_)
+        mapWin_->hideClearOffer();
+    updateMap();
+    statusBar()->showMessage(tr("Térkép törölve (%1 állomás).").arg(before - stations_.size()), 5000);
 }
 
 void MainWindow::updateMap()

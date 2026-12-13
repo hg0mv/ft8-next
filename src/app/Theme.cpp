@@ -83,6 +83,8 @@ QLabel#dxCall { color: @text; }
 QFrame#lcd QLabel#nextMsg { color: @lcdText; }
 QLabel#nextMsg { color: @accentText; }
 QLabel#fieldLabel { color: @muted; }
+QFrame#notice { background: @warnBg; border: 1px solid @accent; border-radius: 8px; }
+QFrame#notice QLabel { background: transparent; color: @accentText; }
 
 QPushButton { background: @surface2; color: @text; border: 1px solid @border; border-radius: 7px; padding: 5px 14px; min-height: 18px; }
 QPushButton:hover { border-color: @accent; }

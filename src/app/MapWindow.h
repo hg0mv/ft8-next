@@ -9,10 +9,19 @@ class MapWindow : public QWidget {
 public:
     explicit MapWindow(QWidget* parent = nullptr);
     MapWidget* map() const { return map_; }
+    // After a band change: a bar above the map offers to clear the stations
+    // of the previous band. Nothing is cleared without the button.
+    void offerClear(const QString& band);
+    void hideClearOffer();
+
+signals:
+    void clearRequested();
 
 protected:
     void closeEvent(QCloseEvent* e) override;
 
 private:
     MapWidget* map_;
+    class QFrame* offer_;
+    class QLabel* offerText_;
 };
