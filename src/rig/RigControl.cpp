@@ -29,6 +29,23 @@ QString rigError(int rc)
     return lines.isEmpty() ? QObject::tr("ismeretlen hiba (%1)").arg(rc) : lines.last().trimmed();
 }
 
+// Rigs whose single "DIG" mode takes its sideband, and a display offset, from a
+// menu (FT-817/818/857/897: DIG MODE = RTTY-L, PSK31-U, USER-L ...). Hamlib reports
+// that mode as PKTUSB whatever the menu says, so it cannot be checked: use USB.
+bool digModeFromMenu(int model)
+{
+    switch (model) {
+    case RIG_MODEL_FT817:
+    case RIG_MODEL_FT818:
+    case RIG_MODEL_FT857:
+    case RIG_MODEL_FT897:
+    case RIG_MODEL_FT897D:
+        return true;
+    default:
+        return false;
+    }
+}
+
 } // namespace
 
 class RigWorker : public QObject {
@@ -232,7 +249,7 @@ public slots:
     {
         if (!rig_ || settings_.model <= 0 || settings_.modeControl == "NONE")
             return;
-        if (settings_.modeControl == "USB") {
+        if (settings_.modeControl == "USB" || digModeFromMenu(settings_.model)) {
             rig_set_mode(rig_, RIG_VFO_CURR, RIG_MODE_USB, RIG_PASSBAND_NOCHANGE);
             return;
         }
