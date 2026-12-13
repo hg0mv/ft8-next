@@ -7,6 +7,12 @@ Native FT8 and FT4 program for Linux and Windows, written in C++20 with Qt6 and 
 
 ![FT-8 Next](docs/screenshot.png)
 
+**How FT8-Next is made:** HG0MV designs the program and tests it on the air. Much of the
+code is written by an AI coding assistant (Anthropic's Claude) under his direction; the
+commits show it as co-author. Every change is checked with simulated and recorded signals
+and by testers in real QSOs. The full source is here under the GPLv3, so anyone can review
+it.
+
 ## Features
 
 * **Own FT8 decoder:** multi-threaded and multi-pass, with signal subtraction and OSD fallback.
