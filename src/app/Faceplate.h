@@ -38,7 +38,7 @@ private:
 
 // A small painted status pictogram for the front panel, in place of a captioned lamp.
 // Clock: an analogue clock face; Speaker: a loudspeaker (sound waves when it works);
-// Tower: a lattice mast (red with radio waves while transmitting); Cat: a sitting cat
+// Tower: a lattice mast (green while receiving, red with radio waves while transmitting); Cat: a sitting cat
 // whose tail is up while CAT is connected and down when it is not.
 // The same states as Lamp; Off draws the pictogram unlit.
 class StatusIcon : public QWidget {
