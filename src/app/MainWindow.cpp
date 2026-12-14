@@ -677,7 +677,23 @@ void MainWindow::buildUi()
     bl->addWidget(txPanel, 2);
 
     auto* vsplit = new QSplitter(Qt::Vertical);
-    vsplit->addWidget(waterfall_);
+    // Waterfall brightness: a vertical slider beside the waterfall.
+    auto* wfBox = new QWidget;
+    auto* wfL = new QHBoxLayout(wfBox);
+    wfL->setContentsMargins(0, 0, 0, 0);
+    wfL->setSpacing(4);
+    auto* wfBright = new QSlider(Qt::Vertical);
+    wfBright->setRange(-20, 20);
+    wfBright->setToolTip(tr("Vízesés fényereje"));
+    connect(wfBright, &QSlider::valueChanged, this, [this](int v) {
+        waterfall_->setBrightness(v);
+        QSettings().setValue("waterfall/brightness", v);
+    });
+    wfBright->setValue(QSettings().value("waterfall/brightness", 0).toInt());
+    waterfall_->setBrightness(wfBright->value());
+    wfL->addWidget(waterfall_, 1);
+    wfL->addWidget(wfBright);
+    vsplit->addWidget(wfBox);
     vsplit->addWidget(tables);
     vsplit->setStretchFactor(0, 1);
     vsplit->setStretchFactor(1, 3);

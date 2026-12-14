@@ -466,5 +466,6 @@
  "új sáv (DXCC)": "neues Band (DXCC)",
  "új sáv (lokátor)": "neues Band (Locator)",
  "— (nincs chrony)": "— (kein chrony)",
- "● CQ   ● neked szól   ● QSO partner   ● egyéb      utolsó %1 perc, %2 állomás": "● CQ   ● ruft dich   ● QSO-Partner   ● andere      letzte %1 min, %2 Stationen"
+ "● CQ   ● neked szól   ● QSO partner   ● egyéb      utolsó %1 perc, %2 állomás": "● CQ   ● ruft dich   ● QSO-Partner   ● andere      letzte %1 min, %2 Stationen",
+ "Vízesés fényereje": "Helligkeit des Wasserfalls"
 }

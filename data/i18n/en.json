@@ -466,5 +466,6 @@
  "új sáv (DXCC)": "new band (DXCC)",
  "új sáv (lokátor)": "new band (grid)",
  "— (nincs chrony)": "— (no chrony)",
- "● CQ   ● neked szól   ● QSO partner   ● egyéb      utolsó %1 perc, %2 állomás": "● CQ   ● calling you   ● QSO partner   ● other      last %1 min, %2 stations"
+ "● CQ   ● neked szól   ● QSO partner   ● egyéb      utolsó %1 perc, %2 állomás": "● CQ   ● calling you   ● QSO partner   ● other      last %1 min, %2 stations",
+ "Vízesés fényereje": "Waterfall brightness"
 }

@@ -466,5 +466,6 @@
  "új sáv (DXCC)": "nouvelle bande (DXCC)",
  "új sáv (lokátor)": "nouvelle bande (locator)",
  "— (nincs chrony)": "— (pas de chrony)",
- "● CQ   ● neked szól   ● QSO partner   ● egyéb      utolsó %1 perc, %2 állomás": "● CQ   ● vous appelle   ● correspondant   ● autres      dernières %1 min, %2 stations"
+ "● CQ   ● neked szól   ● QSO partner   ● egyéb      utolsó %1 perc, %2 állomás": "● CQ   ● vous appelle   ● correspondant   ● autres      dernières %1 min, %2 stations",
+ "Vízesés fényereje": "Luminosité de la cascade"
 }

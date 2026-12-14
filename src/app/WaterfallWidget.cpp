@@ -4,7 +4,6 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
-#include <QWheelEvent>
 
 #include <algorithm>
 #include <cmath>
@@ -98,7 +97,7 @@ void WaterfallWidget::addLine(const std::vector<float>& db, double binHz)
     }
     auto* row = reinterpret_cast<QRgb*>(image_.scanLine(0));
     for (int x = 0; x < w; ++x)
-        row[x] = colour((line[x] - floor_) / span_);
+        row[x] = colour((line[x] - floor_ + brightness_) / span_);
     update();
 }
 
@@ -191,12 +190,4 @@ void WaterfallWidget::mousePressEvent(QMouseEvent* e)
         emit txFreqPicked(hz);
     else if (e->button() == Qt::LeftButton)
         emit rxFreqPicked(hz);
-}
-
-void WaterfallWidget::wheelEvent(QWheelEvent* e)
-{
-    // Wheel adjusts contrast: shift the colour floor.
-    autoFloor_ = false;
-    floor_ += e->angleDelta().y() > 0 ? -1.0f : 1.0f;
-    e->accept();
 }
