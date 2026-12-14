@@ -21,6 +21,8 @@ public:
     void addTxLine();
     void addSlotMarker();
     void setLevels(float floorDb, float spanDb);
+    // Brightness offset in dB: positive values lower the colour floor.
+    void setBrightness(int db) { brightness_ = static_cast<float>(db); }
 
 signals:
     void rxFreqPicked(int hz);
@@ -30,7 +32,6 @@ protected:
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
-    void wheelEvent(QWheelEvent*) override;
 
 private:
     int freqToX(double f) const;
@@ -44,5 +45,6 @@ private:
     float floor_ = -10, span_ = 40;
     bool autoFloor_ = true;
     float avgFloor_ = 0;
+    float brightness_ = 0;
     int scaleHeight_ = 22;
 };
