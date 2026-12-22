@@ -75,7 +75,7 @@ int main(int argc, char** argv)
                                 : 2500;
         QTimer::singleShot(delayMs, &w, [&w, file] {
             w.grab().save(file);
-            QApplication::quit();
+            QApplication::exit(0);   // not quit(): that closes the window, which asks first
         });
     }
     return app.exec();

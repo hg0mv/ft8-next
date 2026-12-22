@@ -1724,6 +1724,19 @@ void MainWindow::closeEvent(QCloseEvent* e)
         e->ignore();
         return;
     }
+    // Ask before quitting; Cancel is the default, so a stray Enter or Esc stays.
+    QMessageBox box(QMessageBox::Question, tr("Kilépés"), QString(), QMessageBox::NoButton, this);
+    box.setText(transmitting_ || seq_.wantsToTransmit() ? tr("Adás vagy QSO van folyamatban. Biztosan kilépsz?")
+                                                        : tr("Biztosan kilépsz?"));
+    auto* quit = box.addButton(tr("Kilépés"), QMessageBox::AcceptRole);
+    auto* cancel = box.addButton(tr("Mégse"), QMessageBox::RejectRole);
+    box.setDefaultButton(cancel);
+    box.setEscapeButton(cancel);
+    box.exec();
+    if (box.clickedButton() != quit) {
+        e->ignore();
+        return;
+    }
     if (transmitting_)
         stopTransmission(false);
     settings_.save();
