@@ -1,0 +1,62 @@
+# FT-8 Next: hol tartunk (2026-12-22)
+
+Forrás: a repó, a git előzmények, a GitHub PR-ek, CI-futások és a kiadás.
+A korábbi (nem terminálos) beszélgetések tartalma nincs benne.
+
+## Röviden
+
+- Natív FT8/FT4 program Linuxra és Windowsra (C++20, Qt6, Hamlib), GPLv3, `hg0mv/ft8-next`.
+- Verzió: 0.1.0, korai előkiadás. A README szerint éterben eddig Yaesu FT-891-gyel tesztelve.
+- A P0 és P0b kész. A P1 nagy része kész.
+- `main` állapota: a kilépés megerősítése (#34) beolvasztva; a helyi `main` naprakész.
+- Helyben: az egységtesztek átmennek (a meglévő `build/` mappában), a fordítások hibátlanok (491 szöveg).
+- Nyitott PR nincs.
+
+## Ami kész
+
+- Saját FT8 és FT4 dekóder, AP dekódolás
+- Vízesés (fényerő csúszkával), sávforgalom, QSO-léptetés, TX szint varázsló
+- PipeWire (Linux) és WASAPI (Windows) hang, rádió és hangkártya párosítása
+- Hamlib CAT/PTT, kézi CAT beállítások, soros vonali PTT, FT-817/857/897 USB móddal
+- Térkép ("Clear map" gombbal), sávfigyelő (F7), riasztások
+- ADIF napló és naplóablak, WSJT-X UDP, PSK Reporter, LoTW és QRZ feltöltés
+- Óraellenőrzés, 5 nyelv, előlap kinézet Nixie kijelzővel és piktogramos lámpákkal
+- Windows port: CI build, telepítő, hordozható zip
+
+## Legutóbb
+
+- Kilépés megerősítése: beolvasztva a `main`-be (PR #34, 2026-12-22). Kiadásban még nincs benne.
+
+## Ami még hátravan
+
+- **Új kiadás:** a v0.1.0 (2026-12-09) óta sok változás került a `main`-be
+  (pl. naplóablak, sávfigyelő, óraellenőrzés, kézi CAT). Ezek nincsenek a kiadott Linux csomagokban.
+  A kiadásban van egy `ft8next-windows.zip`, de telepítő nincs.
+  A kiadás menete: `docs/INSTALL.md` vége (verzió emelése a `CMakeLists.txt`-ben, majd `v*` tag).
+- **Tesztelés további rádiókkal** (IC-7300, FT-710, …).
+- **P1 maradék:** LoTW-felhasználó jelzése, Wavelog feltöltés, rádiónkénti profilok,
+  Flatpak/AUR, aarch64, dekóder-összehasonlítás WSJT-X felvételeken.
+- **P2:** több vevő/sáv (TCI, Flex, SoapySDR), Fox/Hound, versenymódok, headless + böngészős kezelés.
+
+## Apróságok
+
+- A Ko-fi beállítás (`.github/FUNDING.yml`, `6d90ef7`) fent van a GitHubon, és ott marad.
+- A `docs/ARCHITECTURE.md` P0 táblázatában néhány sor még "valós rádióval tesztelendő",
+  és a célnál "csak Linuxra" áll, pedig már van Windows port.
+- Az `origin/claude/project-thread-5elu9w` ágon van egy be nem olvasztott commit (#23, lezárva;
+  utána a #24 került be).
+
+## Parancsok
+
+```sh
+cmake -S . -B build && cmake --build build -j
+ctest --test-dir build
+./build/src/app/ft8next
+python3 tools/i18n_strings.py
+```
+
+## Hol keresd a részleteket
+
+- `README.md`: funkciók, fordítás
+- `docs/ARCHITECTURE.md`: felépítés, mérések, következő lépések
+- `docs/INSTALL.md`: telepítés, kiadás készítése
