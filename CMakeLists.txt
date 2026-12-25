@@ -90,20 +90,29 @@ if(FT8NEXT_DISTRO)
   set(_suffix "_${FT8NEXT_DISTRO}")
 endif()
 
+# Package file names carry the architecture: amd64/arm64 (deb), x86_64/aarch64 (rpm).
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+  set(_deb_arch arm64)
+  set(_rpm_arch aarch64)
+else()
+  set(_deb_arch amd64)
+  set(_rpm_arch x86_64)
+endif()
+
 set(CPACK_DEBIAN_PACKAGE_SECTION "hamradio")
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 # Platform plugins (xcb) live outside the Qt libraries on Debian/Ubuntu.
 set(CPACK_DEBIAN_PACKAGE_DEPENDS "qt6-qpa-plugins")
 set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "pipewire, qt6-wayland")
 set(CPACK_DEBIAN_PACKAGE_SUGGESTS "trustedqsl")
-set(CPACK_DEBIAN_FILE_NAME "ft8next_${PROJECT_VERSION}${_suffix}_amd64.deb")
+set(CPACK_DEBIAN_FILE_NAME "ft8next_${PROJECT_VERSION}${_suffix}_${_deb_arch}.deb")
 
 set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-or-later")
 set(CPACK_RPM_PACKAGE_GROUP "Applications/Communications")
 set(CPACK_RPM_PACKAGE_URL "https://github.com/hg0mv/ft8-next")
 set(CPACK_RPM_PACKAGE_SUGGESTS "trustedqsl")
 set(CPACK_RPM_PACKAGE_RECOMMENDS "qt6-qtwayland pipewire")
-set(CPACK_RPM_FILE_NAME "ft8next-${PROJECT_VERSION}${_suffix}.x86_64.rpm")
+set(CPACK_RPM_FILE_NAME "ft8next-${PROJECT_VERSION}${_suffix}.${_rpm_arch}.rpm")
 set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
     /usr/share/applications /usr/share/metainfo /usr/share/icons /usr/share/icons/hicolor
     /usr/share/icons/hicolor/scalable /usr/share/icons/hicolor/scalable/apps)

@@ -16,22 +16,27 @@ on:
 
 jobs:
   build:
-    name: ${{ matrix.tag }}
-    runs-on: ubuntu-24.04
+    name: ${{ matrix.tag }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     container: ${{ matrix.image }}
     strategy:
       fail-fast: false
       matrix:
+        arch: [x86_64, aarch64]
+        tag: [ubuntu24.04, debian13, debian12, fedora43, appimage]
         include:
-          - { image: 'ubuntu:24.04', kind: deb, tag: ubuntu24.04 }
-          - { image: 'debian:13', kind: deb, tag: debian13 }
-          - { image: 'debian:12', kind: deb, tag: debian12 }
-          - { image: 'fedora:43', kind: rpm, tag: fedora43 }
-          - { image: 'ubuntu:22.04', kind: appimage, tag: appimage }
+          - { tag: ubuntu24.04, image: 'ubuntu:24.04', kind: deb }
+          - { tag: debian13, image: 'debian:13', kind: deb }
+          - { tag: debian12, image: 'debian:12', kind: deb }
+          - { tag: fedora43, image: 'fedora:43', kind: rpm }
+          - { tag: appimage, image: 'ubuntu:22.04', kind: appimage }
     steps:
       - uses: actions/checkout@v4
       - name: Build package
         run: packaging/build-package.sh ${{ matrix.kind }} ${{ matrix.tag }} dist
+        env:
+          # x86_64 is already tested by the CI workflow.
+          FT8NEXT_TESTS: ${{ matrix.arch == 'aarch64' && 'ON' || 'OFF' }}
       - name: Install and start (deb)
         if: matrix.kind == 'deb'
         run: |
@@ -47,7 +52,7 @@ jobs:
         run: APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen ./dist/*.AppImage --version
       - uses: actions/upload-artifact@v4
         with:
-          name: ft8next-${{ matrix.tag }}
+          name: ft8next-${{ matrix.tag }}-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
 
