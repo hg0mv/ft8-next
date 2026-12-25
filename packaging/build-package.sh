@@ -6,7 +6,8 @@
 #
 # Run it from the source tree as root in the target distribution, e.g.
 #   docker run --rm -v "$PWD":/src -w /src debian:13 packaging/build-package.sh deb debian13
-# Packages land in out-dir (default: dist/).
+# Packages land in out-dir (default: dist/). FT8NEXT_TESTS=ON also builds and
+# runs the unit tests.
 set -eu
 
 kind=$1
@@ -47,9 +48,12 @@ appimage)
     ;;
 esac
 
-cmake -S "$src" -B "$build" -DCMAKE_BUILD_TYPE=Release -DFT8NEXT_BUILD_TESTS=OFF \
+cmake -S "$src" -B "$build" -DCMAKE_BUILD_TYPE=Release -DFT8NEXT_BUILD_TESTS="${FT8NEXT_TESTS:-OFF}" \
     -DFT8NEXT_DISTRO="$tag" -DCMAKE_INSTALL_PREFIX=/usr
 cmake --build "$build" -j"$(nproc)"
+if [ "${FT8NEXT_TESTS:-OFF}" = ON ]; then
+    ctest --test-dir "$build" --output-on-failure
+fi
 mkdir -p "$out"
 
 case $kind in

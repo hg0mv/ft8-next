@@ -33,7 +33,9 @@ A korábbi (nem terminálos) beszélgetések tartalma nincs benne.
 - Riporthiba különleges hívójelnél (pl. `HA/G4RCR`): javítva, beolvasztva (PR #38).
 - Dekóder, halkuló jelek: beolvasztva (PR #39), `jt9`-arány 87,4 %. Élő vételen még ellenőrizendő.
 
-- Rádiónkénti profilok: a `rig-profiles` ágon, PR-ben. Két rádióval kipróbálandó.
+- Rádiónkénti profilok: beolvasztva (PR #40). Két rádióval még kipróbálandó.
+
+- aarch64 csomagok: az `aarch64` ágon, PR-ben. Valódi Raspberry Pi-n még kipróbálandó (futásidő is).
 
 ## Kiadási cél
 

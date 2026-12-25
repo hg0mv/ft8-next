@@ -18,7 +18,10 @@ Pick the one for your distribution:
 After that, the program shows up in the menu as "FT-8 Next". You can also start
 it from a terminal with `ft8next`.
 
-Packages are built for x86_64 (amd64) only. On ARM (e.g. a Raspberry Pi),
+The file names above are for x86_64 PCs. Every Linux package is also built for
+64-bit ARM, ending in `_arm64.deb`, `.aarch64.rpm` or `-aarch64.AppImage`. On a
+Raspberry Pi with 64-bit Raspberry Pi OS take the `debian12` or `debian13` `.deb`
+that matches your release (`cat /etc/os-release`). 32-bit ARM systems have to
 build from source as described in the [README](../README.md).
 
 ## AppImage
