@@ -223,12 +223,26 @@ std::string QsoSequencer::messageFor(Step s) const
 {
     const std::string dx = dxCall_.empty() ? "<DX>" : dxCall_;
     auto fmt = [&](const std::string& a, const std::string& b, const std::string& c) {
-        // Non-standard callsigns cannot carry a grid or report: fall back to the
-        // short form understood by the i3=4 message type.
-        std::string msg = a + " " + b + (c.empty() ? "" : " " + c);
-        if (!packMessage(msg) && !c.empty())
-            msg = a + " " + b;
-        return msg;
+        const std::string msg = a + " " + b + (c.empty() ? "" : " " + c);
+        if (c.empty())
+            return msg;
+        if (a == "CQ")   // a CQ cannot be hashed: the call alone, in full
+            return packMessage(msg) ? msg : a + " " + b;
+        // A non-standard callsign (HA/G4RCR) fits next to a grid or report only
+        // as a hash, in brackets. The other call then goes out in full.
+        const std::string tail = " " + c;
+        if (!isStandardCallsign(a)) {
+            const std::string hashed = "<" + a + "> " + b + tail;
+            if (packMessage(hashed))
+                return hashed;
+        }
+        if (!isStandardCallsign(b)) {
+            const std::string hashed = a + " <" + b + ">" + tail;
+            if (packMessage(hashed))
+                return hashed;
+        }
+        // Two non-standard calls: the short i3=4 form without grid or report.
+        return packMessage(msg) ? msg : a + " " + b;
     };
     switch (s) {
     case Step::CallingCq: return fmt("CQ", myCall_, myGrid_);

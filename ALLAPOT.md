@@ -27,14 +27,18 @@ A korábbi (nem terminálos) beszélgetések tartalma nincs benne.
 
 - Kilépés megerősítése: beolvasztva a `main`-be (PR #34, 2026-12-22). Kiadásban még nincs benne.
 - Dekóder-összehasonlítás: beolvasztva (PR #36, `docs/BENCHMARK.md`). 
-- Korán induló jelek javítása: az `early-signals` ágon, PR-ben (`jt9`-arány 83,4 % → 84,7 %).
+- Korán induló jelek javítása: beolvasztva (PR #37; `jt9`-arány 83,4 % → 84,7 %). Kiadásban még nincs benne.
 - LoTW-felhasználó jelzése: beolvasztva a `main`-be (PR #35, 2026-12-25). Kiadásban még nincs benne.
+
+- Riporthiba különleges hívójelnél (pl. `HA/G4RCR`): javítva a `nonstd-call-report` ágon, PR-ben.
+
+## Kiadási cél
+
+Döntés (2026-12-25): előbb minden tervet megcsinálunk, és a következő kiadás az **1.0**.
 
 ## Ami még hátravan
 
-- **Új kiadás:** a v0.1.0 (2026-12-09) óta sok változás került a `main`-be
-  (pl. naplóablak, sávfigyelő, óraellenőrzés, kézi CAT). Ezek nincsenek a kiadott Linux csomagokban.
-  A kiadásban van egy `ft8next-windows.zip`, de telepítő nincs.
+- **1.0 kiadás** a tervek után. A v0.1.0 (2026-12-09) óta történt változások addig nincsenek kiadva.
   A kiadás menete: `docs/INSTALL.md` vége (verzió emelése a `CMakeLists.txt`-ben, majd `v*` tag).
 - **Tesztelés további rádiókkal** (IC-7300, FT-710, …).
 - **P1 maradék:** Wavelog feltöltés, rádiónkénti profilok,
