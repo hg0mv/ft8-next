@@ -42,7 +42,8 @@ A korábbi (nem terminálos) beszélgetések tartalma nincs benne.
 - Dekóder, gyenge jelek: beolvasztva (PR #42), `jt9`-arány 88,1 %. Élő vételen figyelendő a hamis dekód.
 - Flatpak és AUR: kihagyva.
 - Névjegy (Linux és Windows): beolvasztva (PR #43).
-- Fox/Hound, Hound oldal: a `hound` ágon, PR-ben. Éles Fox állomással még kipróbálandó; SuperFox nincs.
+- Fox/Hound, Hound oldal: beolvasztva (PR #44). Éles Fox állomással még kipróbálandó; SuperFox nincs.
+- Versenymódok: 5 lépés (docs/superpowers/specs/2026-12-25-versenymodok-design.md). 1. lépés (üzenetek) kész a `contest-messages` ágon.
 
 ## Kiadási cél
 

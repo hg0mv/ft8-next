@@ -54,6 +54,8 @@ ParsedMessage parseMessage(const std::string& text)
 {
     ParsedMessage m;
     auto t = tokens(text);
+    if (!t.empty() && t[0] == "TU;")   // FT Roundup's "thank you" in front of the next exchange
+        t.erase(t.begin());
     if (t.size() < 2)
         return m;
     if (t.size() == 5 && t[1] == "RR73;") {

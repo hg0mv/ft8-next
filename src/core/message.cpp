@@ -21,6 +21,42 @@ const std::string kA4 = " ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const std::string kC38 = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ/";
 const std::string kC42 = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ+-./?";
 
+// ARRL/RAC sections (Field Day), and states, provinces and others (FT Roundup), in wire order.
+const char* const kSections[] = {
+    "AB", "AK", "AL", "AR", "AZ", "BC", "CO", "CT", "DE", "EB", "EMA", "ENY", "EPA", "EWA", "GA",
+    "GH", "IA", "ID", "IL", "IN", "KS", "KY", "LA", "LAX", "NS", "MB", "MDC", "ME", "MI", "MN",
+    "MO", "MS", "MT", "NC", "ND", "NE", "NFL", "NH", "NL", "NLI", "NM", "NNJ", "NNY", "TER", "NTX",
+    "NV", "OH", "OK", "ONE", "ONN", "ONS", "OR", "ORG", "PAC", "PR", "QC", "RI", "SB", "SC", "SCV",
+    "SD", "SDG", "SF", "SFL", "SJV", "SK", "SNJ", "STX", "SV", "TN", "UT", "VA", "VI", "VT", "WCF",
+    "WI", "WMA", "WNY", "WPA", "WTX", "WV", "WWA", "WY", "DX", "PE", "NB",
+};
+const char* const kStates[] = {
+    "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS",
+    "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY",
+    "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV",
+    "WI", "WY", "NB", "NS", "QC", "ON", "MB", "SK", "AB", "BC", "NWT", "NF", "LB", "NU", "YT",
+    "PEI", "DC", "DR", "FR", "GD", "GR", "OV", "ZH", "ZL", "X01", "X02", "X03", "X04", "X05", "X06",
+    "X07", "X08", "X09", "X10", "X11", "X12", "X13", "X14", "X15", "X16", "X17", "X18", "X19",
+    "X20", "X21", "X22", "X23", "X24", "X25", "X26", "X27", "X28", "X29", "X30", "X31", "X32",
+    "X33", "X34", "X35", "X36", "X37", "X38", "X39", "X40", "X41", "X42", "X43", "X44", "X45",
+    "X46", "X47", "X48", "X49", "X50", "X51", "X52", "X53", "X54", "X55", "X56", "X57", "X58",
+    "X59", "X60", "X61", "X62", "X63", "X64", "X65", "X66", "X67", "X68", "X69", "X70", "X71",
+    "X72", "X73", "X74", "X75", "X76", "X77", "X78", "X79", "X80", "X81", "X82", "X83", "X84",
+    "X85", "X86", "X87", "X88", "X89", "X90", "X91", "X92", "X93", "X94", "X95", "X96", "X97",
+    "X98", "X99",
+};
+constexpr uint32_t kSerialLimit = 8000;   // FT Roundup: below a serial, above a state
+constexpr uint32_t kMaxGrid6 = 18u * 18 * 10 * 10 * 24 * 24;
+
+template <size_t N>
+int tableIndex(const char* const (&table)[N], const std::string& s)
+{
+    for (size_t i = 0; i < N; ++i)
+        if (s == table[i])
+            return static_cast<int>(i);
+    return -1;
+}
+
 int indexIn(const std::string& set, char c)
 {
     const auto p = set.find(c);
@@ -337,6 +373,110 @@ std::optional<Payload> packNonStandard(const std::vector<std::string>& t, Callsi
     return p;
 }
 
+// ARRL Field Day: "A B [R] 6A WI".
+std::optional<Payload> packFieldDay(const std::vector<std::string>& t, CallsignHashTable* ht)
+{
+    const size_t n = t.size();
+    if (n != 4 && !(n == 5 && t[2] == "R"))
+        return std::nullopt;
+    const std::string& cls = t[n - 2];
+    const int section = tableIndex(kSections, t[n - 1]);
+    if (section < 0 || cls.size() < 2 || cls.size() > 3 || !allOf(cls.substr(0, cls.size() - 1), isdigit) ||
+        cls.back() < 'A' || cls.back() > 'F')
+        return std::nullopt;
+    const int ntx = std::stoi(cls.substr(0, cls.size() - 1));
+    const auto n1 = pack28(t[0], ht);
+    const auto n2 = pack28(t[1], ht);
+    if (ntx < 1 || ntx > 32 || !n1 || !n2 || *n2 < kNTokens)
+        return std::nullopt;
+    Payload p{};
+    int pos = 0;
+    putBits(p, pos, *n1, 28);
+    putBits(p, pos, *n2, 28);
+    putBits(p, pos, n == 5 ? 1 : 0, 1);
+    putBits(p, pos, static_cast<uint64_t>((ntx - 1) % 16), 4);
+    putBits(p, pos, static_cast<uint64_t>(cls.back() - 'A'), 3);
+    putBits(p, pos, static_cast<uint64_t>(section + 1), 7);
+    putBits(p, pos, ntx > 16 ? 4 : 3, 3);
+    putBits(p, pos, 0, 3);
+    return p;
+}
+
+// FT Roundup (RTTY Roundup): "[TU;] A B [R] 579 WI" or "... 579 0013".
+std::optional<Payload> packRoundup(std::vector<std::string> t, CallsignHashTable* ht)
+{
+    const bool tu = !t.empty() && t[0] == "TU;";
+    if (tu)
+        t.erase(t.begin());
+    const size_t n = t.size();
+    if (n != 4 && !(n == 5 && t[2] == "R"))
+        return std::nullopt;
+    const std::string& rst = t[n - 2];
+    const std::string& exch = t[n - 1];
+    if (rst.size() != 3 || rst[0] != '5' || rst[1] < '2' || rst[1] > '9' || rst[2] != '9')
+        return std::nullopt;
+    uint32_t s13 = 0;
+    if (exch.size() == 4 && allOf(exch, isdigit)) {
+        s13 = static_cast<uint32_t>(std::stoi(exch));
+        if (s13 >= kSerialLimit)
+            return std::nullopt;
+    } else {
+        const int state = tableIndex(kStates, exch);
+        if (state < 0)
+            return std::nullopt;
+        s13 = kSerialLimit + 1 + static_cast<uint32_t>(state);
+    }
+    const auto n1 = pack28(t[0], ht);
+    const auto n2 = pack28(t[1], ht);
+    if (!n1 || !n2 || *n2 < kNTokens)
+        return std::nullopt;
+    Payload p{};
+    int pos = 0;
+    putBits(p, pos, tu ? 1 : 0, 1);
+    putBits(p, pos, *n1, 28);
+    putBits(p, pos, *n2, 28);
+    putBits(p, pos, n == 5 ? 1 : 0, 1);
+    putBits(p, pos, static_cast<uint64_t>(rst[1] - '2'), 3);
+    putBits(p, pos, s13, 13);
+    putBits(p, pos, 3, 3);
+    return p;
+}
+
+// EU VHF contest: "<A> <B> [R] 570123 IO91NP", both calls as hashes.
+std::optional<Payload> packEuVhf(const std::vector<std::string>& t, CallsignHashTable* ht)
+{
+    const size_t n = t.size();
+    if ((n != 4 && !(n == 5 && t[2] == "R")) || !isBracketed(t[0]) || !isBracketed(t[1]))
+        return std::nullopt;
+    const std::string& exch = t[n - 2];
+    const std::string& g = t[n - 1];
+    if (exch.size() != 6 || !allOf(exch, isdigit) || g.size() != 6)
+        return std::nullopt;
+    const int rs = std::stoi(exch.substr(0, 2));
+    const int serial = std::stoi(exch.substr(2));
+    auto in = [](char c, char lo, char hi) { return c >= lo && c <= hi; };
+    if (rs < 52 || rs > 59 || serial > 2047 || !in(g[0], 'A', 'R') || !in(g[1], 'A', 'R') || !in(g[2], '0', '9') ||
+        !in(g[3], '0', '9') || !in(g[4], 'A', 'X') || !in(g[5], 'A', 'X'))
+        return std::nullopt;
+    const std::string a = unbracket(t[0]), b = unbracket(t[1]);
+    if (ht) {
+        ht->add(a);
+        ht->add(b);
+    }
+    const uint32_t g25 = ((((g[0] - 'A') * 18u + (g[1] - 'A')) * 10 + (g[2] - '0')) * 10 + (g[3] - '0')) * 576 +
+                         (g[4] - 'A') * 24 + (g[5] - 'A');
+    Payload p{};
+    int pos = 0;
+    putBits(p, pos, CallsignHashTable::hash(a, 12), 12);
+    putBits(p, pos, CallsignHashTable::hash(b, 22), 22);
+    putBits(p, pos, n == 5 ? 1 : 0, 1);
+    putBits(p, pos, static_cast<uint64_t>(rs - 52), 3);
+    putBits(p, pos, static_cast<uint64_t>(serial), 11);
+    putBits(p, pos, g25, 25);
+    putBits(p, pos, 5, 3);
+    return p;
+}
+
 std::optional<Payload> packTelemetry(const std::string& s)
 {
     if (s.empty() || s.size() > 18 || !allOf(s, isxdigit))
@@ -464,6 +604,12 @@ std::optional<Payload> packMessage(const std::string& text, CallsignHashTable* h
             return p;
         if (auto p = packNonStandard(t, ht))
             return p;
+        if (auto p = packFieldDay(t, ht))
+            return p;
+        if (auto p = packRoundup(t, ht))
+            return p;
+        if (auto p = packEuVhf(t, ht))
+            return p;
     }
     if (t.size() == 1)
         if (auto p = packTelemetry(t[0]); p && msg.size() == 18)
@@ -513,6 +659,61 @@ DecodedMessage unpackMessage(const Payload& p, CallsignHashTable* ht)
         d.type = MessageType::DXpedition;
         d.text = c1 + " RR73; " + c2 + " " + hashedName(h10, 10, ht) + " " + formatReport(2 * r5 - 30);
         return d;
+    }
+    if (i3 == 0 && (n3 == 3 || n3 == 4)) {
+        // Field Day: c28 c28 R1 n4 k3 S7
+        const auto n4 = static_cast<int>(getBits(p, 57, 4));
+        const auto k3 = static_cast<int>(getBits(p, 61, 3));
+        const auto section = static_cast<size_t>(getBits(p, 64, 7));
+        if (k3 <= 5 && section >= 1 && section <= std::size(kSections)) {
+            const auto c1 = unpack28(static_cast<uint32_t>(getBits(p, 0, 28)), ht);
+            const auto c2 = unpack28(static_cast<uint32_t>(getBits(p, 28, 28)), ht);
+            d.type = MessageType::FieldDay;
+            d.text = c1 + " " + c2 + (getBits(p, 56, 1) ? " R " : " ") + std::to_string(n4 + (n3 == 3 ? 1 : 17)) +
+                     static_cast<char>('A' + k3) + " " + kSections[section - 1];
+            return d;
+        }
+    }
+    if (i3 == 3) {
+        // FT Roundup: t1 c28 c28 R1 r3 s13
+        const auto r3 = static_cast<int>(getBits(p, 58, 3));
+        const auto s13 = static_cast<uint32_t>(getBits(p, 61, 13));
+        std::string exch;
+        if (s13 < kSerialLimit) {
+            char buf[8];
+            std::snprintf(buf, sizeof buf, "%04u", s13);
+            exch = buf;
+        } else if (s13 > kSerialLimit && s13 - kSerialLimit <= std::size(kStates))
+            exch = kStates[s13 - kSerialLimit - 1];
+        if (!exch.empty()) {
+            const auto c1 = unpack28(static_cast<uint32_t>(getBits(p, 1, 28)), ht);
+            const auto c2 = unpack28(static_cast<uint32_t>(getBits(p, 29, 28)), ht);
+            d.type = MessageType::Roundup;
+            d.text = std::string(getBits(p, 0, 1) ? "TU; " : "") + c1 + " " + c2 + (getBits(p, 57, 1) ? " R 5" : " 5") +
+                     std::to_string(r3 + 2) + "9 " + exch;
+            return d;
+        }
+    }
+    if (i3 == 5) {
+        // EU VHF: h12 h22 R1 r3 s11 g25
+        uint32_t g = static_cast<uint32_t>(getBits(p, 49, 25));
+        if (g < kMaxGrid6) {
+            std::string grid(6, ' ');
+            grid[5] = static_cast<char>('A' + g % 24); g /= 24;
+            grid[4] = static_cast<char>('A' + g % 24); g /= 24;
+            grid[3] = static_cast<char>('0' + g % 10); g /= 10;
+            grid[2] = static_cast<char>('0' + g % 10); g /= 10;
+            grid[1] = static_cast<char>('A' + g % 18); g /= 18;
+            grid[0] = static_cast<char>('A' + g % 18);
+            char exch[16];
+            std::snprintf(exch, sizeof exch, "%02d%04d", static_cast<int>(getBits(p, 35, 3)) + 52,
+                          static_cast<int>(getBits(p, 38, 11)));
+            d.type = MessageType::EuVhf;
+            d.text = hashedName(static_cast<uint32_t>(getBits(p, 0, 12)), 12, ht) + " " +
+                     hashedName(static_cast<uint32_t>(getBits(p, 12, 22)), 22, ht) + (getBits(p, 34, 1) ? " R " : " ") +
+                     exch + " " + grid;
+            return d;
+        }
     }
     if (i3 == 1 || i3 == 2) {
         const auto n1 = static_cast<uint32_t>(getBits(p, 0, 28));

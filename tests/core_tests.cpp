@@ -344,6 +344,67 @@ static void testHound()
     CHECK(houndTxFreq(S::SendRReport, 800, 800, 1, 0) == 500);
 }
 
+// Contest messages, bit for bit as WSJT-X's ft8code packs them.
+static void testContestMessages()
+{
+    const std::pair<const char*, const char*> cases[] = {
+        {"K1ABC W9XYZ 6A WI",
+         "00001001101111011110001101010000110000101001001110111000001010001001100011000"},
+        {"W9XYZ K1ABC R 17B EMA",
+         "00001100001010010011101110000000100110111101111000110101100000010001011100000"},
+        {"K1ABC W9XYZ 32F DX",
+         "00001001101111011110001101010000110000101001001110111000011111011010100100000"},
+        {"K1ABC W9XYZ 1A PE",
+         "00001001101111011110001101010000110000101001001110111000000000001010101011000"},
+        {"K1ABC W9XYZ 579 WI",
+         "00000100110111101111000110101000011000010100100111011100001011111101110001011"},
+        {"W9XYZ K1ABC R 589 MA",
+         "00000110000101001001110111000000010011011110111100011010111101111101010101011"},
+        {"TU; K1ABC W9XYZ R 579 0013",
+         "10000100110111101111000110101000011000010100100111011100011010000000001101011"},
+        {"K1ABC W9XYZ 529 7999",
+         "00000100110111101111000110101000011000010100100111011100000001111100111111011"},
+        {"HA5XYZ G4ABC 599 DR",
+         "01000000110010111111100001000000010010000110000010110011001111111110000010011"},
+        {"<PA3XYZ> <G4ABC> R 570123 IO91NP",
+         "11001000101100101010110110010100111101000011110110100010111010110000000111101"},
+        {"<PA9XYZ> <G4ABC/P> 520001 AA00AA",
+         "10000111101111001000101111100100110000000000000010000000000000000000000000101"},
+        {"<G4ABC> <PA9XYZ> R 592047 RR99XX",
+         "00101010110110000111101100010111111111111111111111000111001100001111111111101"},
+    };
+    for (const auto& [text, bits] : cases) {
+        CallsignHashTable ht;
+        // Only the calls in the message: PA3XYZ and G4ABC/P share a 12-bit hash.
+        for (const std::string c : {"PA3XYZ", "G4ABC", "PA9XYZ", "G4ABC/P"})
+            if (std::string(text).find("<" + c + ">") != std::string::npos)
+                ht.add(c);
+        const auto p = packMessage(text, &ht);
+        CHECK(p.has_value());
+        if (!p)
+            continue;
+        std::string got;
+        for (int i = 0; i < 77; ++i)
+            got += (*p)[i] ? '1' : '0';
+        CHECK(got == bits);
+        CHECK(unpackMessage(*p, &ht).text == text);
+    }
+    // Out-of-range fields are not messages (noise that slips past the CRC).
+    for (const char* bits : {
+             // Field Day section 127 and class 7, RTTY exchange 8191, EU VHF bad grid
+             "00001001101111011110001101010000110000101001001110111000000000001111111011000",
+             "00001001101111011110001101010000110000101001001110111000000001110000001011000",
+             "00000100110111101111000110101000011000010100100111011100000001111111111111011",
+             "10000111101100101010110110010100110000000000000011111111111111111111111111101"}) {
+        Payload p{};
+        for (int i = 0; bits[i] && i < 77; ++i)
+            p[i] = bits[i] == '1';
+        CHECK(unpackMessage(p).type == MessageType::Unsupported);
+    }
+    const auto tu = parseMessage("TU; K1ABC W9XYZ R 579 0013");
+    CHECK(tu.valid && tu.to == "K1ABC" && tu.from == "W9XYZ" && tu.extra == "R 579 0013");
+}
+
 static void testQso()
 {
     using S = QsoSequencer::Step;
@@ -1048,6 +1109,7 @@ int main()
     testDecodeFading();
     testDecodeWeak();
     testHound();
+    testContestMessages();
     if (failures)
         std::fprintf(stderr, "%d failure(s)\n", failures);
     else
