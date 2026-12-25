@@ -16,7 +16,9 @@ struct LdpcResult {
 };
 
 // Decode with sum-product BP; maxIterations ~ 30 is plenty for FT8.
-LdpcResult ldpcDecode(const Llr& llr, int maxIterations = 30);
+// 'posteriorSum' receives the bit beliefs summed over the iterations: a better
+// ordered-statistics input than the received LLRs alone.
+LdpcResult ldpcDecode(const Llr& llr, int maxIterations = 30, Llr* posteriorSum = nullptr);
 
 // Ordered-statistics decoding (order 1 + partial order 2) on the most
 // reliable basis. Returns the closest codeword found; ok is true only if its

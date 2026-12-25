@@ -259,6 +259,32 @@ static void testDecodeFading()
     CHECK(ok >= 33);   // 27 without the relative metric and the extra OSD tries
 }
 
+// Weak signals just below the decoding threshold, without a priori knowledge.
+static void testDecodeWeak()
+{
+    const std::string msg = "CQ HA5XYZ JN97";
+    const auto wave = synthesize(payloadToTones(*packMessage(msg)), 1500.0);
+    const double sigma = 0.05;
+    const double amp = std::sqrt(2.0 * sigma * sigma * 2500.0 / 6000.0 * std::pow(10.0, -21.0 / 10.0));
+    DecoderOptions opt;
+    opt.apEnabled = false;
+    Decoder dec(opt);
+    int ok = 0;
+    for (int t = 0; t < 100; ++t) {
+        std::mt19937 rng(900 + t);
+        std::normal_distribution<float> noise(0.0f, static_cast<float>(sigma));
+        std::vector<float> slot(kSlotSamples);
+        for (auto& v : slot)
+            v = noise(rng);
+        for (size_t i = 0; i < wave.size(); ++i)
+            slot[6000 + i] += static_cast<float>(amp * wave[i]);
+        for (const auto& d : dec.decode(slot.data(), static_cast<int>(slot.size())))
+            ok += d.text == msg;
+    }
+    std::printf("weak signal at -21 dB: %d/100\n", ok);
+    CHECK(ok >= 37);   // 35 with OSD on the received bits alone
+}
+
 static void testQso()
 {
     using S = QsoSequencer::Step;
@@ -961,6 +987,7 @@ int main()
     testDecodeSynthetic();
     testDecodeEarlySignal();
     testDecodeFading();
+    testDecodeWeak();
     if (failures)
         std::fprintf(stderr, "%d failure(s)\n", failures);
     else

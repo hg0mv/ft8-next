@@ -39,6 +39,9 @@ A korábbi (nem terminálos) beszélgetések tartalma nincs benne.
 
 - Élő próba (2026-12-25): folyamatosan fut, a felhasználó szerint eddig minden jó.
 
+- Dekóder, gyenge jelek: a `weak-signals` ágon, PR-ben (`jt9`-arány 88,1 %). Élő vételen figyelendő.
+- Flatpak és AUR: kihagyva.
+
 ## Kiadási cél
 
 Döntés (2026-12-25): előbb minden tervet megcsinálunk, és a következő kiadás az **1.0**.
@@ -49,7 +52,7 @@ Döntés (2026-12-25): előbb minden tervet megcsinálunk, és a következő kia
   A kiadás menete: `docs/INSTALL.md` vége (verzió emelése a `CMakeLists.txt`-ben, majd `v*` tag).
 - **Tesztelés további rádiókkal** (IC-7300, FT-710, …).
 - **P1 maradék:** Wavelog feltöltés,
-  Flatpak. (AUR kihagyva: nincs AUR-fiók, döntés 2026-12-25.)
+  Flatpak és AUR kihagyva (döntés 2026-12-25).
 - **P2:** több vevő/sáv (TCI, Flex, SoapySDR), Fox/Hound, versenymódok, headless + böngészős kezelés.
 
 ## Apróságok
