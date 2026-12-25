@@ -21,6 +21,7 @@ struct DecodeRow {
     int apType = 0;             // >0: a priori decode (see ft8::ApType)
     QString country;            // DXCC entity of the sending station
     int alert = 0;              // ft8::Alert of the sending station
+    QString lotwDate;           // last LoTW upload of the sender, empty = not a user
 };
 
 class DecodeTableModel : public QAbstractTableModel {
@@ -45,6 +46,17 @@ public:
             if (a != rows_[i].alert) {
                 rows_[i].alert = a;
                 emit dataChanged(index(i, Message), index(i, Country));
+            }
+        }
+    }
+    // Same for the LoTW mark (after the user list arrives or is switched off).
+    template <typename F> void updateLotw(F dateOf)
+    {
+        for (int i = 0; i < rows_.size(); ++i) {
+            const QString d = dateOf(rows_[i]);
+            if (d != rows_[i].lotwDate) {
+                rows_[i].lotwDate = d;
+                emit dataChanged(index(i, Country), index(i, Country));
             }
         }
     }

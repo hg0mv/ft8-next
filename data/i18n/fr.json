@@ -227,6 +227,8 @@
  "Leállítva: magas SWR. Ellenőrizd az antennát vagy a hangolót, mielőtt adsz!": "Arrêté : ROS élevé. Vérifiez l'antenne ou la boîte d'accord avant d'émettre !",
  "Leállítás": "Arrêter",
  "Leállítás (Esc)": "Arrêt (Échap)",
+ "LoTW-felhasználó, utolsó feltöltés: %1": "Utilisateur LoTW, dernier envoi : %1",
+ "LoTW-felhasználók jelölése (✓, heti listaletöltés az ARRL-től)": "Marquer les utilisateurs LoTW (✓, liste téléchargée chaque semaine depuis l’ARRL)",
  "LoTW: TQSL hiba (tanúsítvány vagy állomáshely?)": "LoTW : erreur TQSL (certificat ou lieu de station ?)",
  "LoTW: a LoTW elutasította": "LoTW : refusé par LoTW",
  "LoTW: a TQSL leállt": "LoTW : TQSL s'est arrêté",

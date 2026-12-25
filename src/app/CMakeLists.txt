@@ -57,6 +57,7 @@ add_executable(ft8next
   MapWidget.cpp MapWidget.h
   MapWindow.cpp MapWindow.h
   BandWatch.cpp BandWatch.h
+  LotwUserList.cpp LotwUserList.h
   BandWatchWindow.cpp BandWatchWindow.h
   LogModel.cpp LogModel.h
   LogWindow.cpp LogWindow.h

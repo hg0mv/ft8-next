@@ -19,6 +19,7 @@
 #include "core/qsl.hpp"
 #include "core/wav.hpp"
 #include "core/bandwatch.hpp"
+#include "core/lotwusers.hpp"
 
 #include <fstream>
 #include <set>
@@ -823,10 +824,32 @@ static void testBandWatch()
     CHECK(!bad.ok && bad.error.find("too many") != std::string::npos);
 }
 
+static void testLotwUsers()
+{
+    LotwUsers u;
+    const std::string csv = "1A0C,2026-07-27,15:21:03\r\n"
+                            "HA5XYZ,2025-12-25,00:00:00\n"
+                            "DL1OLD,2025-12-24,23:59:59\n"
+                            "2A/DJ6AU,2026-01-04,22:24:58\n"
+                            "<html>not a row</html>\n"
+                            ",2026-01-01,00:00:00\n"
+                            "K1BAD,yesterday,00:00:00";
+    CHECK(u.load(csv, "2025-12-25") == 3);
+    CHECK(u.lastUpload("1A0C") == "2026-07-27");
+    CHECK(u.lastUpload("HA5XYZ") == "2025-12-25");     // on the cutoff day
+    CHECK(u.lastUpload("DL1OLD").empty());             // too old
+    CHECK(u.lastUpload("2A/DJ6AU") == "2026-01-04");
+    CHECK(u.lastUpload("DJ6AU").empty());              // exact call only
+    CHECK(u.lastUpload("K1BAD").empty());
+    CHECK(u.load("", "2025-12-25") == 0);
+    CHECK(u.lastUpload("1A0C").empty());               // load replaces
+}
+
 int main()
 {
     testTimeSync();
     testBandWatch();
+    testLotwUsers();
     testQsl();
     testAdifLog();
     testAlerts();

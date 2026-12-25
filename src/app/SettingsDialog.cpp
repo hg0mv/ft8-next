@@ -416,6 +416,7 @@ SettingsDialog::SettingsDialog(const AppSettings& s, AudioEngine* audio, RigCont
     alCall_ = mk(tr("Új hívójel"), s.alertNewCall);
     alCallBand_ = mk(tr("Új hívójel ezen a sávon"), s.alertNewCallBand);
     alNotify_ = mk(tr("Asztali értesítés, ha új DXCC ország hív CQ-t"), s.alertNotify);
+    lotwMark_ = mk(tr("LoTW-felhasználók jelölése (✓, heti listaletöltés az ARRL-től)"), s.lotwMark);
     alv->addSpacing(8);
     alv->addWidget(new QLabel(tr("További naplók (ADIF), amelyek QSO-it is figyelembe veszi:")));
     logs_ = new QListWidget;
@@ -674,6 +675,7 @@ AppSettings SettingsDialog::result() const
     r.alertNewCall = alCall_->isChecked();
     r.alertNewCallBand = alCallBand_->isChecked();
     r.alertNotify = alNotify_->isChecked();
+    r.lotwMark = lotwMark_->isChecked();
     r.qsl.lotwEnabled = lotwOn_->isChecked();
     r.qsl.lotwLocation = lotwLoc_->currentText().trimmed();
     r.qsl.tqslPath = tqslPath_->text().trimmed().isEmpty() ? QString("tqsl") : tqslPath_->text().trimmed();

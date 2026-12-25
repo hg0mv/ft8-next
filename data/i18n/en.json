@@ -227,6 +227,8 @@
  "Leállítva: magas SWR. Ellenőrizd az antennát vagy a hangolót, mielőtt adsz!": "Stopped: high SWR. Check the antenna or tuner before transmitting!",
  "Leállítás": "Stop",
  "Leállítás (Esc)": "Stop (Esc)",
+ "LoTW-felhasználó, utolsó feltöltés: %1": "LoTW user, last upload: %1",
+ "LoTW-felhasználók jelölése (✓, heti listaletöltés az ARRL-től)": "Mark LoTW users (✓, list downloaded weekly from the ARRL)",
  "LoTW: TQSL hiba (tanúsítvány vagy állomáshely?)": "LoTW: TQSL error (certificate or station location?)",
  "LoTW: a LoTW elutasította": "LoTW: rejected by LoTW",
  "LoTW: a TQSL leállt": "LoTW: TQSL crashed",

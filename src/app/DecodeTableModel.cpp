@@ -47,7 +47,8 @@ QVariant DecodeTableModel::data(const QModelIndex& idx, int role) const
         case Message: return r.apType ? r.text + QStringLiteral("  AP") : r.text;
         case Country: {
             const QString tag = alertName(r.alert);
-            return tag.isEmpty() ? r.country : r.country + QStringLiteral(" · ") + tag;
+            const QString name = r.lotwDate.isEmpty() ? r.country : (r.country + QStringLiteral(" ✓")).trimmed();
+            return tag.isEmpty() ? name : name + QStringLiteral(" · ") + tag;
         }
         }
     }
@@ -71,9 +72,13 @@ QVariant DecodeTableModel::data(const QModelIndex& idx, int role) const
         f.setBold(true);
         return f;
     }
-    if (role == Qt::ToolTipRole && idx.column() == Country && !r.country.isEmpty()) {
+    if (role == Qt::ToolTipRole && idx.column() == Country && !(r.country.isEmpty() && r.lotwDate.isEmpty())) {
         const QString tag = alertName(r.alert);
-        return tag.isEmpty() ? r.country : r.country + " – " + tag;
+        const QString base = tag.isEmpty() ? r.country : r.country + " – " + tag;
+        if (r.lotwDate.isEmpty())
+            return base;
+        const QString lotw = tr("LoTW-felhasználó, utolsó feltöltés: %1").arg(r.lotwDate);
+        return base.isEmpty() ? lotw : base + "\n" + lotw;
     }
     if (role == Qt::ToolTipRole && idx.column() == Message) {
         const QString base = tr("Dupla kattintás: hívás / válasz erre az üzenetre");
