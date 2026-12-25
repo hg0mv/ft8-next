@@ -1,34 +1,127 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "AppSettings.h"
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QSettings>
 #include <QStandardPaths>
+#include <algorithm>
+
+namespace {
+// The radio keys, the same at top level (live values) and in each profile.
+// R is AppSettings or RadioProfile.
+template <typename R> void readRadio(const QSettings& s, R& r)
+{
+    r.audioIn = s.value("audio/in").toString();
+    r.audioOut = s.value("audio/out").toString();
+    r.txLevelDb = s.value("audio/txLevelDb", r.txLevelDb).toDouble();
+    r.rig.model = s.value("rig/model", 0).toInt();
+    r.rig.port = s.value("rig/port").toString();
+    r.rig.baud = s.value("rig/baud", 0).toInt();
+    r.rig.pttMethod = s.value("rig/ptt", "CAT").toString();
+    r.rig.pttPort = s.value("rig/pttPort").toString();
+    r.rig.catEnabled = s.value("rig/cat", true).toBool();
+    r.rig.dataBits = s.value("rig/dataBits", 0).toInt();
+    r.rig.stopBits = s.value("rig/stopBits", 0).toInt();
+    r.rig.parity = s.value("rig/parity").toString();
+    r.rig.handshake = s.value("rig/handshake").toString();
+    r.rig.dtrState = s.value("rig/dtr").toString();
+    r.rig.rtsState = s.value("rig/rts").toString();
+    r.rig.writeDelayMs = s.value("rig/writeDelay", 0).toInt();
+    r.rig.civAddress = s.value("rig/civAddress").toString();
+    r.rig.pollMs = s.value("rig/pollMs", r.rig.pollMs).toInt();
+    r.rig.modeControl = s.value("rig/modeControl", r.rig.modeControl).toString();
+}
+
+template <typename R> void writeRadio(QSettings& s, const R& r)
+{
+    s.setValue("audio/in", r.audioIn);
+    s.setValue("audio/out", r.audioOut);
+    s.setValue("audio/txLevelDb", r.txLevelDb);
+    s.setValue("rig/model", r.rig.model);
+    s.setValue("rig/port", r.rig.port);
+    s.setValue("rig/baud", r.rig.baud);
+    s.setValue("rig/ptt", r.rig.pttMethod);
+    s.setValue("rig/pttPort", r.rig.pttPort);
+    s.setValue("rig/cat", r.rig.catEnabled);
+    s.setValue("rig/dataBits", r.rig.dataBits);
+    s.setValue("rig/stopBits", r.rig.stopBits);
+    s.setValue("rig/parity", r.rig.parity);
+    s.setValue("rig/handshake", r.rig.handshake);
+    s.setValue("rig/dtr", r.rig.dtrState);
+    s.setValue("rig/rts", r.rig.rtsState);
+    s.setValue("rig/writeDelay", r.rig.writeDelayMs);
+    s.setValue("rig/civAddress", r.rig.civAddress);
+    s.setValue("rig/pollMs", r.rig.pollMs);
+    s.setValue("rig/modeControl", r.rig.modeControl);
+}
+} // namespace
+
+void AppSettings::apply(const RadioProfile& p)
+{
+    rig = p.rig;
+    audioIn = p.audioIn;
+    audioOut = p.audioOut;
+    txLevelDb = p.txLevelDb;
+}
+
+bool AppSettings::nameFree(const QString& name, int except) const
+{
+    if (name.isEmpty())
+        return false;
+    for (int i = 0; i < profiles.size(); ++i)
+        if (i != except && profiles[i].name == name)
+            return false;
+    return true;
+}
+
+void AppSettings::selectProfile(int i)
+{
+    if (i < 0 || i >= profiles.size() || i == activeProfile)
+        return;
+    profiles[activeProfile] = liveProfile(profiles[activeProfile].name);
+    activeProfile = i;
+    apply(profiles[i]);
+}
+
+bool AppSettings::addProfile(const QString& name)
+{
+    const QString n = name.trimmed();
+    if (!nameFree(n, -1))
+        return false;
+    profiles[activeProfile] = liveProfile(profiles[activeProfile].name);
+    profiles.append(liveProfile(n));
+    activeProfile = profiles.size() - 1;
+    return true;
+}
+
+bool AppSettings::renameProfile(int i, const QString& name)
+{
+    const QString n = name.trimmed();
+    if (i < 0 || i >= profiles.size() || !nameFree(n, i))
+        return false;
+    profiles[i].name = n;
+    return true;
+}
+
+void AppSettings::removeProfile(int i)
+{
+    if (i < 0 || i >= profiles.size() || profiles.size() < 2)
+        return;
+    const bool active = i == activeProfile;
+    profiles.removeAt(i);
+    if (i < activeProfile || activeProfile >= profiles.size())
+        --activeProfile;
+    if (active)
+        apply(profiles[activeProfile]);
+}
 
 void AppSettings::load()
 {
     QSettings s;
     myCall = s.value("station/call").toString();
     myGrid = s.value("station/grid").toString();
-    audioIn = s.value("audio/in").toString();
-    audioOut = s.value("audio/out").toString();
-    txLevelDb = s.value("audio/txLevelDb", txLevelDb).toDouble();
-    rig.model = s.value("rig/model", 0).toInt();
-    rig.port = s.value("rig/port").toString();
-    rig.baud = s.value("rig/baud", 0).toInt();
-    rig.pttMethod = s.value("rig/ptt", "CAT").toString();
-    rig.pttPort = s.value("rig/pttPort").toString();
-    rig.catEnabled = s.value("rig/cat", true).toBool();
-    rig.dataBits = s.value("rig/dataBits", 0).toInt();
-    rig.stopBits = s.value("rig/stopBits", 0).toInt();
-    rig.parity = s.value("rig/parity").toString();
-    rig.handshake = s.value("rig/handshake").toString();
-    rig.dtrState = s.value("rig/dtr").toString();
-    rig.rtsState = s.value("rig/rts").toString();
-    rig.writeDelayMs = s.value("rig/writeDelay", 0).toInt();
-    rig.civAddress = s.value("rig/civAddress").toString();
-    rig.pollMs = s.value("rig/pollMs", rig.pollMs).toInt();
-    rig.modeControl = s.value("rig/modeControl", rig.modeControl).toString();
+    readRadio(s, *this);
     dialFreq = s.value("radio/dialFreq", dialFreq).toDouble();
     mode = s.value("radio/mode", mode).toString() == "FT4" ? "FT4" : "FT8";
     rxFreq = s.value("radio/rxFreq", rxFreq).toInt();
@@ -74,6 +167,20 @@ void AppSettings::load()
     }
     decoderMinFreq = s.value("decoder/minFreq", decoderMinFreq).toDouble();
     decoderMaxFreq = s.value("decoder/maxFreq", decoderMaxFreq).toDouble();
+
+    profiles.clear();
+    const int n = s.beginReadArray("profiles");
+    for (int i = 0; i < n; ++i) {
+        s.setArrayIndex(i);
+        RadioProfile p;
+        p.name = s.value("name").toString();
+        readRadio(s, p);
+        profiles.append(p);
+    }
+    s.endArray();
+    if (profiles.isEmpty())
+        profiles.append(liveProfile(QCoreApplication::translate("AppSettings", "Rádió %1").arg(1)));
+    activeProfile = std::clamp(s.value("radio/profile", 0).toInt(), 0, static_cast<int>(profiles.size()) - 1);
 }
 
 void AppSettings::save() const
@@ -81,25 +188,7 @@ void AppSettings::save() const
     QSettings s;
     s.setValue("station/call", myCall);
     s.setValue("station/grid", myGrid);
-    s.setValue("audio/in", audioIn);
-    s.setValue("audio/out", audioOut);
-    s.setValue("audio/txLevelDb", txLevelDb);
-    s.setValue("rig/model", rig.model);
-    s.setValue("rig/port", rig.port);
-    s.setValue("rig/baud", rig.baud);
-    s.setValue("rig/ptt", rig.pttMethod);
-    s.setValue("rig/pttPort", rig.pttPort);
-    s.setValue("rig/cat", rig.catEnabled);
-    s.setValue("rig/dataBits", rig.dataBits);
-    s.setValue("rig/stopBits", rig.stopBits);
-    s.setValue("rig/parity", rig.parity);
-    s.setValue("rig/handshake", rig.handshake);
-    s.setValue("rig/dtr", rig.dtrState);
-    s.setValue("rig/rts", rig.rtsState);
-    s.setValue("rig/writeDelay", rig.writeDelayMs);
-    s.setValue("rig/civAddress", rig.civAddress);
-    s.setValue("rig/pollMs", rig.pollMs);
-    s.setValue("rig/modeControl", rig.modeControl);
+    writeRadio(s, *this);
     s.setValue("radio/dialFreq", dialFreq);
     s.setValue("radio/mode", mode);
     s.setValue("radio/rxFreq", rxFreq);
@@ -133,4 +222,15 @@ void AppSettings::save() const
     s.setValue("alerts/extraLogs", extraLogs);
     s.setValue("decoder/minFreq", decoderMinFreq);
     s.setValue("decoder/maxFreq", decoderMaxFreq);
+
+    s.remove("profiles");
+    s.setValue("radio/profile", activeProfile);
+    s.beginWriteArray("profiles", profiles.size());
+    for (int i = 0; i < profiles.size(); ++i) {
+        s.setArrayIndex(i);
+        const RadioProfile p = i == activeProfile ? liveProfile(profiles[i].name) : profiles[i];
+        s.setValue("name", p.name);
+        writeRadio(s, p);
+    }
+    s.endArray();
 }

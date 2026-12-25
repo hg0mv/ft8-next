@@ -31,7 +31,9 @@ A korábbi (nem terminálos) beszélgetések tartalma nincs benne.
 - LoTW-felhasználó jelzése: beolvasztva a `main`-be (PR #35, 2026-12-25). Kiadásban még nincs benne.
 
 - Riporthiba különleges hívójelnél (pl. `HA/G4RCR`): javítva, beolvasztva (PR #38).
-- Dekóder, halkuló jelek (A változat): a `fading-decode` ágon, PR-ben, `jt9`-arány 87,4 %.
+- Dekóder, halkuló jelek: beolvasztva (PR #39), `jt9`-arány 87,4 %. Élő vételen még ellenőrizendő.
+
+- Rádiónkénti profilok: a `rig-profiles` ágon, PR-ben. Két rádióval kipróbálandó.
 
 ## Kiadási cél
 
@@ -42,8 +44,8 @@ Döntés (2026-12-25): előbb minden tervet megcsinálunk, és a következő kia
 - **1.0 kiadás** a tervek után. A v0.1.0 (2026-12-09) óta történt változások addig nincsenek kiadva.
   A kiadás menete: `docs/INSTALL.md` vége (verzió emelése a `CMakeLists.txt`-ben, majd `v*` tag).
 - **Tesztelés további rádiókkal** (IC-7300, FT-710, …).
-- **P1 maradék:** Wavelog feltöltés, rádiónkénti profilok,
-  Flatpak/AUR, aarch64.
+- **P1 maradék:** Wavelog feltöltés, aarch64,
+  Flatpak/AUR.
 - **P2:** több vevő/sáv (TCI, Flex, SoapySDR), Fox/Hound, versenymódok, headless + böngészős kezelés.
 
 ## Apróságok

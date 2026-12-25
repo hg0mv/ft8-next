@@ -68,6 +68,8 @@ private:
     void pickDecode(const DecodeRow& row);
     void setDialFrequency(double hz, bool commandRig);
     void openSettings();
+    void fillRadioMenu(class QMenu* menu);
+    void useProfile();   // reopen rig and audio after the active profile changed
     void openWav();
     void saveLastSlot();
     void toggleTune(bool on);
