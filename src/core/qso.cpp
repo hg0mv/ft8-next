@@ -35,12 +35,35 @@ bool isReport(const std::string& s)
 
 } // namespace
 
+std::string baseCall(const std::string& call)
+{
+    const std::string s = stripBrackets(call);
+    std::string best;
+    size_t from = 0;
+    while (from <= s.size()) {
+        const size_t to = std::min(s.find('/', from), s.size());
+        const std::string part = s.substr(from, to - from);
+        if (part.size() > best.size() && std::any_of(part.begin(), part.end(), ::isdigit))
+            best = part;
+        from = to + 1;
+    }
+    return best.empty() ? s : best;
+}
+
 ParsedMessage parseMessage(const std::string& text)
 {
     ParsedMessage m;
     auto t = tokens(text);
     if (t.size() < 2)
         return m;
+    if (t.size() == 5 && t[1] == "RR73;") {
+        m.rr73To = stripBrackets(t[0]);
+        m.to = stripBrackets(t[2]);
+        m.from = stripBrackets(t[3]);
+        m.extra = t[4];
+        m.valid = !m.from.empty() && m.from != "...";
+        return m;
+    }
     size_t i = 0;
     if (t[0] == "CQ") {
         m.cq = true;
@@ -131,6 +154,16 @@ QsoSequencer::Result QsoSequencer::pick(const std::string& text, int snr)
     const ParsedMessage m = parseMessage(text);
     if (!m.valid || isMe(m.from))
         return r;
+    if (hound_) {
+        // Only the Fox: a grid or R-report outside a CQ is another Hound.
+        const bool rReport = !m.extra.empty() && m.extra[0] == 'R' && isReport(m.extra.substr(1));
+        if (!m.cq && (rReport || (isGrid4(m.extra) && m.extra != "RR73")))
+            return r;
+        startWith(m.from, "", snr, Step::SendGrid);
+        onFox(m, snr);
+        r.changed = true;
+        return r;
+    }
     if (isMe(m.to)) {
         // Somebody calling us: start (or continue) the QSO with them.
         if (m.from != dxCall_ || step_ == Step::Idle || step_ == Step::Done)
@@ -150,6 +183,10 @@ QsoSequencer::Result QsoSequencer::onReceived(const std::string& text, int snr)
 {
     Result r;
     const ParsedMessage m = parseMessage(text);
+    if (hound_)
+        return onFox(m, snr);
+    if (!m.rr73To.empty())
+        return r;   // a Fox's message: only meaningful to a Hound
     if (!m.valid || m.cq || !isMe(m.to))
         return r;
     if (step_ == Step::Idle)
@@ -201,6 +238,39 @@ QsoSequencer::Result QsoSequencer::onReceived(const std::string& text, int snr)
     return r;
 }
 
+QsoSequencer::Result QsoSequencer::onFox(const ParsedMessage& m, int snr)
+{
+    Result r;
+    if (m.cq || step_ == Step::Idle || step_ == Step::Done)
+        return r;
+    const bool two = !m.rr73To.empty();
+    const bool ack = two ? isMe(m.rr73To) : isMe(m.to) && (m.extra == "RR73" || m.extra == "RRR");
+    const bool report = isMe(m.to) && isReport(m.extra);
+    if (!ack && !report)
+        return r;
+    // The Fox's call is only a hash in the two-in-one message; unresolved, it is
+    // taken to be ours, as we only listen to the Fox we called.
+    if (!(two && m.from == "...") && baseCall(m.from) != baseCall(dxCall_))
+        return r;
+    if (m.from.find('/') != std::string::npos)
+        dxCall_ = m.from;
+    const Step before = step_;
+    if (report) {
+        reportRcvd_ = m.extra;
+        if (before == Step::SendGrid)
+            reportSent_ = snr;
+        go(Step::SendRReport);
+    } else if (before == Step::SendRReport) {
+        go(Step::Done);
+        if (!logged_) {
+            logged_ = true;
+            r.logQso = true;
+        }
+    }
+    r.changed = step_ != before;
+    return r;
+}
+
 QsoSequencer::Result QsoSequencer::onTransmitted()
 {
     Result r;
@@ -212,7 +282,8 @@ QsoSequencer::Result QsoSequencer::onTransmitted()
     }
     if (step_ == Step::CallingCq)
         return r;   // CQ repeats until somebody answers or the operator stops
-    if (wantsToTransmit() && ++retries_ >= maxRetries_) {
+    constexpr int kHoundTransmissions = 4;   // two minutes
+    if (wantsToTransmit() && ++retries_ >= (hound_ ? kHoundTransmissions : maxRetries_)) {
         step_ = Step::Idle;
         r.changed = true;
     }
@@ -221,7 +292,7 @@ QsoSequencer::Result QsoSequencer::onTransmitted()
 
 std::string QsoSequencer::messageFor(Step s) const
 {
-    const std::string dx = dxCall_.empty() ? "<DX>" : dxCall_;
+    const std::string dx = dxCall_.empty() ? "<DX>" : hound_ ? baseCall(dxCall_) : dxCall_;
     auto fmt = [&](const std::string& a, const std::string& b, const std::string& c) {
         const std::string msg = a + " " + b + (c.empty() ? "" : " " + c);
         if (c.empty())
@@ -258,5 +329,18 @@ std::string QsoSequencer::messageFor(Step s) const
 }
 
 std::string QsoSequencer::currentMessage() const { return messageFor(step_); }
+
+int houndTxFreq(QsoSequencer::Step step, int current, int foxFreq, int retries, unsigned pick)
+{
+    constexpr int kLow = 1000, kHigh = 2900, kShift = 300;
+    if (step == QsoSequencer::Step::SendRReport && foxFreq > 0) {
+        if (retries % 2 == 0)
+            return foxFreq;
+        return foxFreq < 600 ? foxFreq + kShift : foxFreq - kShift;
+    }
+    if (current >= kLow && current <= kHigh)
+        return current;
+    return kLow + static_cast<int>(pick % (kHigh - kLow + 1));
+}
 
 } // namespace ft8

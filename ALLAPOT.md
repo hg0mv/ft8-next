@@ -41,6 +41,8 @@ A korábbi (nem terminálos) beszélgetések tartalma nincs benne.
 
 - Dekóder, gyenge jelek: beolvasztva (PR #42), `jt9`-arány 88,1 %. Élő vételen figyelendő a hamis dekód.
 - Flatpak és AUR: kihagyva.
+- Névjegy (Linux és Windows): beolvasztva (PR #43).
+- Fox/Hound, Hound oldal: a `hound` ágon, PR-ben. Éles Fox állomással még kipróbálandó; SuperFox nincs.
 
 ## Kiadási cél
 
@@ -53,7 +55,7 @@ Döntés (2026-12-25): előbb minden tervet megcsinálunk, és a következő kia
 - **Tesztelés további rádiókkal** (IC-7300, FT-710, …).
 - **P1 maradék:** Wavelog feltöltés,
   Flatpak és AUR kihagyva (döntés 2026-12-25).
-- **P2:** Fox/Hound (Hound oldal), versenymódok, headless + böngészős kezelés.
+- **P2:** versenymódok, headless + böngészős kezelés.
   Több vevő/sáv kihagyva: nincs hozzá hardver (döntés 2026-12-25).
 
 ## Apróságok
