@@ -167,6 +167,31 @@ static void testDecodeSynthetic()
     CHECK(res.size() == msgs.size());
 }
 
+// Stations whose clock runs ahead start before the slot: the part we did not
+// record is lost, but the rest must still decode (WSJT-X reaches dt -2.5).
+static void testDecodeEarlySignal()
+{
+    const std::string msg = "CQ HA5XYZ JN97";
+    const auto wave = synthesize(payloadToTones(*packMessage(msg)), 1500.0);
+    Decoder dec;
+    for (const double dt : {-1.2, -1.5, -2.0, -2.4}) {
+        std::mt19937 rng(11);
+        std::normal_distribution<float> noise(0.0f, 0.05f);
+        std::vector<float> slot(kSlotSamples);
+        for (auto& v : slot)
+            v = noise(rng);
+        const int start = static_cast<int>(std::lround((kTxStartOffset + dt) * kSampleRate));
+        for (int i = std::max(0, -start); i < static_cast<int>(wave.size()); ++i)
+            slot[start + i] += 0.05f * wave[i];
+        const auto res = dec.decode(slot.data(), static_cast<int>(slot.size()));
+        const bool ok = res.size() == 1 && res[0].text == msg && std::fabs(res[0].dt - dt) < 0.05;
+        if (!ok) {
+            std::fprintf(stderr, "FAIL early signal at dt %.1f (%zu decodes)\n", dt, res.size());
+            ++failures;
+        }
+    }
+}
+
 static void testQso()
 {
     using S = QsoSequencer::Step;
@@ -866,6 +891,7 @@ int main()
     testCodec();
     testLdpcNoisy();
     testDecodeSynthetic();
+    testDecodeEarlySignal();
     if (failures)
         std::fprintf(stderr, "%d failure(s)\n", failures);
     else
