@@ -192,6 +192,45 @@ static void testDecodeEarlySignal()
     }
 }
 
+// A DX with a non-standard call (HA/G4RCR) must still get reports: the message
+// carries its hash in brackets (seen on air: we kept sending no report).
+static void testQsoNonStandardCall()
+{
+    using S = QsoSequencer::Step;
+    QsoSequencer q;
+    q.setStation("HG0MV", "KN07");
+    q.callCq();
+    q.onReceived("<HG0MV> HA/G4RCR", 0);
+    CHECK(q.step() == S::SendReport && q.dxCall() == "HA/G4RCR");
+    CHECK(q.currentMessage() == "<HA/G4RCR> HG0MV +00");
+    q.onReceived("HG0MV <HA/G4RCR> -02", 0);
+    CHECK(q.currentMessage() == "<HA/G4RCR> HG0MV R+00");
+    CHECK(q.messageFor(S::SendGrid) == "<HA/G4RCR> HG0MV KN07");
+    CHECK(q.messageFor(S::SendRR73) == "<HA/G4RCR> HG0MV RR73");
+    CHECK(q.messageFor(S::Send73) == "<HA/G4RCR> HG0MV 73");
+
+    // Our own call is the non-standard one: it is the one that gets hashed.
+    QsoSequencer mine;
+    mine.setStation("HA/G4RCR", "KN07");
+    mine.pick("CQ HG0MV KN07", -2);
+    CHECK(mine.messageFor(S::SendReport) == "HG0MV <HA/G4RCR> -02");
+
+    // Portable /P calls are standard messages: nothing is hashed.
+    QsoSequencer p;
+    p.setStation("HG0MV", "KN07");
+    p.pick("CQ W9XYZ/P EN37", -5);
+    CHECK(p.messageFor(S::SendReport) == "W9XYZ/P HG0MV -05");
+
+    // Every one of these must survive the trip over the air.
+    for (const char* m : {"<HA/G4RCR> HG0MV +00", "<HA/G4RCR> HG0MV R+00", "<HA/G4RCR> HG0MV RR73",
+                          "HG0MV <HA/G4RCR> -02"}) {
+        CallsignHashTable ht;
+        ht.add("HA/G4RCR");
+        const auto packed = packMessage(m);
+        CHECK(packed && unpackMessage(*packed, &ht).text == m);
+    }
+}
+
 static void testQso()
 {
     using S = QsoSequencer::Step;
@@ -887,6 +926,7 @@ int main()
     testTxLevel();
     testRealRecording();
     testQso();
+    testQsoNonStandardCall();
     testMessages();
     testCodec();
     testLdpcNoisy();
