@@ -231,6 +231,34 @@ static void testQsoNonStandardCall()
     }
 }
 
+// A signal that fades out for 20 symbols in the middle (deep QSB, or a strong
+// neighbour keying): the parity bits must carry it through.
+static void testDecodeFading()
+{
+    const std::string msg = "CQ HA5XYZ JN97";
+    const auto wave = synthesize(payloadToTones(*packMessage(msg)), 1500.0);
+    const double sigma = 0.05;
+    const double amp = std::sqrt(2.0 * sigma * sigma * 2500.0 / 6000.0 * std::pow(10.0, -17.0 / 10.0));
+    DecoderOptions opt;
+    opt.apEnabled = false;
+    Decoder dec(opt);
+    int ok = 0;
+    for (int t = 0; t < 40; ++t) {
+        std::mt19937 rng(500 + t);
+        std::normal_distribution<float> noise(0.0f, static_cast<float>(sigma));
+        std::vector<float> slot(kSlotSamples);
+        for (auto& v : slot)
+            v = noise(rng);
+        for (int i = 0; i < static_cast<int>(wave.size()); ++i)
+            if (i < 20 * kSymbolSamples || i >= 40 * kSymbolSamples)
+                slot[6000 + i] += static_cast<float>(amp * wave[i]);
+        for (const auto& d : dec.decode(slot.data(), static_cast<int>(slot.size())))
+            ok += d.text == msg;
+    }
+    std::printf("faded signal at -17 dB: %d/40\n", ok);
+    CHECK(ok >= 33);   // 27 without the relative metric and the extra OSD tries
+}
+
 static void testQso()
 {
     using S = QsoSequencer::Step;
@@ -932,6 +960,7 @@ int main()
     testLdpcNoisy();
     testDecodeSynthetic();
     testDecodeEarlySignal();
+    testDecodeFading();
     if (failures)
         std::fprintf(stderr, "%d failure(s)\n", failures);
     else

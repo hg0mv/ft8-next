@@ -30,7 +30,8 @@ A korábbi (nem terminálos) beszélgetések tartalma nincs benne.
 - Korán induló jelek javítása: beolvasztva (PR #37; `jt9`-arány 83,4 % → 84,7 %). Kiadásban még nincs benne.
 - LoTW-felhasználó jelzése: beolvasztva a `main`-be (PR #35, 2026-12-25). Kiadásban még nincs benne.
 
-- Riporthiba különleges hívójelnél (pl. `HA/G4RCR`): javítva a `nonstd-call-report` ágon, PR-ben.
+- Riporthiba különleges hívójelnél (pl. `HA/G4RCR`): javítva, beolvasztva (PR #38).
+- Dekóder, halkuló jelek (A változat): a `fading-decode` ágon, PR-ben, `jt9`-arány 87,4 %.
 
 ## Kiadási cél
 

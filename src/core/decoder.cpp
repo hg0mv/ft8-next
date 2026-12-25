@@ -273,7 +273,9 @@ struct Decoder::Impl {
     // ---- 3. soft bits -----------------------------------------------------
     // Coherent nsym-symbol metrics: for each group of consecutive data symbols
     // test all tone combinations; bit metric = best(bit=1) - best(bit=0).
-    void bitMetrics(const cf Z[kNumSymbols][8], int nsym, float metric[174]) const
+    // 'relative' (nsym 1 only) scales each metric by the larger of the two, so
+    // that faded symbols and symbols hit by interference weigh alike.
+    void bitMetrics(const cf Z[kNumSymbols][8], int nsym, float metric[174], bool relative = false) const
     {
         for (int block = 0; block < 2; ++block) {
             const int firstData = block * 29;          // data symbol index
@@ -304,7 +306,11 @@ struct Decoder::Impl {
                 }
                 for (int q = 0; q < n; ++q)
                     for (int b = 0; b < 3; ++b)
-                        metric[3 * (firstData + k + q) + b] = best1[3 * q + b] - best0[3 * q + b];
+                    {
+                        const float hi = best1[3 * q + b], lo = best0[3 * q + b];
+                        const float d = relative ? (hi - lo) / std::max({hi, lo, 1e-12f}) : hi - lo;
+                        metric[3 * (firstData + k + q) + b] = d;
+                    }
                 k += n;
             }
         }
@@ -411,21 +417,27 @@ std::vector<Decode> Decoder::decode(const float* samples, int count, CallsignHas
                 LdpcResult r;
                 float metric[174];
                 Llr llr;
-                for (int nsym : {1, 2, 3}) {
-                    d_->bitMetrics(Z, nsym, metric);
+                // Coherent over 1, 2 and 3 symbols, then the relative metric.
+                for (const auto& [nsym, relative] : {std::pair{1, false}, {2, false}, {3, false}, {1, true}}) {
+                    d_->bitMetrics(Z, nsym, metric, relative);
                     Impl::toLlr(metric, kLlrScale, llr);
                     r = ldpcDecode(llr, opt_.ldpcIterations);
                     if (r.ok)
                         break;
                 }
                 if (!r.ok && costasHits >= 10) {
-                    // Fall back to ordered-statistics decoding on the 2-symbol metrics.
-                    d_->bitMetrics(Z, 2, metric);
-                    Impl::toLlr(metric, kLlrScale, llr);
-                    float dist = 0;
-                    r = osdDecode(llr, 16, &dist);
-                    if (r.ok && dist > kOsdMaxDistance)
-                        r.ok = false;
+                    // Fall back to ordered-statistics decoding, on the 2-symbol
+                    // metrics first: each set ranks the bits differently.
+                    for (const int nsym : {2, 1, 3}) {
+                        d_->bitMetrics(Z, nsym, metric);
+                        Impl::toLlr(metric, kLlrScale, llr);
+                        float dist = 0;
+                        r = osdDecode(llr, 16, &dist);
+                        if (r.ok && dist > kOsdMaxDistance)
+                            r.ok = false;
+                        if (r.ok)
+                            break;
+                    }
                 }
                 int apType = 0;
                 if (!r.ok && costasHits >= kApMinCostas && !apHyps.empty()) {
