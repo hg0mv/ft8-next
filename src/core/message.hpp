@@ -29,6 +29,9 @@ enum class MessageType {
     Telemetry,     // i3=0 n3=5
     Standard,      // i3=1 (or 2 with /P)
     NonStandard,   // i3=4
+    FieldDay,      // i3=0 n3=3/4
+    Roundup,       // i3=3, FT (RTTY) Roundup
+    EuVhf,         // i3=5
     Unsupported,
 };
 
