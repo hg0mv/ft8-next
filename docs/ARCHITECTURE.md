@@ -69,7 +69,7 @@ Mérés (`ft8next-cli bench`, AWGN, 2500 Hz-es SNR, 60 próba / pont):
 Valódi, zsúfolt 20 m-es felvételeken (az ft8_lib tesztkészlete, WSJT-X
 referenciadekódokkal) a WSJT-X által dekódolt 1289 üzenetből 1078-at (84 %)
 találunk meg. Egy ilyen felvétel a `tests/data` mappában regressziós teszt.
-Az 50 %-os küszöb kb. −20,4 dB. A következő lépés a WSJT-X-szel azonos
+Az 50 %-os küszöb kb. −20,4 dB (a WSJT-X-szel való összevetés: [BENCHMARK.md](BENCHMARK.md)). A következő lépés a WSJT-X-szel azonos
 felvételeken végzett nyilvános összehasonlítás (lásd P1).
 
 ## Időzítés

@@ -8,8 +8,8 @@ A korábbi (nem terminálos) beszélgetések tartalma nincs benne.
 - Natív FT8/FT4 program Linuxra és Windowsra (C++20, Qt6, Hamlib), GPLv3, `hg0mv/ft8-next`.
 - Verzió: 0.1.0, korai előkiadás. A README szerint éterben eddig Yaesu FT-891-gyel tesztelve.
 - A P0 és P0b kész. A P1 nagy része kész.
-- `main` állapota: a kilépés megerősítése (#34) beolvasztva; a helyi `main` naprakész.
-- Helyben: az egységtesztek átmennek (a meglévő `build/` mappában), a fordítások hibátlanok (491 szöveg).
+- `main` állapota: a #34 (kilépés megerősítése) és a #35 (LoTW jelzés) beolvasztva.
+- Helyben: az egységtesztek átmennek (a meglévő `build/` mappában), a fordítások hibátlanok (493 szöveg).
 - Nyitott PR nincs.
 
 ## Ami kész
@@ -26,7 +26,8 @@ A korábbi (nem terminálos) beszélgetések tartalma nincs benne.
 ## Legutóbb
 
 - Kilépés megerősítése: beolvasztva a `main`-be (PR #34, 2026-12-22). Kiadásban még nincs benne.
-- LoTW-felhasználó jelzése: a `lotw-users` ágon, PR-ben (2026-12-25).
+- Dekóder-összehasonlítás: kész (`docs/BENCHMARK.md`), a `decoder-benchmark` ágon, PR-ben. Következő: a korán induló jelek javítása.
+- LoTW-felhasználó jelzése: beolvasztva a `main`-be (PR #35, 2026-12-25). Kiadásban még nincs benne.
 
 ## Ami még hátravan
 
@@ -36,7 +37,7 @@ A korábbi (nem terminálos) beszélgetések tartalma nincs benne.
   A kiadás menete: `docs/INSTALL.md` vége (verzió emelése a `CMakeLists.txt`-ben, majd `v*` tag).
 - **Tesztelés további rádiókkal** (IC-7300, FT-710, …).
 - **P1 maradék:** Wavelog feltöltés, rádiónkénti profilok,
-  Flatpak/AUR, aarch64, dekóder-összehasonlítás WSJT-X felvételeken.
+  Flatpak/AUR, aarch64.
 - **P2:** több vevő/sáv (TCI, Flex, SoapySDR), Fox/Hound, versenymódok, headless + böngészős kezelés.
 
 ## Apróságok
