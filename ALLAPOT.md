@@ -26,7 +26,8 @@ A korábbi (nem terminálos) beszélgetések tartalma nincs benne.
 ## Legutóbb
 
 - Kilépés megerősítése: beolvasztva a `main`-be (PR #34, 2026-12-22). Kiadásban még nincs benne.
-- Dekóder-összehasonlítás: kész (`docs/BENCHMARK.md`), a `decoder-benchmark` ágon, PR-ben. Következő: a korán induló jelek javítása.
+- Dekóder-összehasonlítás: beolvasztva (PR #36, `docs/BENCHMARK.md`). 
+- Korán induló jelek javítása: az `early-signals` ágon, PR-ben (`jt9`-arány 83,4 % → 84,7 %).
 - LoTW-felhasználó jelzése: beolvasztva a `main`-be (PR #35, 2026-12-25). Kiadásban még nincs benne.
 
 ## Ami még hátravan

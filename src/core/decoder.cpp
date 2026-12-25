@@ -138,54 +138,66 @@ struct Decoder::Impl {
 
         const int bMin = std::max(1, static_cast<int>(opt.minFreq / kSpecBinHz));
         const int bMax = std::min(nBins - 16, static_cast<int>(opt.maxFreq / kSpecBinHz));
-        const int jMin = -12, jMax = 75;   // symbol-0 start: -1.0 s .. +3.0 s into the slot
+        // Symbol-0 start, in quarter symbols from the slot start. The main window
+        // is -0.5 s .. +3.0 s (dt -1.0 .. +2.5). Stations whose clock runs ahead
+        // start before that (down to dt -2.5); they are searched separately,
+        // because a score from only part of the sync symbols is noisier and
+        // would otherwise displace weak signals of the main window.
+        const int jEarly = -50, jMin = -12, jMax = 75;
         if (bMax <= bMin)
             return {};
 
-        std::vector<float> best(bMax - bMin + 1, 0.0f);
-        std::vector<int> bestStep(bMax - bMin + 1, 0);
-        for (int b = bMin; b <= bMax; ++b) {
-            for (int j = jMin; j <= jMax; ++j) {
-                float sig = 0, other = 0;
-                for (int g = 0; g < 3; ++g)
-                    for (int i = 0; i < 7; ++i) {
-                        const int row = j + 4 * (kSyncPos[g] + i);
-                        if (row < 0 || row >= nSteps)
-                            continue;
-                        const float* p = &power[static_cast<size_t>(row) * nBins + b];
-                        float tot = 0;
-                        for (int k = 0; k < 8; ++k)
-                            tot += p[2 * k];
-                        const float s = p[2 * kCostas[i]];
-                        sig += s;
-                        other += tot - s;
+        auto search = [&](int jFrom, int jTo) {
+            std::vector<float> best(bMax - bMin + 1, 0.0f);
+            std::vector<int> bestStep(bMax - bMin + 1, 0);
+            for (int b = bMin; b <= bMax; ++b) {
+                for (int j = jFrom; j <= jTo; ++j) {
+                    float sig = 0, other = 0;
+                    for (int g = 0; g < 3; ++g)
+                        for (int i = 0; i < 7; ++i) {
+                            const int row = j + 4 * (kSyncPos[g] + i);
+                            if (row < 0 || row >= nSteps)
+                                continue;
+                            const float* p = &power[static_cast<size_t>(row) * nBins + b];
+                            float tot = 0;
+                            for (int k = 0; k < 8; ++k)
+                                tot += p[2 * k];
+                            const float s = p[2 * kCostas[i]];
+                            sig += s;
+                            other += tot - s;
+                        }
+                    const float score = other > 0 ? sig / (other / 7.0f) : 0.0f;
+                    if (score > best[b - bMin]) {
+                        best[b - bMin] = score;
+                        bestStep[b - bMin] = j;
                     }
-                const float score = other > 0 ? sig / (other / 7.0f) : 0.0f;
-                if (score > best[b - bMin]) {
-                    best[b - bMin] = score;
-                    bestStep[b - bMin] = j;
                 }
             }
-        }
-        // Normalise by a robust baseline (40th percentile).
-        std::vector<float> sorted = best;
-        std::nth_element(sorted.begin(), sorted.begin() + sorted.size() * 2 / 5, sorted.end());
-        const float base = std::max(1e-6f, sorted[sorted.size() * 2 / 5]);
+            // Normalise by a robust baseline (40th percentile).
+            std::vector<float> sorted = best;
+            std::nth_element(sorted.begin(), sorted.begin() + sorted.size() * 2 / 5, sorted.end());
+            const float base = std::max(1e-6f, sorted[sorted.size() * 2 / 5]);
 
-        std::vector<Candidate> cands;
-        for (int b = bMin; b <= bMax; ++b) {
-            const float s = best[b - bMin] / base;
-            if (s < opt.minSync)
-                continue;
-            const bool leftOk = b == bMin || best[b - bMin] >= best[b - bMin - 1];
-            const bool rightOk = b == bMax || best[b - bMin] >= best[b - bMin + 1];
-            if (!leftOk || !rightOk)
-                continue;
-            cands.push_back({b, bestStep[b - bMin], s});
-        }
-        std::sort(cands.begin(), cands.end(), [](const Candidate& a, const Candidate& c) { return a.score > c.score; });
-        if (static_cast<int>(cands.size()) > opt.maxCandidates)
-            cands.resize(opt.maxCandidates);
+            std::vector<Candidate> cands;
+            for (int b = bMin; b <= bMax; ++b) {
+                const float s = best[b - bMin] / base;
+                if (s < opt.minSync)
+                    continue;
+                const bool leftOk = b == bMin || best[b - bMin] >= best[b - bMin - 1];
+                const bool rightOk = b == bMax || best[b - bMin] >= best[b - bMin + 1];
+                if (!leftOk || !rightOk)
+                    continue;
+                cands.push_back({b, bestStep[b - bMin], s});
+            }
+            std::sort(cands.begin(), cands.end(),
+                      [](const Candidate& a, const Candidate& c) { return a.score > c.score; });
+            if (static_cast<int>(cands.size()) > opt.maxCandidates)
+                cands.resize(opt.maxCandidates);
+            return cands;
+        };
+        std::vector<Candidate> cands = search(jMin, jMax);
+        const std::vector<Candidate> early = search(jEarly, jMin - 1);
+        cands.insert(cands.end(), early.begin(), early.end());
         return cands;
     }
 
