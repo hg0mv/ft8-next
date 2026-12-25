@@ -125,6 +125,7 @@ private:
     void updateClockState();
     class BandWatch* bandWatch_ = nullptr;
     class BandWatchWindow* bandWin_ = nullptr;
+    class LotwUserList* lotw_ = nullptr;
     void openBandWatch();
     void updateBandLamps();
     void updateMap();

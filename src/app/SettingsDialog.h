@@ -55,6 +55,7 @@ private:
     QLineEdit* ntpServer_ = nullptr;
     QLabel* pairLabel_ = nullptr;
     QCheckBox *alDxcc_, *alDxccBand_, *alGrid_, *alGridBand_, *alCall_, *alCallBand_, *alNotify_;
+    QCheckBox* lotwMark_ = nullptr;
     class QListWidget* logs_ = nullptr;
     QCheckBox *lotwOn_, *qrzOn_;
     QComboBox* lotwLoc_;

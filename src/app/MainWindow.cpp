@@ -18,6 +18,7 @@
 #include "BandWatch.h"
 #include "BandWatchWindow.h"
 #include "LogWindow.h"
+#include "LotwUserList.h"
 #include "core/freqplan.hpp"
 
 #include "SettingsDialog.h"
@@ -200,6 +201,15 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     connect(udp_, &WsjtxUdp::haltRequested, this, [this] { setTxEnabled(false); });
     connect(timeSync_, &TimeSync::changed, this, &MainWindow::updateClockState);
     timeSync_->check();
+
+    lotw_ = new LotwUserList(this);
+    connect(lotw_, &LotwUserList::changed, this, [this] {
+        model_->updateLotw([this](const DecodeRow& r) {
+            const auto pm = ft8::parseMessage(r.text.toStdString());
+            return r.transmitted || !pm.valid ? QString() : lotw_->lastUpload(pm.from);
+        });
+    });
+    lotw_->setEnabled(settings_.lotwMark);
 
     timer_.setInterval(50);
     connect(&timer_, &QTimer::timeout, this, &MainWindow::tick);
@@ -1149,6 +1159,7 @@ void MainWindow::handleDecodes(qint64 slotStartMs, const std::vector<ft8::Decode
             const std::string grid = ft8::isGrid4(pm.extra) ? pm.extra : std::string();
             r.country = countryOf(pm.from);
             r.alert = alertFor(pm.from, grid);
+            r.lotwDate = lotw_->lastUpload(pm.from);
             if (live && pm.cq && !d.apType)
                 notifyAlert(QString::fromStdString(pm.from), r.country, r.alert);
         }
@@ -1647,6 +1658,7 @@ void MainWindow::openSettings()
                          old.rig != settings_.rig || dlg.rigTested();
     applyTheme();
     applySettings(devices);
+    lotw_->setEnabled(settings_.lotwMark);
     if (old.extraLogs != settings_.extraLogs)
         rebuildWorked();
     model_->updateAlerts([this](const DecodeRow& r) {

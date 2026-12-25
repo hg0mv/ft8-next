@@ -227,6 +227,8 @@
  "Leállítva: magas SWR. Ellenőrizd az antennát vagy a hangolót, mielőtt adsz!": "Detenido: ROE alta. ¡Revisa la antena o el acoplador antes de transmitir!",
  "Leállítás": "Detener",
  "Leállítás (Esc)": "Detener (Esc)",
+ "LoTW-felhasználó, utolsó feltöltés: %1": "Usuario de LoTW, última subida: %1",
+ "LoTW-felhasználók jelölése (✓, heti listaletöltés az ARRL-től)": "Marcar usuarios de LoTW (✓, lista descargada cada semana de la ARRL)",
  "LoTW: TQSL hiba (tanúsítvány vagy állomáshely?)": "LoTW: error de TQSL (¿certificado o ubicación de estación?)",
  "LoTW: a LoTW elutasította": "LoTW: rechazado por LoTW",
  "LoTW: a TQSL leállt": "LoTW: TQSL se detuvo",
