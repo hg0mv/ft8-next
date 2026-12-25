@@ -35,7 +35,9 @@ A korábbi (nem terminálos) beszélgetések tartalma nincs benne.
 
 - Rádiónkénti profilok: beolvasztva (PR #40). Két rádióval még kipróbálandó.
 
-- aarch64 csomagok: az `aarch64` ágon, PR-ben. Valódi Raspberry Pi-n még kipróbálandó (futásidő is).
+- aarch64 csomagok: beolvasztva (PR #41), a CI-ban a tesztek átmentek. Valódi Raspberry Pi-n még kipróbálandó (futásidő is).
+
+- Élő próba (2026-12-25): folyamatosan fut, a felhasználó szerint eddig minden jó.
 
 ## Kiadási cél
 
@@ -46,8 +48,8 @@ Döntés (2026-12-25): előbb minden tervet megcsinálunk, és a következő kia
 - **1.0 kiadás** a tervek után. A v0.1.0 (2026-12-09) óta történt változások addig nincsenek kiadva.
   A kiadás menete: `docs/INSTALL.md` vége (verzió emelése a `CMakeLists.txt`-ben, majd `v*` tag).
 - **Tesztelés további rádiókkal** (IC-7300, FT-710, …).
-- **P1 maradék:** Wavelog feltöltés, aarch64,
-  Flatpak/AUR.
+- **P1 maradék:** Wavelog feltöltés,
+  Flatpak. (AUR kihagyva: nincs AUR-fiók, döntés 2026-12-25.)
 - **P2:** több vevő/sáv (TCI, Flex, SoapySDR), Fox/Hound, versenymódok, headless + böngészős kezelés.
 
 ## Apróságok
