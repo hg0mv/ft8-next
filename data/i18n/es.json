@@ -483,5 +483,10 @@
  "új sáv (lokátor)": "nueva banda (locator)",
  "— (nincs chrony)": "— (sin chrony)",
  "● CQ   ● neked szól   ● QSO partner   ● egyéb      utolsó %1 perc, %2 állomás": "● CQ   ● te llama   ● corresponsal   ● otros      últimos %1 min, %2 estaciones",
- "Vízesés fényereje": "Brillo de la cascada"
+ "Vízesés fényereje": "Brillo de la cascada",
+ "Hound mód (DXpedíció hívása)": "Modo Hound (llamar a una DXpedición)",
+ "Fox/Hound: egy DXpedíciót (Fox) hívsz. Kattints duplán a Fox üzenetére. SuperFox adást nem vesz.": "Fox/Hound: llamas a una DXpedición (Fox). Haz doble clic en el mensaje del Fox. No se reciben las transmisiones SuperFox.",
+ "A Hound mód csak szabványos saját hívójellel használható.": "El modo Hound requiere un indicativo propio estándar.",
+ "Ez nem a Fox: ő 1000 Hz alatt ad.": "Ese no es el Fox: transmite por debajo de 1000 Hz.",
+ "Hound módban a szokásos FT8 frekvencián nem adunk: hangolj a Fox frekvenciájára.": "En modo Hound no se transmite en las frecuencias FT8 habituales: sintoniza la frecuencia del Fox."
 }

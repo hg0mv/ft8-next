@@ -74,6 +74,7 @@ private:
     void saveLastSlot();
     void toggleTune(bool on);
     void openTxLevelWizard();
+    void setHound(bool on);
     void setTxEnabled(bool on);
     void rowActivated(const QModelIndex& index, bool qsoView);
     // FT8 (15 s periods) or FT4 (7.5 s periods).
@@ -174,6 +175,9 @@ private:
     QSpinBox* rxSpin_ = nullptr;
     QSpinBox* txSpin_ = nullptr;
     QCheckBox* holdTx_ = nullptr;
+    QCheckBox* houndCheck_ = nullptr;   // never saved: off at every start
+    int houndFoxFreq_ = 0;              // where the Fox last addressed us
+    int houndCallFreq_ = 0;             // where we call him
     QSlider* txLevel_ = nullptr;
     QLabel* txLevelLabel_ = nullptr;
     QRadioButton* txEven_ = nullptr;

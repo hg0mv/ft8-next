@@ -285,6 +285,65 @@ static void testDecodeWeak()
     CHECK(ok >= 37);   // 35 with OSD on the received bits alone
 }
 
+// Fox/Hound, the Hound side.
+static void testHound()
+{
+    using S = QsoSequencer::Step;
+    // The Fox's two-in-one message is not from a station called "RR73;".
+    const auto two = parseMessage("K1ABC RR73; W9XYZ <KH1/KH7Z> -08");
+    CHECK(two.valid && two.from == "KH1/KH7Z" && two.to == "W9XYZ" && two.extra == "-08" && two.rr73To == "K1ABC");
+    CHECK(!parseMessage("K1ABC RR73; W9XYZ <...> -08").from.compare("..."));
+
+    QsoSequencer q;
+    q.setStation("HA5XYZ", "JN97");
+    q.setHound(true);
+    // Another Hound calling is not a Fox.
+    CHECK(!q.pick("KH7Z W9XYZ EN37", -5).changed);
+    CHECK(q.pick("CQ KH1/KH7Z", -12).changed);
+    CHECK(q.step() == S::SendGrid);
+    CHECK(q.currentMessage() == "KH7Z HA5XYZ JN97");   // the Fox's base call
+    // Somebody else's report changes nothing.
+    q.onReceived("K1ABC KH7Z -13", -12);
+    CHECK(q.step() == S::SendGrid);
+    // Our report, in the second half of the two-in-one message.
+    CHECK(!q.onReceived("K1ABC RR73; HA5XYZ <KH1/KH7Z> -08", -14).logQso);
+    CHECK(q.step() == S::SendRReport);
+    CHECK(q.currentMessage() == "KH7Z HA5XYZ R-14");
+    CHECK(q.reportReceived() == "-08");
+    // Our acknowledgement, in the first half: log, and no 73.
+    CHECK(q.onReceived("HA5XYZ RR73; G4AAA <KH1/KH7Z> -09", -14).logQso);
+    CHECK(q.step() == S::Done && !q.wantsToTransmit());
+    CHECK(q.dxCall() == "KH1/KH7Z");
+
+    // The plain form of the report and of RR73.
+    q.pick("CQ KH7Z", -10);
+    q.onReceived("HA5XYZ KH7Z -03", -10);
+    CHECK(q.step() == S::SendRReport);
+    CHECK(q.onReceived("HA5XYZ KH7Z RR73", -10).logQso);
+    CHECK(q.step() == S::Done);
+
+    // Another Fox's two-in-one message is not ours.
+    q.pick("CQ KH7Z", -10);
+    q.onReceived("K1ABC RR73; HA5XYZ <VP8PJ> -08", -10);
+    CHECK(q.step() == S::SendGrid);
+    // No answer: stop after four transmissions, whatever the retry setting.
+    q.setMaxRetries(20);
+    for (int i = 0; i < 3; ++i)
+        q.onTransmitted();
+    CHECK(q.wantsToTransmit());
+    q.onTransmitted();
+    CHECK(q.step() == S::Idle);
+
+    // Calling above 1000 Hz; R+report where the Fox called, then 300 Hz away.
+    CHECK(houndTxFreq(S::SendGrid, 1500, 0, 0, 7) == 1500);
+    CHECK(houndTxFreq(S::SendGrid, 420, 0, 0, 0) == 1000);
+    CHECK(houndTxFreq(S::SendGrid, 3500, 0, 0, 1900) == 2900);
+    CHECK(houndTxFreq(S::SendRReport, 1500, 420, 0, 0) == 420);
+    CHECK(houndTxFreq(S::SendRReport, 420, 420, 1, 0) == 720);
+    CHECK(houndTxFreq(S::SendRReport, 720, 420, 2, 0) == 420);
+    CHECK(houndTxFreq(S::SendRReport, 800, 800, 1, 0) == 500);
+}
+
 static void testQso()
 {
     using S = QsoSequencer::Step;
@@ -988,6 +1047,7 @@ int main()
     testDecodeEarlySignal();
     testDecodeFading();
     testDecodeWeak();
+    testHound();
     if (failures)
         std::fprintf(stderr, "%d failure(s)\n", failures);
     else

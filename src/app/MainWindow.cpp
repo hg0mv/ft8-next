@@ -8,6 +8,7 @@
 #include <QIcon>
 #include <QPainter>
 #include <QPixmap>
+#include <QRandomGenerator>
 #include <QSettings>
 #include "QslUploader.h"
 
@@ -682,6 +683,11 @@ void MainWindow::buildUi()
     connect(wizBtn, &QPushButton::clicked, this, &MainWindow::openTxLevelWizard);
     lvl->addWidget(wizBtn);
     tp->addLayout(lvl, 3, 2);
+    houndCheck_ = new QCheckBox(tr("Hound mód (DXpedíció hívása)"));
+    houndCheck_->setToolTip(tr("Fox/Hound: egy DXpedíciót (Fox) hívsz. Kattints duplán a Fox üzenetére. "
+                               "SuperFox adást nem vesz."));
+    connect(houndCheck_, &QCheckBox::toggled, this, &MainWindow::setHound);
+    tp->addWidget(houndCheck_, 4, 0, 1, 3);
 
     auto* bottom = new QWidget;
     auto* bl = new QHBoxLayout(bottom);
@@ -885,6 +891,8 @@ void MainWindow::setMode(const QString& mode, bool retune)
     const QString band = bandCombo_->currentIndex() >= 0 ? bandCombo_->currentText() : QString();
     settings_.mode = m;
     currentMode_ = m;
+    houndCheck_->setChecked(false);
+    houndCheck_->setEnabled(m == "FT8");
     fillBandCombo();
     slotBar_->setRange(0, static_cast<int>(periodMs() / 100));
     waterfall_->setSignalWidth(isFt4() ? ft8::kFt4SignalWidthHz : ft8::kSignalWidthHz);
@@ -1105,7 +1113,7 @@ void MainWindow::startDecode(qint64 slotStartMs)
         const auto st = seq_.step();
         const bool inQso = st != ft8::QsoSequencer::Step::Idle && st != ft8::QsoSequencer::Step::Done &&
                            st != ft8::QsoSequencer::Step::CallingCq;
-        opt.apDxCall = inQso ? seq_.dxCall() : std::string();
+        opt.apDxCall = !inQso ? std::string() : seq_.hound() ? ft8::baseCall(seq_.dxCall()) : seq_.dxCall();
         decoder_->setOptions(opt);
         ft4Decoder_->setOptions(opt);
     }
@@ -1157,7 +1165,7 @@ void MainWindow::handleDecodes(qint64 slotStartMs, const std::vector<ft8::Decode
         r.apType = d.apType;
         const auto pm = ft8::parseMessage(d.text);
         r.isCq = pm.cq;
-        r.toMe = !me.empty() && pm.to == me;
+        r.toMe = !me.empty() && (pm.to == me || pm.rr73To == me);
         r.fromDx = !seq_.dxCall().empty() && pm.from == seq_.dxCall();
         if (pm.valid && !pm.from.empty() && pm.from.front() != '<' && pm.from != me) {
             const std::string grid = ft8::isGrid4(pm.extra) ? pm.extra : std::string();
@@ -1217,8 +1225,16 @@ void MainWindow::handleDecodes(qint64 slotStartMs, const std::vector<ft8::Decode
             if (!settings_.holdTxFreq && before == ft8::QsoSequencer::Step::CallingCq)
                 rxSpin_->setValue(static_cast<int>(std::lround(d.freq)));
         }
-        if (res.logQso)
+        if (seq_.hound() && seq_.step() == ft8::QsoSequencer::Step::SendRReport && d.freq < 1000) {
+            const auto pm = ft8::parseMessage(d.text);
+            if (pm.to == me && !pm.extra.empty() && (pm.extra[0] == '+' || pm.extra[0] == '-'))
+                houndFoxFreq_ = static_cast<int>(std::lround(d.freq));
+        }
+        if (res.logQso) {
             logQso();
+            if (seq_.hound() && houndCallFreq_ > 0)
+                txSpin_->setValue(houndCallFreq_);   // back to the calling frequency
+        }
     }
     refreshQsoPanel();
     sendUdpStatus();
@@ -1235,6 +1251,10 @@ void MainWindow::pickDecode(const DecodeRow& row)
 {
     if (row.transmitted || settings_.myCall.isEmpty())
         return;
+    if (seq_.hound() && row.freq >= 1000) {
+        statusBar()->showMessage(tr("Ez nem a Fox: ő 1000 Hz alatt ad."), 6000);
+        return;
+    }
     const auto res = seq_.pick(row.text.toStdString(), row.snr);
     if (!res.changed)
         return;
@@ -1244,12 +1264,33 @@ void MainWindow::pickDecode(const DecodeRow& row)
     txEven_->setChecked(parity == 1);
     txOdd_->setChecked(parity == 0);
     rxSpin_->setValue(row.freq);
-    if (!settings_.holdTxFreq)
+    if (seq_.hound())
+        houndFoxFreq_ = row.freq;
+    else if (!settings_.holdTxFreq)
         txSpin_->setValue(row.freq);
     pendingFreeText_.clear();
     if (res.logQso)
         logQso();
     setTxEnabled(true);
+    refreshQsoPanel();
+}
+
+void MainWindow::setHound(bool on)
+{
+    if (on && !ft8::isStandardCallsign(settings_.myCall.toUpper().toStdString())) {
+        QSignalBlocker b(houndCheck_);
+        houndCheck_->setChecked(false);
+        statusBar()->showMessage(tr("A Hound mód csak szabványos saját hívójellel használható."), 10000);
+        return;
+    }
+    setTxEnabled(false);
+    if (transmitting_)
+        stopTransmission(false);
+    pendingFreeText_.clear();
+    seq_.reset();
+    seq_.setHound(on);
+    houndFoxFreq_ = houndCallFreq_ = 0;
+    cqBtn_->setEnabled(!on);
     refreshQsoPanel();
 }
 
@@ -1279,6 +1320,21 @@ void MainWindow::maybeStartTx(qint64 slotStartMs, double sec)
     if (msg.isEmpty()) {
         setTxEnabled(false);
         return;
+    }
+    if (seq_.hound()) {
+        // DXpedition mode does not belong in the ordinary FT8 segments.
+        for (const auto& p : kBands)
+            if (std::abs(settings_.dialFreq - p.hz) < 3000) {
+                statusBar()->showMessage(tr("Hound módban a szokásos FT8 frekvencián nem adunk: hangolj a Fox frekvenciájára."),
+                                         10000);
+                setTxEnabled(false);
+                return;
+            }
+        const auto step = pendingFreeText_.isEmpty() ? seq_.step() : ft8::QsoSequencer::Step::Idle;
+        txSpin_->setValue(ft8::houndTxFreq(step, static_cast<int>(settings_.txFreq), houndFoxFreq_, seq_.retries(),
+                                           QRandomGenerator::global()->generate()));
+        if (step == ft8::QsoSequencer::Step::SendGrid)
+            houndCallFreq_ = static_cast<int>(settings_.txFreq);
     }
     txSlot_ = slot;
     startTransmission(msg, std::max(0.0, ft8::kTxStartOffset - sec));

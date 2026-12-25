@@ -483,5 +483,10 @@
  "új sáv (lokátor)": "new band (grid)",
  "— (nincs chrony)": "— (no chrony)",
  "● CQ   ● neked szól   ● QSO partner   ● egyéb      utolsó %1 perc, %2 állomás": "● CQ   ● calling you   ● QSO partner   ● other      last %1 min, %2 stations",
- "Vízesés fényereje": "Waterfall brightness"
+ "Vízesés fényereje": "Waterfall brightness",
+ "Hound mód (DXpedíció hívása)": "Hound mode (calling a DXpedition)",
+ "Fox/Hound: egy DXpedíciót (Fox) hívsz. Kattints duplán a Fox üzenetére. SuperFox adást nem vesz.": "Fox/Hound: you are calling a DXpedition (Fox). Double-click the Fox’s message. SuperFox transmissions are not received.",
+ "A Hound mód csak szabványos saját hívójellel használható.": "Hound mode needs a standard callsign of your own.",
+ "Ez nem a Fox: ő 1000 Hz alatt ad.": "That is not the Fox: it transmits below 1000 Hz.",
+ "Hound módban a szokásos FT8 frekvencián nem adunk: hangolj a Fox frekvenciájára.": "Hound mode does not transmit on the usual FT8 frequencies: tune to the Fox’s frequency."
 }
