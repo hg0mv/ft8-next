@@ -76,7 +76,7 @@ bool crcMatches(const Codeword& cw)
     return want == got;
 }
 
-LdpcResult ldpcDecode(const Llr& llr, int maxIterations)
+LdpcResult ldpcDecode(const Llr& llr, int maxIterations, Llr* posteriorSum)
 {
     const Graph& g = graph();
     float toCheck[kLdpcM][7];   // variable -> check messages, per check edge
@@ -88,6 +88,8 @@ LdpcResult ldpcDecode(const Llr& llr, int maxIterations)
             toVar[m][e] = 0.0f;
         }
 
+    if (posteriorSum)
+        posteriorSum->fill(0.0f);
     LdpcResult res;
     int bestErrors = kLdpcM + 1;
     for (int it = 0; it <= maxIterations; ++it) {
@@ -98,6 +100,8 @@ LdpcResult ldpcDecode(const Llr& llr, int maxIterations)
             for (int j = 0; j < g.varDeg[n]; ++j)
                 sum += toVar[g.varCheck[n][j]][g.varEdge[n][j]];
             hard[n] = sum < 0.0f ? 1 : 0;
+            if (posteriorSum)
+                (*posteriorSum)[n] += sum;
         }
         const int errs = parityErrors(hard);
         if (errs < bestErrors) {

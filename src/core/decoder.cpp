@@ -38,6 +38,18 @@ constexpr double kSpecBinHz = double(kSampleRate) / kSpecFft;
 constexpr int kApMinCostas = 5;            // weaker sync than this is not worth trying for AP
 
 constexpr float kOsdMaxDistance = 40.0f;   // soft distance limit for OSD results
+constexpr int kOsdBpIterations = 3;        // BP beliefs handed on to OSD
+
+// Bring 'llr' to the scale of the received soft bits (RMS 'scale').
+void rescale(Llr& llr, float scale)
+{
+    double sum2 = 0;
+    for (float v : llr)
+        sum2 += double(v) * v;
+    const float k = sum2 > 0 ? static_cast<float>(scale / std::sqrt(sum2 / llr.size())) : 0.0f;
+    for (float& v : llr)
+        v *= k;
+}
 
 std::mutex& planMutex()
 {
@@ -432,10 +444,19 @@ std::vector<Decode> Decoder::decode(const float* samples, int count, CallsignHas
                         d_->bitMetrics(Z, nsym, metric);
                         Impl::toLlr(metric, kLlrScale, llr);
                         float dist = 0;
-                        r = osdDecode(llr, 16, &dist);
-                        if (r.ok && dist > kOsdMaxDistance)
-                            r.ok = false;
-                        if (r.ok)
+                        auto osd = [&](const Llr& in) {
+                            r = osdDecode(in, 16, &dist);
+                            if (r.ok && dist > kOsdMaxDistance)
+                                r.ok = false;
+                            return r.ok;
+                        };
+                        if (osd(llr))
+                            break;
+                        // Again with what a few BP iterations make of the bits.
+                        Llr beliefs;
+                        ldpcDecode(llr, kOsdBpIterations, &beliefs);
+                        rescale(beliefs, kLlrScale);
+                        if (osd(beliefs))
                             break;
                     }
                 }

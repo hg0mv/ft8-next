@@ -11,17 +11,29 @@ tools/benchmark.py
 
 ## Összegzés
 
-- Valódi felvételeken a `jt9` találatainak **87,4 %-át** megtaláljuk.
-- Magányos, gyenge jelnél kb. **0,6 dB-lel** vagyunk érzéketlenebbek (50 %-os pont: −20,6 vs. −21,2 dB).
-- Kb. ötször gyorsabbak vagyunk (0,44 s vs. 2,28 s fájlonként, a programindítással együtt).
+- Valódi felvételeken a `jt9` találatainak **88,1 %-át** megtaláljuk.
+- Magányos, gyenge jelnél kb. **0,6 dB-lel** vagyunk érzéketlenebbek (50 %-os pont: −20,6 vs. −21,2 dB, 100 próba/lépés).
+- Kb. ötször gyorsabbak vagyunk (0,45 s vs. 2,31 s fájlonként, a programindítással együtt).
 
 ## Hol érdemes javítani
 
-1. **Gyenge jelek.** −18 dB alatt a jelek kb. fele kimarad.
-2. **Zsúfolt sáv.** 50 Hz-en belüli szomszéd mellett 16 % marad ki, egyébként 9 %.
+1. **Gyenge jelek.** −18 dB alatt a jelek 47 %-a kimarad.
+2. **Zsúfolt sáv.** 50 Hz-en belüli szomszéd mellett 15 % marad ki, egyébként 9 %.
 
-A −6 dB feletti 52 kimaradás okát még nem ismerjük. Egy kipróbált további lépés (frekvenciánként
+A −6 dB feletti 48 kimaradás okát még nem ismerjük. Egy kipróbált további lépés (frekvenciánként
 második időbeli jelölt) kb. +1 %-ot hozott volna, de kb. 50 %-kal több futásidővel.
+
+## Javítva: gyenge jelek
+
+Ha a visszafejtés a vett bitekből nem sikerül, az OSD megkapja a hibajavítás (BP) első
+iterációinak részeredményeit is.
+
+| | előtte | utána |
+|---|---|---|
+| A `jt9` találataiból megvan | 87,4 % | 88,1 % |
+| Próbajel −21 dB-en, 300-ból (ugyanazok a jelek) | 94 | 116 |
+| Magányos jel, 50 %-os pont (300 próba/lépés) | −20,6 dB | −20,8 dB |
+| Téves dekód zajszeletekben (AP-vel 3000, anélkül 1000) | 0 | 0 |
 
 ## Javítva: halkuló és zavart jelek
 
@@ -52,7 +64,7 @@ szoríthatja ki). Ugyanazon a felvételkészleten:
 
 ## Korlátok
 
-- A „csak FT-8 Next” 116 dekód nincs ellenőrizve: lehetnek köztük téves dekódok.
+- A „csak FT-8 Next” 124 dekód nincs ellenőrizve: lehetnek köztük téves dekódok.
 - A referencia maga a `jt9`, nem a ténylegesen elküldött üzenetek.
 - A hash-elt hívójeleket (`<...>`) egyformának vesszük.
 - Az érzékenység-mérés 100 fájl/lépés, egy jel, fehér zaj, a jeleket a saját kódolónk állítja elő.
@@ -68,30 +80,30 @@ tölti le; a repóban nincs benne).
 | | decodes |
 |---|---|
 | jt9 | 1468 |
-| FT-8 Next | 1399 |
-| both | 1283 |
-| only jt9 | 185 |
-| only FT-8 Next (unverified) | 116 |
+| FT-8 Next | 1417 |
+| both | 1293 |
+| only jt9 | 175 |
+| only FT-8 Next (unverified) | 124 |
 
-FT-8 Next finds 87.4 % of what jt9 finds.
-Mean run time per file: jt9 2.28 s, FT-8 Next 0.44 s.
+FT-8 Next finds 88.1 % of what jt9 finds.
+Mean run time per file: jt9 2.31 s, FT-8 Next 0.45 s.
 
 | SNR reported by jt9 (dB) | jt9 decodes | missed by FT-8 Next |
 |---|---|---|
-| below -18 | 101 | 49 (49 %) |
-| -18 to -13 | 170 | 48 (28 %) |
-| -12 to -7 | 219 | 36 (16 %) |
-| -6 and above | 978 | 52 (5 %) |
+| below -18 | 101 | 47 (47 %) |
+| -18 to -13 | 170 | 45 (26 %) |
+| -12 to -7 | 219 | 35 (16 %) |
+| -6 and above | 978 | 48 (5 %) |
 
 | Other signals | jt9 decodes | missed by FT-8 Next |
 |---|---|---|
-| clear of others | 700 | 65 (9 %) |
-| neighbour within 50 Hz | 768 | 120 (16 %) |
+| clear of others | 698 | 60 (9 %) |
+| neighbour within 50 Hz | 770 | 115 (15 %) |
 
 | DT reported by jt9 (s) | jt9 decodes | missed by FT-8 Next |
 |---|---|---|
-| earlier than -0.5 | 46 | 7 (15 %) |
-| -0.5 to 2.0 | 1386 | 174 (13 %) |
+| earlier than -0.5 | 46 | 6 (13 %) |
+| -0.5 to 2.0 | 1386 | 165 (12 %) |
 | later than 2.0 | 36 | 4 (11 %) |
 
 ## Single signal in white noise (100 files per step)
@@ -101,8 +113,8 @@ Mean run time per file: jt9 2.28 s, FT-8 Next 0.44 s.
 | -17 | 100 % | 100 % |
 | -18 | 100 % | 100 % |
 | -19 | 100 % | 99 % |
-| -20 | 96 % | 83 % |
-| -21 | 57 % | 29 % |
+| -20 | 96 % | 85 % |
+| -21 | 57 % | 31 % |
 | -22 | 16 % | 1 % |
 | -23 | 0 % | 0 % |
 | -24 | 0 % | 0 % |
