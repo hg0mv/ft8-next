@@ -39,6 +39,8 @@
 #include <QLocale>
 #include <QCheckBox>
 #include <QCloseEvent>
+#include <QInputDialog>
+#include <QActionGroup>
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QElapsedTimer>
@@ -251,6 +253,8 @@ void MainWindow::buildUi()
     });
     file->addSeparator();
     file->addAction(tr("Kilépés"), this, &QWidget::close)->setShortcut(QKeySequence::Quit);
+    auto* radio = menuBar()->addMenu(tr("&Rádió"));
+    connect(radio, &QMenu::aboutToShow, this, [this, radio] { fillRadioMenu(radio); });
     auto* setup = menuBar()->addMenu(tr("&Beállítások"));
     setup->addAction(tr("Beállítások…"), this, &MainWindow::openSettings)->setShortcut(Qt::Key_F2);
     setup->addAction(tr("TX szint varázsló…"), this, &MainWindow::openTxLevelWizard);
@@ -1641,6 +1645,67 @@ void MainWindow::sendUdpStatus()
     s.txDf = static_cast<quint32>(settings_.txFreq);
     s.txMessage = currentTxMessage_;
     udp_->sendStatus(s);
+}
+
+void MainWindow::fillRadioMenu(QMenu* menu)
+{
+    menu->clear();
+    const bool idle = !transmitting_;
+    auto* group = new QActionGroup(menu);
+    for (int i = 0; i < settings_.profiles.size(); ++i) {
+        QString label = settings_.profiles[i].name;
+        QAction* a = menu->addAction(label.replace("&", "&&"));
+        a->setCheckable(true);
+        a->setChecked(i == settings_.activeProfile);
+        a->setEnabled(idle);
+        group->addAction(a);
+        connect(a, &QAction::triggered, this, [this, i] {
+            if (transmitting_ || i == settings_.activeProfile)
+                return;
+            settings_.selectProfile(i);
+            useProfile();
+        });
+    }
+    menu->addSeparator();
+    // Asks for a name until it is accepted or the operator cancels.
+    auto askName = [this](const QString& title, const QString& initial, auto accept) {
+        QString name = initial;
+        for (;;) {
+            bool ok = false;
+            name = QInputDialog::getText(this, title, tr("A profil neve:"), QLineEdit::Normal, name, &ok);
+            if (!ok)
+                return false;
+            if (accept(name))
+                return true;
+            QMessageBox::warning(this, title, tr("A név üres, vagy már van ilyen profil."));
+        }
+    };
+    menu->addAction(tr("Új profil a mostani beállításokból…"), this, [this, askName] {
+        if (askName(tr("Új profil"), QString(), [this](const QString& n) { return settings_.addProfile(n); }))
+            settings_.save();
+    })->setEnabled(idle);
+    menu->addAction(tr("Profil átnevezése…"), this, [this, askName] {
+        const int i = settings_.activeProfile;
+        if (askName(tr("Profil átnevezése"), settings_.profiles[i].name,
+                    [this, i](const QString& n) { return settings_.renameProfile(i, n); }))
+            settings_.save();
+    })->setEnabled(idle);
+    menu->addAction(tr("Profil törlése…"), this, [this] {
+        const int i = settings_.activeProfile;
+        if (QMessageBox::question(this, tr("Profil törlése"),
+                                  tr("Törlöd a(z) „%1” profilt?").arg(settings_.profiles[i].name)) != QMessageBox::Yes)
+            return;
+        settings_.removeProfile(i);
+        useProfile();
+    })->setEnabled(idle && settings_.profiles.size() > 1);
+}
+
+void MainWindow::useProfile()
+{
+    setTxEnabled(false);   // never start transmitting on a radio just switched to
+    settings_.save();
+    applySettings(true);
+    statusBar()->showMessage(tr("Rádióprofil: %1").arg(settings_.profiles[settings_.activeProfile].name), 6000);
 }
 
 void MainWindow::openSettings()

@@ -23,6 +23,7 @@ it.
 * **TX frequency tools:** a "Free spot" button that finds a clear TX frequency, and a warning when someone transmits on yours.
 * **TX level wizard:** sets the audio drive from the radio's ALC and power meters.
 * **Native audio:** PipeWire on Linux, WASAPI (through Qt Multimedia) on Windows. Stable device names, and it reconnects when a USB codec comes back. It also pairs the radio with its sound card by USB hub.
+* **Radio profiles:** save the CAT, PTT, audio and TX level of each radio and switch in the Radio menu.
 * **Hamlib CAT and PTT:** CAT, RTS, DTR or VOX, with `/dev/serial/by-id` or COM ports, rigctld and automatic baud detection.
 * **Map:** azimuthal (from your QTH) and world projections, fully offline.
 * **Band monitor (F7):** asks PSK Reporter at most every 5 minutes who hears you and what the receivers in your grid square hear, and shows per band how open it is, with a lamp in the band selector.

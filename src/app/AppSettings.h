@@ -5,6 +5,14 @@
 #include <QString>
 #include <QStringList>
 
+// Everything that belongs to one radio.
+struct RadioProfile {
+    QString name;
+    RigSettings rig;
+    QString audioIn, audioOut;
+    double txLevelDb = -10.0;
+};
+
 struct AppSettings {
     QString myCall;
     QString myGrid;
@@ -42,7 +50,22 @@ struct AppSettings {
     QStringList extraLogs;      // other ADIF logs counted as worked (e.g. WSJT-X)
     QslSettings qsl;            // LoTW / QRZ upload
 
+    // The radio fields above (rig, audio, TX level) are the live values; save()
+    // stores them in the active profile.
+    QList<RadioProfile> profiles;
+    int activeProfile = 0;
+
+    void selectProfile(int i);
+    bool addProfile(const QString& name);              // copy of the live values, selected
+    bool renameProfile(int i, const QString& name);    // false: empty or taken
+    void removeProfile(int i);                         // the last one stays
+
     void load();
     void save() const;
     bool isComplete() const { return !myCall.isEmpty() && myGrid.size() >= 4; }
+
+private:
+    RadioProfile liveProfile(const QString& name) const { return {name, rig, audioIn, audioOut, txLevelDb}; }
+    void apply(const RadioProfile& p);
+    bool nameFree(const QString& name, int except) const;
 };
