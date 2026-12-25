@@ -31,7 +31,7 @@
  "1. Hívás lokátorral": "1. Appel avec locator",
  "2. Riport küldése": "2. Envoi du report",
  "3. R + riport": "3. R + report",
- "<b>FT-8 Next %1</b><br>Natív, Linuxos FT8 program.<br>Licenc: GPLv3 vagy újabb.": "<b>FT-8 Next %1</b><br>Programme FT8 natif pour Linux.<br>Licence : GPLv3 ou ultérieure.",
+ "<b>FT-8 Next %1</b><br>Natív FT8 és FT4 program Linuxra és Windowsra.<br>Licenc: GPLv3 vagy újabb.": "<b>FT-8 Next %1</b><br>Programme FT8 et FT4 natif pour Linux et Windows.<br>Licence : GPLv3 ou ultérieure.",
  "<b>Javítás:</b> Gépház → Idő és nyelv → Dátum és idő → „Szinkronizálás most”, vagy rendszergazdai parancssorban: <tt>w32tm /resync</tt>. A Windows ritkán szinkronizál: FT8-hoz érdemes egy NTP-kliens (pl. Meinberg NTP). Utána nyomd meg a „DT törlése”, majd a „Mérés most” gombot.": "<b>Correction :</b> Paramètres → Heure et langue → Date et heure → « Synchroniser maintenant », ou dans une invite de commandes administrateur : <tt>w32tm /resync</tt>. Windows se synchronise rarement : pour le FT8, un client NTP (p. ex. Meinberg NTP) est utile. Ensuite, appuyez sur « Effacer le DT » puis « Mesurer maintenant ».",
  "<b>Javítás:</b> kapcsold be az időszinkront: <tt>sudo timedatectl set-ntp true</tt>. chrony esetén azonnali állítás: <tt>sudo chronyc makestep</tt>. Utána nyomd meg a „DT törlése”, majd a „Mérés most” gombot.": "<b>Correction :</b> activez la synchronisation : <tt>sudo timedatectl set-ntp true</tt>. Avec chrony, réglage immédiat : <tt>sudo chronyc makestep</tt>. Puis cliquez sur « Effacer le DT » et « Mesurer maintenant ».",
  "<br>%1 perce": "<br>il y a %1 min",
