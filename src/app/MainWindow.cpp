@@ -272,7 +272,7 @@ void MainWindow::buildUi()
     });
     help->addAction(tr("Névjegy"), this, [this] {
         QMessageBox::about(this, tr("FT-8 Next"),
-                           tr("<b>FT-8 Next %1</b><br>Natív, Linuxos FT8 program.<br>Licenc: GPLv3 vagy újabb.")
+                           tr("<b>FT-8 Next %1</b><br>Natív FT8 és FT4 program Linuxra és Windowsra.<br>Licenc: GPLv3 vagy újabb.")
                                .arg(FT8NEXT_VERSION));
     });
 

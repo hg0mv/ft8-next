@@ -39,7 +39,7 @@ A korábbi (nem terminálos) beszélgetések tartalma nincs benne.
 
 - Élő próba (2026-12-25): folyamatosan fut, a felhasználó szerint eddig minden jó.
 
-- Dekóder, gyenge jelek: a `weak-signals` ágon, PR-ben (`jt9`-arány 88,1 %). Élő vételen figyelendő.
+- Dekóder, gyenge jelek: beolvasztva (PR #42), `jt9`-arány 88,1 %. Élő vételen figyelendő a hamis dekód.
 - Flatpak és AUR: kihagyva.
 
 ## Kiadási cél
@@ -53,7 +53,8 @@ Döntés (2026-12-25): előbb minden tervet megcsinálunk, és a következő kia
 - **Tesztelés további rádiókkal** (IC-7300, FT-710, …).
 - **P1 maradék:** Wavelog feltöltés,
   Flatpak és AUR kihagyva (döntés 2026-12-25).
-- **P2:** több vevő/sáv (TCI, Flex, SoapySDR), Fox/Hound, versenymódok, headless + böngészős kezelés.
+- **P2:** Fox/Hound (Hound oldal), versenymódok, headless + böngészős kezelés.
+  Több vevő/sáv kihagyva: nincs hozzá hardver (döntés 2026-12-25).
 
 ## Apróságok
 
