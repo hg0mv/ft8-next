@@ -35,6 +35,19 @@ bool isReport(const std::string& s)
 
 } // namespace
 
+std::string contestId(Contest c, int month)
+{
+    switch (c) {
+    case Contest::WwDigi: return "WW-DIGI";
+    case Contest::ArrlDigi: return "ARRL-DIGI";
+    case Contest::NaVhf:
+        return month == 1 ? "ARRL-VHF-JAN" : month == 6 ? "ARRL-VHF-JUN" : month == 7 ? "CQ-VHF"
+             : month == 9 ? "ARRL-VHF-SEP" : "NA-VHF";
+    case Contest::None: break;
+    }
+    return {};
+}
+
 std::string baseCall(const std::string& call)
 {
     const std::string s = stripBrackets(call);
@@ -204,7 +217,23 @@ QsoSequencer::Result QsoSequencer::onReceived(const std::string& text, int snr)
     }
     const Step before = step_;
     const std::string& x = m.extra;
-    if (x.empty() || isGrid4(x)) {
+    const bool grids = contest_ != Contest::None;
+    if (grids && x.size() == 6 && x.rfind("R ", 0) == 0 && isGrid4(x.substr(2))) {
+        dxGrid_ = x.substr(2);
+        go(Step::SendRR73);
+        if (!logged_) {
+            logged_ = true;
+            r.logQso = true;
+        }
+    } else if (grids && (x.empty() || isGrid4(x))) {
+        // Contest: their grid is the exchange, ours goes back with an R.
+        if (isGrid4(x))
+            dxGrid_ = x;
+        if (before == Step::CallingCq || before == Step::SendGrid || before == Step::SendReport) {
+            reportSent_ = snr;
+            go(Step::SendRReport);
+        }
+    } else if (x.empty() || isGrid4(x)) {
         if (isGrid4(x))
             dxGrid_ = x;
         reportSent_ = snr;
@@ -299,8 +328,8 @@ std::string QsoSequencer::messageFor(Step s) const
         const std::string msg = a + " " + b + (c.empty() ? "" : " " + c);
         if (c.empty())
             return msg;
-        if (a == "CQ")   // a CQ cannot be hashed: the call alone, in full
-            return packMessage(msg) ? msg : a + " " + b;
+        if (a.rfind("CQ", 0) == 0)   // a CQ cannot be hashed: the call alone, in full
+            return packMessage(msg) ? msg : "CQ " + b;
         // A non-standard callsign (HA/G4RCR) fits next to a grid or report only
         // as a hash, in brackets. The other call then goes out in full.
         const std::string tail = " " + c;
@@ -318,10 +347,14 @@ std::string QsoSequencer::messageFor(Step s) const
         return packMessage(msg) ? msg : a + " " + b;
     };
     switch (s) {
-    case Step::CallingCq: return fmt("CQ", myCall_, myGrid_);
+    case Step::CallingCq:
+        return fmt(contest_ == Contest::None ? "CQ" : contest_ == Contest::WwDigi ? "CQ WW" : "CQ TEST", myCall_, myGrid_);
     case Step::SendGrid: return fmt(dx, myCall_, myGrid_);
     case Step::SendReport: return fmt(dx, myCall_, formatReport(reportSent_));
-    case Step::SendRReport: return fmt(dx, myCall_, "R" + formatReport(reportSent_));
+    case Step::SendRReport:
+        // In a contest R + our grid, unless they sent a report.
+        return fmt(dx, myCall_, contest_ != Contest::None && reportRcvd_.empty()
+                                    ? "R " + myGrid_ : "R" + formatReport(reportSent_));
     case Step::SendRR73: return fmt(dx, myCall_, "RR73");
     case Step::Send73: return fmt(dx, myCall_, "73");
     case Step::Idle:

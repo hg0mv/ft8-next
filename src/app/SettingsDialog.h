@@ -47,6 +47,7 @@ private:
     QTimer* pttOff_ = nullptr;
     QLineEdit *call_, *grid_, *udpHost_;
     QComboBox *audioIn_, *audioOut_, *rigModel_, *port_, *ptt_, *pttPort_, *baud_;
+    QComboBox* contest_ = nullptr;
     QSpinBox *fontPt_, *udpPort_, *retries_, *fMin_, *fMax_;
     QCheckBox *udpOn_, *ap_, *pskOn_;
     QComboBox* language_ = nullptr;

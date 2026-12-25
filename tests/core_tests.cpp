@@ -405,6 +405,54 @@ static void testContestMessages()
     CHECK(tu.valid && tu.to == "K1ABC" && tu.from == "W9XYZ" && tu.extra == "R 579 0013");
 }
 
+// Grid-exchange contests (NA VHF, WW Digi, ARRL Digi).
+static void testQsoGridContest()
+{
+    using S = QsoSequencer::Step;
+    QsoSequencer run;   // the one calling CQ
+    run.setStation("K1ABC", "FN42");
+    run.setContest(Contest::WwDigi);
+    run.callCq();
+    CHECK(run.currentMessage() == "CQ WW K1ABC FN42");
+    QsoSequencer sp;   // the one answering
+    sp.setStation("W9XYZ", "EN37");
+    sp.setContest(Contest::WwDigi);
+    CHECK(sp.pick(run.currentMessage(), -7).changed);
+    CHECK(sp.currentMessage() == "K1ABC W9XYZ EN37");
+    CHECK(!run.onReceived(sp.currentMessage(), -12).logQso);
+    CHECK(run.currentMessage() == "W9XYZ K1ABC R FN42" && run.dxGrid() == "EN37");
+    CHECK(sp.onReceived(run.currentMessage(), -7).logQso);
+    CHECK(sp.currentMessage() == "K1ABC W9XYZ RR73" && sp.dxGrid() == "FN42");
+    CHECK(run.onReceived(sp.currentMessage(), -12).logQso);
+    CHECK(run.currentMessage() == "W9XYZ K1ABC 73");
+    // Every message can be sent as it is.
+    for (const char* m : {"CQ WW K1ABC FN42", "W9XYZ K1ABC R FN42", "CQ TEST K1ABC/R FN42", "K1ABC/R W9XYZ EN37"})
+        CHECK(unpackMessage(*packMessage(m)).text == m);
+
+    run.setContest(Contest::NaVhf);
+    run.callCq();
+    CHECK(run.currentMessage() == "CQ TEST K1ABC FN42");
+    // A station not in the contest sends a report: answer it with one.
+    run.onReceived("K1ABC W9XYZ -10", -12);
+    CHECK(run.currentMessage() == "W9XYZ K1ABC R-12");
+    // Picking somebody's grid addressed to us starts at R + grid.
+    run.pick("K1ABC G4ABC IO91", -3);
+    CHECK(run.currentMessage() == "G4ABC K1ABC R FN42" && run.step() == S::SendRReport);
+    // Without a contest the grid gets a report, as before.
+    run.setContest(Contest::None);
+    run.callCq();
+    CHECK(run.currentMessage() == "CQ K1ABC FN42");
+    run.onReceived("K1ABC W9XYZ EN37", -12);
+    CHECK(run.currentMessage() == "W9XYZ K1ABC -12");
+
+    CHECK(contestId(Contest::WwDigi, 8) == "WW-DIGI");
+    CHECK(contestId(Contest::ArrlDigi, 6) == "ARRL-DIGI");
+    CHECK(contestId(Contest::NaVhf, 6) == "ARRL-VHF-JUN");
+    CHECK(contestId(Contest::NaVhf, 7) == "CQ-VHF");
+    CHECK(contestId(Contest::NaVhf, 3) == "NA-VHF");
+    CHECK(contestId(Contest::None, 6).empty());
+}
+
 static void testQso()
 {
     using S = QsoSequencer::Step;
@@ -1110,6 +1158,7 @@ int main()
     testDecodeWeak();
     testHound();
     testContestMessages();
+    testQsoGridContest();
     if (failures)
         std::fprintf(stderr, "%d failure(s)\n", failures);
     else

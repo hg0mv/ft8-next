@@ -43,7 +43,7 @@ A korábbi (nem terminálos) beszélgetések tartalma nincs benne.
 - Flatpak és AUR: kihagyva.
 - Névjegy (Linux és Windows): beolvasztva (PR #43).
 - Fox/Hound, Hound oldal: beolvasztva (PR #44). Éles Fox állomással még kipróbálandó; SuperFox nincs.
-- Versenymódok: 5 lépés (docs/superpowers/specs/2026-12-25-versenymodok-design.md). 1. lépés (üzenetek) kész a `contest-messages` ágon.
+- Versenymódok: 5 lépés (docs/superpowers/specs/2026-12-25-versenymodok-design.md). 1. (üzenetek, PR #45) beolvasztva; 2. (lokátoros versenyek) kész a `contest-grid` ágon.
 
 ## Kiadási cél
 
