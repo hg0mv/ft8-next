@@ -1,16 +1,10 @@
-# FT-8 Next: hol tartunk (2026-12-22)
-
-Forrás: a repó, a git előzmények, a GitHub PR-ek, CI-futások és a kiadás.
-A korábbi (nem terminálos) beszélgetések tartalma nincs benne.
+# FT-8 Next: hol tartunk (2026-12-26)
 
 ## Röviden
 
 - Natív FT8/FT4 program Linuxra és Windowsra (C++20, Qt6, Hamlib), GPLv3, `hg0mv/ft8-next`.
-- Verzió: 0.1.0, korai előkiadás. A README szerint éterben eddig Yaesu FT-891-gyel tesztelve.
-- A P0 és P0b kész. A P1 nagy része kész.
-- `main` állapota: a #34 (kilépés megerősítése) és a #35 (LoTW jelzés) beolvasztva.
-- Helyben: az egységtesztek átmennek (a meglévő `build/` mappában), a fordítások hibátlanok (493 szöveg).
-- Nyitott PR nincs.
+- Verzió: 0.1.0, korai előkiadás. Éterben eddig Yaesu FT-891-gyel tesztelve.
+- A tervezett funkciók a Wavelog-feltöltés kivételével mind a `main` ágon vannak; a v0.1.0 (2026-12-09) óta nincs kiadás.
 
 ## Ami kész
 
@@ -22,28 +16,19 @@ A korábbi (nem terminálos) beszélgetések tartalma nincs benne.
 - ADIF napló és naplóablak, WSJT-X UDP, PSK Reporter, LoTW és QRZ feltöltés
 - Óraellenőrzés, 5 nyelv, előlap kinézet Nixie kijelzővel és piktogramos lámpákkal
 - Windows port: CI build, telepítő, hordozható zip
+- Fox/Hound (Hound oldal), versenymódok Cabrillo-exporttal, rádiónkénti profilok, aarch64 csomagok
+- Ablak nélküli mód böngészős vezérléssel (`ft8next --headless`, PR #51)
+- A dekóder a `jt9` találatainak 88,1 %-át hozza (`docs/BENCHMARK.md`)
 
-## Legutóbb
+## Élőben még kipróbálandó
 
-- Kilépés megerősítése: beolvasztva a `main`-be (PR #34, 2026-12-22). Kiadásban még nincs benne.
-- Dekóder-összehasonlítás: beolvasztva (PR #36, `docs/BENCHMARK.md`). 
-- Korán induló jelek javítása: beolvasztva (PR #37; `jt9`-arány 83,4 % → 84,7 %). Kiadásban még nincs benne.
-- LoTW-felhasználó jelzése: beolvasztva a `main`-be (PR #35, 2026-12-25). Kiadásban még nincs benne.
-
-- Riporthiba különleges hívójelnél (pl. `HA/G4RCR`): javítva, beolvasztva (PR #38).
-- Dekóder, halkuló jelek: beolvasztva (PR #39), `jt9`-arány 87,4 %. Élő vételen még ellenőrizendő.
-
-- Rádiónkénti profilok: beolvasztva (PR #40). Két rádióval még kipróbálandó.
-
-- aarch64 csomagok: beolvasztva (PR #41), a CI-ban a tesztek átmentek. Valódi Raspberry Pi-n még kipróbálandó (futásidő is).
-
-- Élő próba (2026-12-25): folyamatosan fut, a felhasználó szerint eddig minden jó.
-
-- Dekóder, gyenge jelek: beolvasztva (PR #42), `jt9`-arány 88,1 %. Élő vételen figyelendő a hamis dekód.
-- Flatpak és AUR: kihagyva.
-- Névjegy (Linux és Windows): beolvasztva (PR #43).
-- Fox/Hound, Hound oldal: beolvasztva (PR #44). Éles Fox állomással még kipróbálandó; SuperFox nincs.
-- Versenymódok: 5 lépés (docs/superpowers/specs/2026-12-25-versenymodok-design.md). 1. (üzenetek, PR #45) beolvasztva; 2. (lokátoros versenyek, PR #46) beolvasztva, Windows 10 virtuális gépen is kipróbálva; 3. (Field Day, FT Roundup, PR #47) beolvasztva; 4. (EU VHF, PR #48) beolvasztva; 5. (Cabrillo-export, duplikát-jelzés, PR #49) beolvasztva. Mind kész; éles versenyben még kipróbálandó.
+- Headless mód telefonról, rádióval (Windowson még egyszer sem futott)
+- Versenymódok éles versenyben; a Cabrillo `CONTEST` neveket a szabályzattal egyeztetni
+- Hound mód éles Fox állomással
+- Rádiónkénti profilok két rádióval
+- aarch64 valódi Raspberry Pi-n (futásidő is)
+- Gyenge jelek: figyelni a hamis dekódokat
+- További rádiók (IC-7300, FT-710, …)
 
 ## Kiadási cél
 
@@ -51,19 +36,16 @@ Döntés (2026-12-25): előbb minden tervet megcsinálunk, és a következő kia
 
 ## Ami még hátravan
 
-- **1.0 kiadás** a tervek után. A v0.1.0 (2026-12-09) óta történt változások addig nincsenek kiadva.
-  A kiadás menete: `docs/INSTALL.md` vége (verzió emelése a `CMakeLists.txt`-ben, majd `v*` tag).
-- **Tesztelés további rádiókkal** (IC-7300, FT-710, …).
-- **P1 maradék:** Wavelog feltöltés,
-  Flatpak és AUR kihagyva (döntés 2026-12-25).
-- **P2:** versenymódok (kész); headless + böngészős kezelés kész (PR #51) (`ft8next --headless`, `tests/web_smoke.py`), telefonról élőben még kipróbálandó.
-  Több vevő/sáv kihagyva: nincs hozzá hardver (döntés 2026-12-25).
+- **Wavelog feltöltés** (a végére hagyva).
+- **1.0 kiadás.** A kiadás menete: `docs/INSTALL.md` vége (verzió emelése a `CMakeLists.txt`-ben, majd `v*` tag);
+  a `packaging/…metainfo.xml` kiadáslistája és leírása is frissítendő.
+- Kihagyva: Flatpak, AUR, több vevő/sáv (nincs hozzá hardver).
+- A headless mód elhalasztott apróságai: a rádió- és hanghiba nem látszik a weboldalon; a meg nem induló
+  hívást nem jelzi; nincs címenkénti kapcsolatkorlát; újraindítás után újra be kell lépni, nincs kijelentkezés.
 
 ## Apróságok
 
 - A Ko-fi beállítás (`.github/FUNDING.yml`, `6d90ef7`) fent van a GitHubon, és ott marad.
-- A `docs/ARCHITECTURE.md` P0 táblázatában néhány sor még "valós rádióval tesztelendő",
-  és a célnál "csak Linuxra" áll, pedig már van Windows port.
 - Az `origin/claude/project-thread-5elu9w` ágon van egy be nem olvasztott commit (#23, lezárva;
   utána a #24 került be).
 
@@ -79,5 +61,5 @@ python3 tools/i18n_strings.py
 ## Hol keresd a részleteket
 
 - `README.md`: funkciók, fordítás
-- `docs/ARCHITECTURE.md`: felépítés, mérések, következő lépések
+- `docs/ARCHITECTURE.md`: felépítés, mérések
 - `docs/INSTALL.md`: telepítés, kiadás készítése
