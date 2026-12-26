@@ -519,6 +519,47 @@ static void testQsoExchangeContest()
     CHECK(contestId(Contest::Roundup, 12) == "FT-ROUNDUP");
 }
 
+// EU VHF: grid as usual, then report+serial and six-character grid, calls as hashes.
+static void testQsoEuVhf()
+{
+    QsoSequencer run, sp;
+    run.setStation("G4ABC", "IO91np");
+    run.setContest(Contest::EuVhf);
+    run.setExchange("IO91np");
+    run.setSerial(123);
+    sp.setStation("PA9XYZ", "JO22db");
+    sp.setContest(Contest::EuVhf);
+    sp.setExchange("JO22DB");
+    sp.setSerial(71);
+    CallsignHashTable ht;
+    // What goes on the air must come back: pack, unpack, hand it over.
+    auto air = [&](const QsoSequencer& q) {
+        const auto p = packMessage(q.currentMessage(), &ht);
+        CHECK(p.has_value());
+        const std::string text = p ? unpackMessage(*p, &ht).text : std::string();
+        CHECK(text == q.currentMessage());
+        return text;
+    };
+    run.callCq();
+    CHECK(run.currentMessage() == "CQ TEST G4ABC IO91");
+    sp.pick(air(run), -10);
+    CHECK(sp.currentMessage() == "G4ABC PA9XYZ JO22");
+    CHECK(!run.onReceived(air(sp), -13).logQso);
+    CHECK(run.currentMessage() == "<PA9XYZ> <G4ABC> 530123 IO91NP");
+    CHECK(!sp.onReceived(air(run), -10).logQso);
+    CHECK(sp.currentMessage() == "<G4ABC> <PA9XYZ> R 540071 JO22DB" && sp.dxGrid() == "IO91NP");
+    CHECK(run.onReceived(air(sp), -13).logQso);
+    CHECK(run.currentMessage() == "PA9XYZ G4ABC RR73" && run.dxGrid() == "JO22DB");
+    CHECK(run.reportReceived() == "540071 JO22DB" && run.exchangeSent() == "530123 IO91NP");
+    CHECK(sp.onReceived(air(run), -10).logQso);
+    CHECK(sp.currentMessage() == "G4ABC PA9XYZ 73" && sp.reportReceived() == "530123 IO91NP");
+
+    CHECK(validExchange(Contest::EuVhf, "jn97ab"));
+    CHECK(!validExchange(Contest::EuVhf, "JN97"));
+    CHECK(!validExchange(Contest::EuVhf, ""));
+    CHECK(contestId(Contest::EuVhf, 6) == "EU-VHF");
+}
+
 static void testQso()
 {
     using S = QsoSequencer::Step;
@@ -1226,6 +1267,7 @@ int main()
     testContestMessages();
     testQsoGridContest();
     testQsoExchangeContest();
+    testQsoEuVhf();
     if (failures)
         std::fprintf(stderr, "%d failure(s)\n", failures);
     else

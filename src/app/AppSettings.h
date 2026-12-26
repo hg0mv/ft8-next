@@ -39,6 +39,7 @@ struct AppSettings {
     QString fdClass = "1D", fdSection = "DX";   // ARRL Field Day exchange
     QString ruState;                            // FT Roundup: state, empty = serial number
     int ruSerial = 1;                           // next serial number to give
+    int vhfSerial = 1;                          // EU VHF, at most 2047 on the air
     bool apDecoding = true;     // a priori decoding of weak replies
     double decoderMinFreq = 100;
     double decoderMaxFreq = 3000;

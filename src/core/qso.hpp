@@ -25,11 +25,12 @@ ParsedMessage parseMessage(const std::string& text);
 std::string baseCall(const std::string& call);
 
 // The numbers are stored in the settings. NA VHF, WW Digi and ARRL Digi exchange
-// the grid; Field Day sends class and section, the FT Roundup RST and state or serial.
-enum class Contest { None = 0, NaVhf = 1, WwDigi = 2, ArrlDigi = 3, FieldDay = 4, Roundup = 5 };
+// the grid; Field Day sends class and section, the FT Roundup RST and state or serial,
+// EU VHF report + serial and a six-character grid, with both calls hashed.
+enum class Contest { None = 0, NaVhf = 1, WwDigi = 2, ArrlDigi = 3, FieldDay = 4, Roundup = 5, EuVhf = 6 };
 
 // Our own exchange can be sent: Field Day "1D DX"; FT Roundup a state, or
-// empty / "DX" for a serial number.
+// empty / "DX" for a serial number; EU VHF our six-character grid.
 bool validExchange(Contest c, const std::string& exchange);
 
 // ADIF CONTEST_ID of a QSO made in the given month (1..12); empty without a contest.
@@ -63,9 +64,10 @@ public:
     void setContest(Contest c) { contest_ = c; }
     Contest contest() const { return contest_; }
     void setExchange(const std::string& exchange);
-    // FT Roundup serial of the next QSO; the one in progress keeps its number.
+    // Serial of the next QSO (FT Roundup, EU VHF); the one in progress keeps its number.
     void setSerial(int n) { serial_ = n; }
-    // What we give in this QSO: "2B EMA", "589 MA", "529 0013"; empty in other contests.
+    // What we give in this QSO: "2B EMA", "589 MA", "529 0013", "570123 IO91NP";
+    // empty in other contests.
     std::string exchangeSent() const;
 
     // Operator actions
@@ -113,7 +115,10 @@ private:
     std::string exchange_;
     int serial_ = 1;
     int qsoSerial_ = 1;
-    bool ownExchange() const { return contest_ == Contest::FieldDay || contest_ == Contest::Roundup; }
+    bool ownExchange() const
+    {
+        return contest_ == Contest::FieldDay || contest_ == Contest::Roundup || contest_ == Contest::EuVhf;
+    }
     bool serialExchange() const { return exchange_.empty() || exchange_ == "DX" || exchange_ == "#"; }
 };
 

@@ -52,6 +52,7 @@ private:
     QLineEdit* fdSection_ = nullptr;
     QLineEdit* ruState_ = nullptr;
     QSpinBox* ruSerial_ = nullptr;
+    QSpinBox* vhfSerial_ = nullptr;
     QSpinBox *fontPt_, *udpPort_, *retries_, *fMin_, *fMax_;
     QCheckBox *udpOn_, *ap_, *pskOn_;
     QComboBox* language_ = nullptr;

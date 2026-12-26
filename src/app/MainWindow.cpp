@@ -799,11 +799,12 @@ void MainWindow::applySettings(bool reopenDevices)
     }
     QString title = settings_.myCall.isEmpty() ? QString("FT-8 Next") : QString("FT-8 Next – %1").arg(settings_.myCall);
     if (settings_.contest > 0)   // easy to forget after the weekend
-        title += QString(" · %1").arg(QStringList{"", "NA VHF", "WW Digi", "ARRL Digi", "Field Day", "FT Roundup"}
+        title += QString(" · %1").arg(QStringList{"", "NA VHF", "WW Digi", "ARRL Digi", "Field Day", "FT Roundup",
+                                                      "EU VHF"}
                                           .value(settings_.contest));
     setWindowTitle(title);
     if (!ft8::validExchange(seq_.contest(), ownExchange()))
-        statusBar()->showMessage(tr("A verseny saját adatai hiányoznak vagy hibásak (Beállítások, Állomás)."), 15000);
+        warnExchange();
     refreshQsoPanel();
 }
 
@@ -1288,8 +1289,17 @@ std::string MainWindow::ownExchange() const
     switch (static_cast<ft8::Contest>(settings_.contest)) {
     case ft8::Contest::FieldDay: return (settings_.fdClass + " " + settings_.fdSection).toStdString();
     case ft8::Contest::Roundup: return settings_.ruState.toStdString();
+    case ft8::Contest::EuVhf: return settings_.myGrid.toStdString();
     default: return {};
     }
+}
+
+void MainWindow::warnExchange()
+{
+    statusBar()->showMessage(seq_.contest() == ft8::Contest::EuVhf
+                                 ? tr("EU VHF-hez 6 karakteres lokátor kell (Beállítások, Állomás).")
+                                 : tr("A verseny saját adatai hiányoznak vagy hibásak (Beállítások, Állomás)."),
+                             15000);
 }
 
 void MainWindow::applyContest()
@@ -1298,7 +1308,7 @@ void MainWindow::applyContest()
     const bool changed = c != seq_.contest() || ownExchange() != appliedExchange_;
     appliedExchange_ = ownExchange();
     seq_.setExchange(appliedExchange_);
-    seq_.setSerial(settings_.ruSerial);
+    seq_.setSerial(c == ft8::Contest::EuVhf ? settings_.vhfSerial : settings_.ruSerial);
     if (changed) {
         setTxEnabled(false);
         if (transmitting_)
@@ -1364,7 +1374,7 @@ void MainWindow::maybeStartTx(qint64 slotStartMs, double sec)
     }
     if (pendingFreeText_.isEmpty() && !ft8::validExchange(seq_.contest(), ownExchange())) {
         setTxEnabled(false);
-        statusBar()->showMessage(tr("A verseny saját adatai hiányoznak vagy hibásak (Beállítások, Állomás)."), 15000);
+        warnExchange();
         return;
     }
     if (seq_.hound()) {
@@ -1559,6 +1569,13 @@ void MainWindow::logQso()
             q.srxString = got;
             q.fdClass = got.section(' ', 0, 0);
             q.arrlSect = got.section(' ', 1);
+        } else if (seq_.contest() == ft8::Contest::EuVhf) {
+            // "570123 IO91NP": report, serial; the grid goes in the grid fields.
+            q.rstSent = sent.left(2);
+            q.stx = QString::number(sent.mid(2, 4).toInt());
+            q.rstRcvd = got.left(2);
+            q.srx = QString::number(got.mid(2, 4).toInt());
+            usedSerial = true;
         } else {
             auto split = [](const QString& exchange, QString& rst, QString& number, QString& text) {
                 rst = exchange.section(' ', 0, 0);
@@ -1578,9 +1595,11 @@ void MainWindow::logQso()
     QString adif;
     if (logger_.append(q, &adif)) {
         if (usedSerial) {
-            settings_.ruSerial = settings_.ruSerial % 7999 + 1;
+            const bool vhf = seq_.contest() == ft8::Contest::EuVhf;
+            int& serial = vhf ? settings_.vhfSerial : settings_.ruSerial;
+            serial = serial % (vhf ? 2047 : 7999) + 1;
             settings_.save();
-            seq_.setSerial(settings_.ruSerial);
+            seq_.setSerial(serial);
         }
         worked_.add(q.call.toStdString(), AdifLogger::bandFor(q.freqHz).toStdString(), q.grid.toStdString(), cty_);
         model_->updateAlerts([this](const DecodeRow& r) {
@@ -1851,7 +1870,7 @@ void MainWindow::useProfile()
 void MainWindow::openSettings()
 {
     SettingsDialog dlg(settings_, audio_, rig_, this);
-    const int serialAtOpen = settings_.ruSerial;
+    const int serialAtOpen = settings_.ruSerial, vhfSerialAtOpen = settings_.vhfSerial;
     if (dlg.exec() != QDialog::Accepted) {
         if (dlg.rigTested())
             rig_->open(settings_.rig);   // back to the saved settings
@@ -1861,6 +1880,8 @@ void MainWindow::openSettings()
     settings_ = dlg.result();
     if (settings_.ruSerial == serialAtOpen)   // a QSO may have been logged meanwhile
         settings_.ruSerial = old.ruSerial;
+    if (settings_.vhfSerial == vhfSerialAtOpen)
+        settings_.vhfSerial = old.vhfSerial;
     settings_.save();
     const bool devices = old.audioIn != settings_.audioIn || old.audioOut != settings_.audioOut ||
                          old.rig != settings_.rig || dlg.rigTested();
