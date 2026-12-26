@@ -574,5 +574,13 @@
   "tanúsítványhiba": "error de certificado",
   "időtúllépés": "tiempo agotado",
   "Wavelog: nem érhető el": "Wavelog: no se puede acceder",
-  "Válaszd ki az állomást a listából.": "Elija la estación de la lista."
+  "Válaszd ki az állomást a listából.": "Elija la estación de la lista.",
+ "ismeretlen hívójel": "indicativo desconocido",
+ "%1, RR73: %2, %3: %4": "%1, RR73: %2, %3: %4",
+ "%1, téged hív": "%1 te llama",
+ "%1, neked: %2": "%1, para ti: %2",
+ "%1, %2 állomásnak: %3": "%1 a %2: %3",
+ "%1 decibel": "%1 decibelios",
+ "Adtam: %1": "Transmitido: %1",
+ " és még %1": " y %1 más"
 }

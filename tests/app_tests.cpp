@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// FT-8 Next application tests (Qt parts, no external framework). No translator is
+// installed: the texts are the Hungarian source strings.
+#include "DecodeTableModel.h"
+#include "Speech.h"
+#include "core/cty.hpp"
+#include "core/qso.hpp"
+#include "core/worked.hpp"
+
+#include <QApplication>
+
+#include <cstdio>
+
+static int failures = 0;
+#define CHECK(cond)                                                              \
+    do {                                                                         \
+        if (!(cond)) {                                                           \
+            std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+            ++failures;                                                          \
+        }                                                                        \
+    } while (0)
+
+static DecodeRow row(const char* text, int snr, int freq = 1500)
+{
+    DecodeRow r;
+    r.text = text;
+    r.snr = snr;
+    r.freq = freq;
+    const auto pm = ft8::parseMessage(text);
+    r.isCq = pm.cq;
+    r.toMe = pm.to == "HG0MV" || pm.rr73To == "HG0MV";
+    return r;
+}
+
+static void testRowText()
+{
+    auto a = row("HG0MV DL2XYZ JO31", -3, 1204);
+    a.country = "Németország";
+    CHECK(speech::rowText(a) == "DL2XYZ, téged hív, -3 decibel, Németország, 1204 Hz");
+    CHECK(speech::rowText(row("HG0MV DL2XYZ -12", 5)).startsWith("DL2XYZ, neked: -12, +5 decibel"));
+    auto c = row("CQ DX HA1ABC JN97", -10);
+    c.alert = int(ft8::Alert::NewDxcc);
+    CHECK(speech::rowText(c).startsWith("HA1ABC, CQ DX, új DXCC, -10 decibel"));
+    CHECK(speech::rowText(row("F5ABC ON4XYZ 73", -8)).startsWith("ON4XYZ, F5ABC állomásnak: 73"));
+    auto t = row("CQ HG0MV JN97", 0);
+    t.transmitted = true;
+    CHECK(speech::rowText(t) == "Adtam: CQ HG0MV JN97");
+    CHECK(speech::rowText(row("HELLO", -10)).startsWith("HELLO, -10 decibel"));
+    const QString h = speech::rowText(row("HG0MV <...> -05", -5));
+    CHECK(!h.contains('<'));
+    CHECK(h.startsWith("ismeretlen hívójel"));
+    // Fox: one line acknowledges one station and reports to another: both are heard.
+    const QString f = speech::rowText(row("K1ABC RR73; W9XYZ <KH7Z> -08", -8));
+    CHECK(!f.contains('<'));
+    CHECK(f.startsWith("KH7Z, RR73: K1ABC, -08: W9XYZ"));
+}
+
+static void testSlotAnnouncement()
+{
+    CHECK(speech::slotAnnouncement({row("CQ HA1ABC JN97", -10)}, false).text.isEmpty());
+    CHECK(!speech::slotAnnouncement({row("CQ HA1ABC JN97", -10)}, true).text.isEmpty());
+    QVector<DecodeRow> many;
+    for (int i = 0; i < 20; ++i)
+        many << row("CQ HA1ABC JN97", -10);
+    many << row("HG0MV DL2XYZ JO31", -3);
+    const auto s = speech::slotAnnouncement(many, true);
+    CHECK(s.urgent);
+    CHECK(s.text.startsWith("DL2XYZ, téged hív"));
+    CHECK(s.text.endsWith("és még 18"));
+    auto dxcc = row("CQ VK9XX QH50", -15);
+    dxcc.alert = int(ft8::Alert::NewDxcc);
+    const auto n = speech::slotAnnouncement({row("CQ HA1ABC JN97", -10), dxcc}, false);
+    CHECK(!n.urgent);
+    CHECK(n.text.startsWith("VK9XX, CQ, új DXCC"));
+    CHECK(!n.text.contains("HA1ABC"));
+}
+
+int main(int argc, char** argv)
+{
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    QApplication app(argc, argv);
+    testRowText();
+    testSlotAnnouncement();
+    if (failures)
+        std::fprintf(stderr, "%d failure(s)\n", failures);
+    else
+        std::printf("all app tests passed\n");
+    return failures ? 1 : 0;
+}

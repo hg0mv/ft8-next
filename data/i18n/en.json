@@ -574,5 +574,13 @@
   "tanúsítványhiba": "certificate error",
   "időtúllépés": "timed out",
   "Wavelog: nem érhető el": "Wavelog: cannot be reached",
-  "Válaszd ki az állomást a listából.": "Pick the station from the list."
+  "Válaszd ki az állomást a listából.": "Pick the station from the list.",
+ "ismeretlen hívójel": "unknown callsign",
+ "%1, RR73: %2, %3: %4": "%1, RR73: %2, %3: %4",
+ "%1, téged hív": "%1 is calling you",
+ "%1, neked: %2": "%1, to you: %2",
+ "%1, %2 állomásnak: %3": "%1 to %2: %3",
+ "%1 decibel": "%1 decibels",
+ "Adtam: %1": "Sent: %1",
+ " és még %1": " and %1 more"
 }
