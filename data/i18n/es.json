@@ -610,5 +610,7 @@
  "Állapot": "Estado",
  "Figyelem: a rádió kimenete a rendszer alapértelmezett hangeszköze, ezért a képernyőolvasó beszéde adásba kerülhet. Legyen a hangszóró a rendszer alapértelmezett kimenete, a programban pedig válaszd ki a rádió hangkártyáját.": "Atención: la salida de la radio es el dispositivo de sonido predeterminado del sistema, por lo que la voz del lector de pantalla puede transmitirse. Deja el altavoz como predeterminado y elige en el programa la tarjeta de sonido de la radio.",
  "Hangkimenet": "Salida de audio",
- "A rádió hangkártyája, ne a rendszer alapértelmezett kimenete.": "La tarjeta de sonido de la radio, no la salida predeterminada del sistema."
+ "A rádió hangkártyája, ne a rendszer alapértelmezett kimenete.": "La tarjeta de sonido de la radio, no la salida predeterminada del sistema.",
+ "Figyelem: az adást nem sikerült leállítani, a rádió még adhat! %1": "Atención: no se pudo detener la transmisión, ¡la radio puede seguir transmitiendo! %1",
+ "TX hangszint": "Nivel de audio TX"
 }

@@ -77,6 +77,8 @@ public:
     void setPtt(bool on);
     // Read ALC / power / SWR about four times a second while on (for the TX level wizard).
     void setMetering(bool on);
+    // One reading of ALC and power (watts), for the status key.
+    void readMetersOnce();
 
     bool isOpen() const { return open_; }
     double frequency() const { return freq_; }
@@ -86,6 +88,8 @@ signals:
     void frequencyChanged(double hz);
     void pttChanged(bool on);
     void metersRead(const RigMeters& m);
+    // Something went wrong; `always`: tell it even if it was just told (PTT).
+    void problem(const QString& message, bool always);
 
     // internal (to worker)
     void doOpen(const RigSettings& s);
@@ -93,6 +97,7 @@ signals:
     void doSetFrequency(double hz);
     void doSetPtt(bool on);
     void doSetMetering(bool on);
+    void doReadMeters();
 
 private:
     QThread thread_;

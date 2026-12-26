@@ -610,5 +610,7 @@
  "Állapot": "État",
  "Figyelem: a rádió kimenete a rendszer alapértelmezett hangeszköze, ezért a képernyőolvasó beszéde adásba kerülhet. Legyen a hangszóró a rendszer alapértelmezett kimenete, a programban pedig válaszd ki a rádió hangkártyáját.": "Attention : la sortie radio est le périphérique audio par défaut du système, la voix du lecteur d'écran peut donc être émise. Mettez le haut-parleur par défaut dans le système et choisissez la carte son de la radio dans le programme.",
  "Hangkimenet": "Sortie audio",
- "A rádió hangkártyája, ne a rendszer alapértelmezett kimenete.": "La carte son de la radio, pas la sortie par défaut du système."
+ "A rádió hangkártyája, ne a rendszer alapértelmezett kimenete.": "La carte son de la radio, pas la sortie par défaut du système.",
+ "Figyelem: az adást nem sikerült leállítani, a rádió még adhat! %1": "Attention : l'émission n'a pas pu être arrêtée, la radio émet peut-être encore ! %1",
+ "TX hangszint": "Niveau audio TX"
 }

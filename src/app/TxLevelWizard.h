@@ -22,6 +22,7 @@ class AudioEngine;
 class TxLevelWizard : public QDialog {
     Q_OBJECT
 public:
+    QString statusMessage() const;
     TxLevelWizard(AudioEngine* audio, RigControl* rig, double txFreqHz, double currentDb, QWidget* parent = nullptr);
     ~TxLevelWizard() override;
 
@@ -30,6 +31,9 @@ public:
 protected:
     void reject() override;
     void showEvent(QShowEvent* e) override;
+
+signals:
+    void told(const QString& text);
 
 private:
     void startAuto();
@@ -41,6 +45,7 @@ private:
     void setGain(double db);
     void updateLevelLabel();
     void fitLabels();
+    void tell(const QString& text);
 
     AudioEngine* audio_;
     RigControl* rig_;

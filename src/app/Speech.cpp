@@ -75,10 +75,34 @@ int rank(const DecodeRow& r, bool cqToo)
 
 } // namespace
 
+QString plain(const QString& message)
+{
+    QString t = message;
+    if (t.contains(QLatin1String("<...>")))
+        t.replace(QLatin1String("<...>"), tr("ismeretlen hívójel"));
+    return t.remove('<').remove('>');
+}
+
+QVector<DecodeRow> AlertMemory::filter(QVector<DecodeRow> rows, qint64 nowMs)
+{
+    for (DecodeRow& r : rows) {
+        if (!r.isCq || r.toMe || r.fromDx || r.transmitted ||
+            (r.alert != int(ft8::Alert::NewDxcc) && r.alert != int(ft8::Alert::NewDxccBand)))
+            continue;
+        const QString call = QString::fromStdString(ft8::parseMessage(r.text.toStdString()).from);
+        const auto it = at_.constFind(call);
+        if (it != at_.constEnd() && nowMs - *it < 15 * 60000)
+            r.alert = 0;
+        else
+            at_[call] = nowMs;
+    }
+    return rows;
+}
+
 QString rowText(const DecodeRow& r)
 {
     if (r.transmitted)
-        return tr("Adtam: %1").arg(r.text);
+        return tr("Adtam: %1").arg(plain(r.text));
     QStringList parts {meaning(r)};
     const QString alert = DecodeTableModel::alertName(r.alert);
     if (!alert.isEmpty())
@@ -141,7 +165,7 @@ QString statusText(const Status& s)
                        s.transmitting ? tr("adásban") : tr("vétel")};
     parts << (s.txEnabled ? tr("adás engedélyezve") : tr("adás letiltva")) << s.step;
     if (!s.next.isEmpty())
-        parts << tr("következő: %1").arg(s.next);
+        parts << tr("következő: %1").arg(plain(s.next));
     if (s.transmitting && !std::isnan(s.alc))
         parts << tr("ALC %1 százalék").arg(std::lround(s.alc * 100));
     if (s.transmitting && !std::isnan(s.watts))

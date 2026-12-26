@@ -156,6 +156,34 @@ static void testSpeechOutput()
     CHECK(!speech::mayReachRadio("alsa_output.usb-rig", ""));   // default unknown
 }
 
+static void testReviewFixes()
+{
+    CHECK(speech::plain("<K1ABC/P> TE5T RR73") == "K1ABC/P TE5T RR73");
+    CHECK(!speech::plain("<...> K1ABC RR73").contains('<'));
+    DecodeRow tx;
+    tx.transmitted = true;
+    tx.text = "<K1ABC/P> TE5T RR73";
+    CHECK(!speech::rowText(tx).contains('<'));
+
+    speech::Edge e;   // only changes are reported
+    CHECK(!e.changed(false));
+    CHECK(e.changed(true));
+    CHECK(!e.changed(true));
+    CHECK(e.changed(false));
+
+    speech::AlertMemory memory;   // one new DXCC is told once in a quarter of an hour
+    DecodeRow dx;
+    dx.text = "CQ 3Y0J JD15";
+    dx.isCq = true;
+    dx.alert = int(ft8::Alert::NewDxcc);
+    CHECK(memory.filter({dx}, 0)[0].alert == int(ft8::Alert::NewDxcc));
+    CHECK(memory.filter({dx}, 30000)[0].alert == 0);
+    CHECK(memory.filter({dx}, 15 * 60000)[0].alert == int(ft8::Alert::NewDxcc));
+    DecodeRow me = dx;   // calling us is never held back
+    me.toMe = true;
+    CHECK(memory.filter({me}, 15 * 60000 + 1)[0].alert == int(ft8::Alert::NewDxcc));
+}
+
 int main(int argc, char** argv)
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -167,6 +195,7 @@ int main(int argc, char** argv)
     testStatusIcons();
     testStatusText();
     testSpeechOutput();
+    testReviewFixes();
     if (failures)
         std::fprintf(stderr, "%d failure(s)\n", failures);
     else

@@ -610,5 +610,7 @@
  "Állapot": "Status",
  "Figyelem: a rádió kimenete a rendszer alapértelmezett hangeszköze, ezért a képernyőolvasó beszéde adásba kerülhet. Legyen a hangszóró a rendszer alapértelmezett kimenete, a programban pedig válaszd ki a rádió hangkártyáját.": "Achtung: Der Funkgeräte-Ausgang ist das Standard-Audiogerät des Systems, die Sprache des Screenreaders kann daher gesendet werden. Lege den Lautsprecher als Systemstandard fest und wähle im Programm die Soundkarte des Funkgeräts.",
  "Hangkimenet": "Audioausgang",
- "A rádió hangkártyája, ne a rendszer alapértelmezett kimenete.": "Die Soundkarte des Funkgeräts, nicht der Standardausgang des Systems."
+ "A rádió hangkártyája, ne a rendszer alapértelmezett kimenete.": "Die Soundkarte des Funkgeräts, nicht der Standardausgang des Systems.",
+ "Figyelem: az adást nem sikerült leállítani, a rádió még adhat! %1": "Achtung: Das Senden konnte nicht beendet werden, das Funkgerät sendet vielleicht noch! %1",
+ "TX hangszint": "TX-Audiopegel"
 }

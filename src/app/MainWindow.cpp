@@ -177,6 +177,7 @@ MainWindow::MainWindow(bool headless, QWidget* parent) : QMainWindow(parent), he
         if (!last.isEmpty() && outBack)
             audio_->startPlayback(settings_.audioOut);
         last = names;
+        checkSpeechOutput();
     });
     connect(audio_, &AudioEngine::formatInfo, this, [this](const QString& m) {
         audioFormatInfo_ = audioFormatInfo_.isEmpty() || m.startsWith(audioFormatInfo_.section(':', 0, 0))
@@ -208,6 +209,19 @@ MainWindow::MainWindow(bool headless, QWidget* parent) : QMainWindow(parent), he
         pickDecode(r);
     });
     connect(rig_, &RigControl::metersRead, this, [this](const RigMeters& r) { meters_ = r; });
+    // For the status key: one reading once the transmitter is surely keyed.
+    // Never before PTT: CAT traffic would delay it.
+    connect(rig_, &RigControl::pttChanged, this, [this](bool on) {
+        if (on && !headless_ && readerInUse())
+            QTimer::singleShot(1500, this, [this] {
+                if (transmitting_)
+                    rig_->readMetersOnce();
+            });
+    });
+    connect(rig_, &RigControl::problem, this, [this](const QString& msg, bool always) {
+        if (always || repeats_.fresh(msg, utcNowMs()))
+            say(msg, true);
+    });
     connect(udp_, &WsjtxUdp::haltRequested, this, [this] { setTxEnabled(false); });
     connect(timeSync_, &TimeSync::changed, this, &MainWindow::updateClockState);
     timeSync_->check();
@@ -237,12 +251,7 @@ MainWindow::MainWindow(bool headless, QWidget* parent) : QMainWindow(parent), he
                                         "hangeszközeit és a rig típusát."));
             openSettings();
         });
-    QTimer::singleShot(3000, this, [this] {
-        if (const QString w = speechOutputWarning(); !w.isEmpty() && !headless_) {
-            qWarning().noquote() << w;
-            status(w, 30000);
-        }
-    });
+    QTimer::singleShot(3000, this, [this] { checkSpeechOutput(); });
 }
 
 MainWindow::~MainWindow()
@@ -1291,7 +1300,7 @@ void MainWindow::handleDecodes(qint64 slotStartMs, const std::vector<ft8::Decode
         checkTxCollision();
     model_->append(rows);
     // One short announcement for the whole period (a WAV file too: it was asked for).
-    const auto spoken = speech::slotAnnouncement(rows, settings_.speakCq);
+    const auto spoken = speech::slotAnnouncement(alertsSaid_.filter(rows, utcNowMs()), settings_.speakCq);
     say(spoken.text, spoken.urgent);
     updateMap();
 
@@ -1473,8 +1482,7 @@ void MainWindow::readOut(const QString& text)
 // A screen reader's speech on the radio's sound card would be transmitted.
 QString MainWindow::speechOutputWarning() const
 {
-    const bool reader = settings_.spokenList || (settings_.speak && QAccessible::isActive());
-    if (!reader || !speech::mayReachRadio(settings_.audioOut, audio_->defaultOutput()))
+    if (!readerInUse() || !speech::mayReachRadio(settings_.audioOut, audio_->defaultOutput()))
         return {};
     return tr("Figyelem: a rádió kimenete a rendszer alapértelmezett hangeszköze, ezért a képernyőolvasó "
               "beszéde adásba kerülhet. Legyen a hangszóró a rendszer alapértelmezett kimenete, a programban "
@@ -1503,11 +1511,17 @@ void MainWindow::toggleScreenReaderMode()
                 : tr("Képernyőolvasó mód kikapcsolva"));
 }
 
-// The rig's ALC and power are read while we transmit, for F8.
-void MainWindow::setMetering(bool on)
+bool MainWindow::readerInUse() const { return settings_.spokenList || QAccessible::isActive(); }
+
+// Said (also with announcements off) each time the output turns risky.
+void MainWindow::checkSpeechOutput()
 {
-    meters_ = RigMeters();
-    rig_->setMetering(on && (settings_.speak || settings_.spokenList));
+    const QString w = speechOutputWarning();
+    if (headless_ || !outputRisk_.changed(!w.isEmpty()) || w.isEmpty())
+        return;
+    qWarning().noquote() << w;
+    statusBar()->showMessage(w, 30000);
+    speech::announce(this, w, true);
 }
 
 void MainWindow::setTxEnabled(bool on)
@@ -1576,8 +1590,8 @@ void MainWindow::startTransmission(const QString& message, double delaySec)
     const int pad = static_cast<int>(delaySec * audio_->playbackRate());
     wave.insert(wave.begin(), pad, 0.0f);
     transmitting_ = true;
-    say(tr("Adás: %1").arg(message), true);
-    setMetering(true);
+    say(tr("Adás: %1").arg(speech::plain(message)), true);
+    meters_ = RigMeters();
     txDeadlineMs_ = utcNowMs() + periodMs() + 2000;
     currentTxMessage_ = message;
     rig_->setPtt(true);
@@ -1600,7 +1614,7 @@ void MainWindow::stopTransmission(bool completed)
     txEndMs_ = utcNowMs();
     const bool wasTuning = tuning_;
     txDeadlineMs_ = 0;
-    setMetering(false);
+    meters_ = RigMeters();
     if (transmitting_)
         say(tr("Adás vége"), true);
     transmitting_ = false;
@@ -1636,7 +1650,7 @@ void MainWindow::toggleTune(bool on)
         transmitting_ = true;
         txDeadlineMs_ = utcNowMs() + 12000;
         say(tr("Hangolás: adásban"), true);
-        setMetering(true);
+        meters_ = RigMeters();
         // 10 s steady carrier at the TX audio frequency.
         const int n = 10 * audio_->playbackRate();
         std::vector<float> w(n);
@@ -1697,7 +1711,7 @@ void MainWindow::checkTxCollision()
     setStyleState(txSpin_, "state", "bad");
     txSpin_->setToolTip(tr("Valaki a TX frekvenciádon ad a te periódusodban:\n%1\nA „Szabad hely” gomb arrébb tesz.")
                             .arg(who.join("\n")));
-    status(tr("Foglalt a TX frekvencia (%1) – „Szabad hely” gomb").arg(who.first()), 8000);
+    status(tr("Foglalt a TX frekvencia (%1) – „Szabad hely” gomb").arg(speech::plain(who.first())), 8000);
 }
 
 void MainWindow::openTxLevelWizard()
@@ -1710,10 +1724,18 @@ void MainWindow::openTxLevelWizard()
     tuning_ = true;
     TxLevelWizard dlg(audio_, rig_, settings_.txFreq, settings_.txLevelDb, this);
     // The wizard keys the radio itself: that is announced too.
-    const auto ptt = connect(rig_, &RigControl::pttChanged, &dlg,
-                             [this](bool on) { say(on ? tr("Adás: adásban") : tr("Adás vége"), true); });
+    speech::Edge keyed;
+    const auto ptt = connect(rig_, &RigControl::pttChanged, &dlg, [this, &keyed](bool on) {
+        if (keyed.changed(on))
+            say(on ? tr("Adás: adásban") : tr("Adás vége"), true);
+    });
+    connect(&dlg, &TxLevelWizard::told, this, [this](const QString& text) { say(text); });
+    say(dlg.statusMessage());
     const bool ok = dlg.exec() == QDialog::Accepted;
     disconnect(ptt);
+    disconnect(&dlg, &TxLevelWizard::told, this, nullptr);
+    if (keyed.on)   // closing unkeys the rig, but its answer comes too late
+        say(tr("Adás vége"), true);
     transmitting_ = false;
     tuning_ = false;
     if (ok) {
@@ -2053,6 +2075,7 @@ void MainWindow::useProfile()
     settings_.save();
     applySettings(true);
     status(tr("Rádióprofil: %1").arg(settings_.profiles[settings_.activeProfile].name), 6000);
+    checkSpeechOutput();
 }
 
 void MainWindow::openSettings()

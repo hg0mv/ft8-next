@@ -79,12 +79,15 @@ private:
     void say(const QString& text, bool urgent = false);
     void status(const QString& text, int ms);
     speech::Repeats repeats_;
+    speech::AlertMemory alertsSaid_;
+    speech::Edge outputRisk_;
     // F8 / F9: said aloud, and left in a field a screen reader can read.
     void readOut(const QString& text);
     void readStatus();
     QString speechOutputWarning() const;   // empty: speech cannot go on the air
     void toggleScreenReaderMode();
-    void setMetering(bool on);
+    bool readerInUse() const;
+    void checkSpeechOutput();   // warn when the output becomes risky
     QLineEdit* statusRead_ = nullptr;
     QPointer<QWidget> focusBeforeStatus_;
     QTimer statusHide_;

@@ -52,8 +52,13 @@ struct PipeWireCallbacks {
             return 0;
         // The value is JSON: {"name":"alsa_output..."}; no key or value: cleared.
         const QString name = value ? QJsonDocument::fromJson(value).object().value("name").toString() : QString();
-        std::lock_guard<std::mutex> lock(self->d_->devMutex);
-        self->d_->defaultSink = name;
+        {
+            std::lock_guard<std::mutex> lock(self->d_->devMutex);
+            if (self->d_->defaultSink == name)
+                return 0;
+            self->d_->defaultSink = name;
+        }
+        QMetaObject::invokeMethod(self, "devicesChanged", Qt::QueuedConnection);
         return 0;
     }
 

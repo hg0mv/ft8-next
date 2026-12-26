@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "RigControl.h"
 
+#include <atomic>
+
 #include <cmath>
 
 #include <QRegularExpression>
@@ -114,10 +116,10 @@ public slots:
             lastErr = err;
         }
         if (rates.size() > 1)
-            emit status(false, tr("A rig nem válaszol egyik sebességen sem (%1). Ellenőrizd a portot, a kábelt és a "
+            fail(false, tr("A rig nem válaszol egyik sebességen sem (%1). Ellenőrizd a portot, a kábelt és a "
                                   "rádió CAT beállítását.").arg(lastErr));
         else
-            emit status(false, serial ? tr("A rig nem válaszol (%1). Ellenőrizd a sebességet (baud), a rádió CAT "
+            fail(false, serial ? tr("A rig nem válaszol (%1). Ellenőrizd a sebességet (baud), a rádió CAT "
                                            "menüjét (FT-857/897: 020 CAT/LIN/TUN = CAT) és a kábelt.").arg(lastErr)
                                       : tr("Rig megnyitása sikertelen: %1").arg(lastErr));
     }
@@ -206,20 +208,26 @@ public slots:
             return;
         const int rc = rig_set_freq(rig_, RIG_VFO_CURR, hz);
         if (rc != RIG_OK)
-            emit status(true, tr("Frekvencia beállítása sikertelen: %1").arg(rigError(rc)));
+            fail(true, tr("Frekvencia beállítása sikertelen: %1").arg(rigError(rc)));
         setDataMode();
         pollRig();
     }
 
     void setPtt(bool on)
     {
+        if (!on)
+            unkeyWaiting = false;
+        const auto pttError = [this, on](const QString& why) {
+            fail(true, on ? tr("PTT hiba: %1").arg(why)
+                          : tr("Figyelem: az adást nem sikerült leállítani, a rádió még adhat! %1").arg(why), true);
+        };
         if (settings_.pttMethod == "VOX") {   // the rig keys itself on the audio
             emit ptt(on);
             return;
         }
         if (pttLine_.isOpen()) {
             if (!pttLine_.set(pttBit_, on)) {
-                emit status(true, tr("PTT hiba: %1").arg(pttLine_.lastError()));
+                pttError(pttLine_.lastError());
                 if (on) {
                     emit ptt(false);
                     return;
@@ -234,7 +242,7 @@ public slots:
         }
         const int rc = rig_set_ptt(rig_, RIG_VFO_CURR, on ? RIG_PTT_ON : RIG_PTT_OFF);
         if (rc != RIG_OK) {
-            emit status(true, tr("PTT hiba: %1").arg(rigError(rc)));
+            pttError(rigError(rc));
             if (on) {
                 emit ptt(false);
                 return;
@@ -266,7 +274,7 @@ public slots:
             mode != RIG_MODE_USB) {
             dataFallback_ = true;
             rig_set_mode(rig_, RIG_VFO_CURR, RIG_MODE_USB, RIG_PASSBAND_NOCHANGE);
-            emit status(true, tr("A rádió adat (DIG) üzemmódja nem felső oldalsávos (%1), ezért USB-t használok. "
+            fail(true, tr("A rádió adat (DIG) üzemmódja nem felső oldalsávos (%1), ezért USB-t használok. "
                                  "FT-817/857/897: a menüben DIG MODE = USER-U, vagy a Beállításokban válaszd az USB-t.")
                                   .arg(QString::fromUtf8(rig_strrmode(mode))));
         }
@@ -289,11 +297,11 @@ private:
     {
         const QString path = settings_.pttPort.isEmpty() ? settings_.port : settings_.pttPort;
         if (!isSerialPortName(path)) {
-            emit status(rig_ != nullptr, tr("Soros PTT-hez válassz portot."));
+            fail(rig_ != nullptr, tr("Soros PTT-hez válassz portot."));
             return;
         }
         if (!pttLine_.open(path)) {
-            emit status(rig_ != nullptr, tr("A PTT port nem nyitható meg (%1): %2").arg(path, pttLine_.lastError()));
+            fail(rig_ != nullptr, tr("A PTT port nem nyitható meg (%1): %2").arg(path, pttLine_.lastError()));
             return;
         }
         const bool rts = settings_.pttMethod == "RTS";
@@ -320,19 +328,44 @@ signals:
     void frequency(double hz);
     void ptt(bool on);
     void meters(const RigMeters& m);
+    void problem(const QString& message, bool always);
+
+public:
+    std::atomic<bool> unkeyWaiting{false};   // PTT off is queued: stop reading meters
+
+public slots:
+    void readMetersOnce()
+    {
+        RigMeters m;
+        if (rig_ && settings_.model > 0) {
+            readLevel(RIG_LEVEL_ALC, m.alc);
+            readLevel(RIG_LEVEL_RFPOWER_METER_WATTS, m.watts);
+        }
+        emit meters(m);
+    }
+
+private:
+    void readLevel(setting_t level, double& out)
+    {
+        if (unkeyWaiting || !rig_has_get_level(rig_, level))
+            return;
+        value_t v{};
+        if (rig_get_level(rig_, RIG_VFO_CURR, level, &v) == RIG_OK)
+            out = v.f;
+    }
+
+    void fail(bool open, const QString& message, bool always = false)
+    {
+        emit status(open, message);
+        emit problem(message, always);
+    }
 
 private slots:
     void readMeters()
     {
         RigMeters m;
         if (rig_ && settings_.model > 0) {
-            auto read = [&](setting_t level, double& out) {
-                if (!rig_has_get_level(rig_, level))
-                    return;
-                value_t v{};
-                if (rig_get_level(rig_, RIG_VFO_CURR, level, &v) == RIG_OK)
-                    out = v.f;
-            };
+            auto read = [&](setting_t level, double& out) { readLevel(level, out); };
             read(RIG_LEVEL_ALC, m.alc);
             read(RIG_LEVEL_RFPOWER_METER, m.power);
             read(RIG_LEVEL_RFPOWER_METER_WATTS, m.watts);
@@ -368,13 +401,13 @@ private slots:
                     wrongMode_ = wrong;
                     const QString m = QString::fromUtf8(rig_strrmode(mode));
                     if (wrong)
-                        emit status(true, tr("A rádió %1 üzemmódban van – FT8-hoz USB / DATA-U kell!").arg(m));
+                        fail(true, tr("A rádió %1 üzemmódban van – FT8-hoz USB / DATA-U kell!").arg(m));
                     else
                         emit status(true, tr("Rig csatlakoztatva (%1)").arg(m));
                 }
             }
         } else if (++failures_ == 3) {
-            emit status(false, tr("A rig nem válaszol (%1). Ellenőrizd a portot és a sebességet (baud) a rádió "
+            fail(false, tr("A rig nem válaszol (%1). Ellenőrizd a portot és a sebességet (baud) a rádió "
                                   "CAT menüjében és a Beállításokban.").arg(rigError(rc)));
         }
     }
@@ -405,6 +438,8 @@ RigControl::RigControl(QObject* parent) : QObject(parent)
     connect(this, &RigControl::doSetPtt, worker_, &RigWorker::setPtt);
     connect(this, &RigControl::doSetMetering, worker_, &RigWorker::setMetering);
     connect(worker_, &RigWorker::meters, this, &RigControl::metersRead);
+    connect(this, &RigControl::doReadMeters, worker_, &RigWorker::readMetersOnce);
+    connect(worker_, &RigWorker::problem, this, &RigControl::problem);
     connect(worker_, &RigWorker::status, this, [this](bool open, const QString& msg) {
         open_ = open;
         emit statusChanged(open, msg);
@@ -429,7 +464,13 @@ RigControl::~RigControl()
 void RigControl::open(const RigSettings& s) { emit doOpen(s); }
 void RigControl::close() { emit doClose(); }
 void RigControl::setFrequency(double hz) { emit doSetFrequency(hz); }
-void RigControl::setPtt(bool on) { emit doSetPtt(on); }
+void RigControl::setPtt(bool on)
+{
+    if (!on)
+        worker_->unkeyWaiting = true;
+    emit doSetPtt(on);
+}
+void RigControl::readMetersOnce() { emit doReadMeters(); }
 void RigControl::setMetering(bool on) { emit doSetMetering(on); }
 
 static int collectModel(const rig_caps* caps, void* data)

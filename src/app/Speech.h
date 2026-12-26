@@ -9,6 +9,31 @@
 
 namespace speech {
 
+// A message without the angle brackets of hashed calls: they are not read aloud.
+QString plain(const QString& message);
+
+// Reports only that a state has changed.
+struct Edge {
+    bool on = false;
+    bool changed(bool now)
+    {
+        if (now == on)
+            return false;
+        on = now;
+        return true;
+    }
+};
+
+// A station that is a new DXCC calls CQ again and again: it is pointed out
+// once in a quarter of an hour. Rows addressed to us are never touched.
+class AlertMemory {
+public:
+    QVector<DecodeRow> filter(QVector<DecodeRow> rows, qint64 nowMs);
+
+private:
+    QHash<QString, qint64> at_;
+};
+
 // A decode row as one spoken line: who and what first, then the numbers.
 QString rowText(const DecodeRow& r);
 

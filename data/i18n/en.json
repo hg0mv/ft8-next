@@ -610,5 +610,7 @@
  "Állapot": "Status",
  "Figyelem: a rádió kimenete a rendszer alapértelmezett hangeszköze, ezért a képernyőolvasó beszéde adásba kerülhet. Legyen a hangszóró a rendszer alapértelmezett kimenete, a programban pedig válaszd ki a rádió hangkártyáját.": "Warning: the radio output is the system's default sound device, so screen reader speech may be transmitted. Make the speaker the system default and choose the radio's sound card in the program.",
  "Hangkimenet": "Audio output",
- "A rádió hangkártyája, ne a rendszer alapértelmezett kimenete.": "The radio's sound card, not the system default output."
+ "A rádió hangkártyája, ne a rendszer alapértelmezett kimenete.": "The radio's sound card, not the system default output.",
+ "Figyelem: az adást nem sikerült leállítani, a rádió még adhat! %1": "Warning: the transmission could not be stopped, the radio may still be transmitting! %1",
+ "TX hangszint": "TX audio level"
 }
