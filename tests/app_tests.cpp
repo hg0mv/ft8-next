@@ -87,6 +87,23 @@ static void testAnnouncing()
     CHECK(r.fresh("Hang: hiba", 61001));
 }
 
+static void testSpokenList()
+{
+    DecodeTableModel model;
+    auto r = row("HG0MV DL2XYZ JO31", -3, 1204);
+    model.append({r});
+    QsoFilterModel proxy;
+    proxy.setSourceModel(&model);
+    CHECK(proxy.columnCount() == DecodeTableModel::ColumnCount);
+    proxy.setSpoken(true);
+    CHECK(proxy.columnCount() == 1);
+    CHECK(proxy.data(proxy.index(0, 0)).toString() == speech::rowText(r));
+    CHECK(proxy.data(proxy.index(0, 0), Qt::BackgroundRole).isValid());
+    CHECK(proxy.mapToSource(proxy.index(0, 0)).row() == 0);
+    proxy.setSpoken(false);
+    CHECK(proxy.columnCount() == DecodeTableModel::ColumnCount);
+}
+
 int main(int argc, char** argv)
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -94,6 +111,7 @@ int main(int argc, char** argv)
     testRowText();
     testSlotAnnouncement();
     testAnnouncing();
+    testSpokenList();
     if (failures)
         std::fprintf(stderr, "%d failure(s)\n", failures);
     else

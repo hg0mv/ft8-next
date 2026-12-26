@@ -80,6 +80,7 @@ private:
     const bool headless_;
     void applySettings(bool reopenDevices);
     void applyTheme();
+    void setupColumns(QTableView* v);
     void tick();
     void updateWaterfall();
     bool webLine_ = false;

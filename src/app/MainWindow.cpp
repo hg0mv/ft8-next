@@ -485,25 +485,22 @@ void MainWindow::buildUi()
         v->setShowGrid(false);
         v->setWordWrap(false);
         v->horizontalHeader()->setStretchLastSection(false);
-        // Fixed number columns (sized in applyTheme from the font): ResizeToContents
-        // does not follow rows that a filter proxy lets through later, which left
-        // the QSO pane's columns squeezed to "1…".
-        v->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
-        v->horizontalHeader()->setSectionResizeMode(DecodeTableModel::Message, QHeaderView::Stretch);
-        v->horizontalHeader()->setSectionResizeMode(DecodeTableModel::Country, QHeaderView::Stretch);
+        v->setTabKeyNavigation(false);   // Tab leaves the list
         connect(v, &QTableView::doubleClicked, this, [this, qso](const QModelIndex& i) { rowActivated(i, qso); });
         connect(v, &QTableView::activated, this, [this, qso](const QModelIndex& i) { rowActivated(i, qso); });
         // Follow new decodes unless the user scrolled up.
-        connect(m, &QAbstractItemModel::rowsInserted, v, [v] {
+        connect(m, &QAbstractItemModel::rowsInserted, v, [this, v] {
             auto* sb = v->verticalScrollBar();
-            if (sb->value() >= sb->maximum() - 3)
+            // A screen reader user reading a row is not carried away from it.
+            if (sb->value() >= sb->maximum() - 3 && !(settings_.spokenList && v->hasFocus()))
                 QTimer::singleShot(0, v, [v] { v->scrollToBottom(); });
         });
         return v;
     };
     bandView_ = makeView(bandProxy_, false);
     qsoView_ = makeView(qsoProxy_, true);
-    qsoView_->setColumnHidden(DecodeTableModel::Country, true);   // the QSO panel shows the DX's country
+    bandView_->setAccessibleName(tr("Sávforgalom"));
+    qsoView_->setAccessibleName(tr("Vételi frekvencia és QSO"));
 
     filterEdit_ = new QLineEdit;
     filterEdit_->setPlaceholderText(tr("Szűrés hívójelre, lokátorra… (pl. CQ, HA, JN97)"));
@@ -752,24 +749,44 @@ void MainWindow::applyTheme()
     const QColor off(0x2a, 0x2d, 0x29);
     inMeter_->setColours(theme.ok, theme.accent, off);
     stepLeds_->setColours(theme.ok, theme.accent, off, theme.text, theme.muted);
+    bandProxy_->setSpoken(settings_.spokenList);
+    qsoProxy_->setSpoken(settings_.spokenList);
+    setupColumns(bandView_);
+    setupColumns(qsoView_);
+}
+
+void MainWindow::setupColumns(QTableView* v)
+{
     QFont f(faceplate::lcdFamily());
     f.setStyleHint(QFont::Monospace);
     f.setPointSize(settings_.decodeFontPt);
-    for (auto* v : {bandView_, qsoView_}) {
-        v->setFont(f);
-        v->verticalHeader()->setDefaultSectionSize(QFontMetrics(f).height() + 8);
-        const QFontMetrics fm(f);
-        const int pad = 2 * fm.horizontalAdvance(' ') + 4;
-        const QFontMetrics hm(v->horizontalHeader()->font());
-        auto width = [&](const QString& sample, int col) {
-            const QString head = v->model()->headerData(col, Qt::Horizontal).toString();
-            v->horizontalHeader()->resizeSection(col, std::max(fm.horizontalAdvance(sample), hm.horizontalAdvance(head)) + pad);
-        };
-        width("000000", DecodeTableModel::Time);
-        width("-24", DecodeTableModel::Snr);
-        width("-0.0", DecodeTableModel::Dt);
-        width("0000", DecodeTableModel::Freq);
+    v->setFont(f);
+    v->verticalHeader()->setDefaultSectionSize(QFontMetrics(f).height() + 8);
+    auto* header = v->horizontalHeader();
+    header->setVisible(!settings_.spokenList);
+    if (settings_.spokenList) {
+        header->setSectionResizeMode(0, QHeaderView::Stretch);
+        return;
     }
+    // Fixed number columns, sized from the font: ResizeToContents does not follow
+    // rows that a filter proxy lets through later, which left the QSO pane's
+    // columns squeezed to "1…".
+    header->setSectionResizeMode(QHeaderView::Fixed);
+    header->setSectionResizeMode(DecodeTableModel::Message, QHeaderView::Stretch);
+    header->setSectionResizeMode(DecodeTableModel::Country, QHeaderView::Stretch);
+    const QFontMetrics fm(f);
+    const int pad = 2 * fm.horizontalAdvance(' ') + 4;
+    const QFontMetrics hm(header->font());
+    auto width = [&](const QString& sample, int col) {
+        const QString head = v->model()->headerData(col, Qt::Horizontal).toString();
+        header->resizeSection(col, std::max(fm.horizontalAdvance(sample), hm.horizontalAdvance(head)) + pad);
+    };
+    width("000000", DecodeTableModel::Time);
+    width("-24", DecodeTableModel::Snr);
+    width("-0.0", DecodeTableModel::Dt);
+    width("0000", DecodeTableModel::Freq);
+    // the QSO panel shows the DX's country
+    v->setColumnHidden(DecodeTableModel::Country, v == qsoView_);
 }
 
 void MainWindow::applySettings(bool reopenDevices)
