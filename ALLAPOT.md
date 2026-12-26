@@ -19,6 +19,7 @@
 - Fox/Hound (Hound oldal), versenymódok Cabrillo-exporttal, rádiónkénti profilok, aarch64 csomagok
 - Ablak nélküli mód böngészős vezérléssel (`ft8next --headless`, PR #51)
 - Wavelog-feltöltés (2026-12-26-án valódi Wavelog-példánnyal kipróbálva)
+- Használati útmutató magyarul és angolul (PR #56)
 - A dekóder a `jt9` találatainak 88,1 %-át hozza (`docs/BENCHMARK.md`)
 
 ## Élőben még kipróbálandó (a felhasználókra marad, döntés 2026-12-26)
@@ -56,5 +57,6 @@ python3 tools/i18n_strings.py
 ## Hol keresd a részleteket
 
 - `README.md`: funkciók, fordítás
+- `docs/HASZNALATI_UTMUTATO.md`, `docs/USER_GUIDE.md`: használat
 - `docs/ARCHITECTURE.md`: felépítés, mérések
 - `docs/INSTALL.md`: telepítés, kiadás készítése
