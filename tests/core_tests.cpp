@@ -16,6 +16,7 @@
 #include "core/cty.hpp"
 #include "core/worked.hpp"
 #include "core/adif.hpp"
+#include "core/cabrillo.hpp"
 #include "core/qsl.hpp"
 #include "core/wav.hpp"
 #include "core/bandwatch.hpp"
@@ -25,8 +26,10 @@
 #include <set>
 #include <sstream>
 
+#include <clocale>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <random>
 #include <string>
 #include <vector>
@@ -558,6 +561,65 @@ static void testQsoEuVhf()
     CHECK(!validExchange(Contest::EuVhf, "JN97"));
     CHECK(!validExchange(Contest::EuVhf, ""));
     CHECK(contestId(Contest::EuVhf, 6) == "EU-VHF");
+}
+
+// Cabrillo export and dupes from the ADIF log.
+static void testCabrillo()
+{
+    auto qso = [](const char* id, const char* date, const char* call, const char* extra) {
+        const std::string text = std::string("<CALL:") + std::to_string(std::strlen(call)) + ">" + call +
+                                 " <QSO_DATE:8>" + date + " <TIME_ON:6>181530 <BAND:3>20m <FREQ:9>14.075500 " +
+                                 "<STATION_CALLSIGN:6>HA5XYZ <MY_GRIDSQUARE:6>JN97ab <CONTEST_ID:" +
+                                 std::to_string(std::strlen(id)) + ">" + id + " " + extra + "<EOR>";
+        return parseAdifLog(text).qsos.at(0);
+    };
+    AdifLog log;
+    log.qsos.push_back(qso("FT-ROUNDUP", "20261205", "G4ABC", "<RST_SENT:3>549 <RST_RCVD:3>579 <STX:2>13 <SRX_STRING:2>MA "));
+    log.qsos.push_back(qso("FT-ROUNDUP", "20261206", "K1ABC", "<RST_SENT:3>589 <RST_RCVD:3>529 <STX:2>14 <SRX:1>7 "));
+    log.qsos.push_back(qso("FT-ROUNDUP", "20261206", "W9XYZ", "<RST_SENT:3>-10 "));   // no exchange
+    log.qsos.push_back(qso("ARRL-FIELD-DAY", "20260627", "K1ABC", "<STX_STRING:5>1D DX <SRX_STRING:6>2B EMA "));
+    log.qsos.push_back(qso("FT-ROUNDUP", "20251207", "N0ABC", "<RST_SENT:3>549 <RST_RCVD:3>579 <STX:1>1 <SRX:1>2 "));
+
+    const auto events = contestEvents(log);
+    CHECK(events.size() == 3);
+    CHECK(events[0].id == "FT-ROUNDUP" && events[0].firstDate == "20251207" && events[0].qsos.size() == 1);
+    CHECK(events[2].firstDate == "20261205" && events[2].lastDate == "20261206" && events[2].qsos.size() == 3);
+
+    CHECK(cabrilloQsoLine(log.qsos[0], "") ==
+          "QSO: 14075 DG 2026-12-05 1815 HA5XYZ        549 0013      G4ABC         579 MA");
+    CHECK(cabrilloQsoLine(log.qsos[1], "").find("589 0014      K1ABC         529 0007") != std::string::npos);
+    CHECK(cabrilloQsoLine(log.qsos[2], "").empty());
+    CHECK(cabrilloQsoLine(log.qsos[3], "").find("1D DX         K1ABC         2B EMA") != std::string::npos);
+    const auto vhf = qso("EU-VHF", "20260620", "G4ABC",
+                         "<GRIDSQUARE:6>IO91NP <RST_SENT:2>54 <RST_RCVD:2>57 <STX:3>123 <SRX:2>71 ");
+    CHECK(cabrilloQsoLine(vhf, "").find("540123 JN97AB G4ABC         570071 IO91NP") != std::string::npos);
+    AdifQso two = qso("NA-VHF", "20260620", "K1ABC", "<GRIDSQUARE:4>FN42 ");
+    two.set("BAND", "2m");
+    CHECK(cabrilloQsoLine(two, "").find("QSO:   144 DG") == 0);
+    CHECK(cabrilloQsoLine(two, "").find("JN97          K1ABC         FN42") != std::string::npos);
+
+    // The application runs in the user's locale: a comma there must not cut off the kHz.
+    for (const char* name : {"hu_HU.UTF-8", "de_DE.UTF-8", "fr_FR.UTF-8"})
+        if (std::setlocale(LC_NUMERIC, name)) {
+            CHECK(cabrilloQsoLine(log.qsos[0], "").find("QSO: 14075 ") == 0);
+            std::setlocale(LC_NUMERIC, "C");
+            break;
+        }
+
+    CabrilloHeader h;
+    h.contest = cabrilloContestName("FT-ROUNDUP");
+    h.call = "HA5XYZ";
+    int skipped = 0;
+    const std::string file = writeCabrillo(h, log, events[2], &skipped);
+    CHECK(skipped == 1);
+    CHECK(file.rfind("START-OF-LOG: 3.0\nCONTEST: FT8-RU\nCALLSIGN: HA5XYZ\nCATEGORY-OPERATOR: SINGLE-OP\n", 0) == 0);
+    CHECK(file.find("END-OF-LOG:\n") != std::string::npos && file.find("W9XYZ") == std::string::npos &&
+          file.find("N0ABC") == std::string::npos);
+
+    const auto worked = contestWorked(log, "FT-ROUNDUP", "20261206");
+    CHECK(worked.count(dupeKey("g4abc", "20m")) && !worked.count(dupeKey("G4ABC", "40m")));
+    CHECK(!worked.count(dupeKey("N0ABC", "20m")));   // last year's
+    CHECK(contestWorked(log, "", "20261206").empty());
 }
 
 static void testQso()
@@ -1268,6 +1330,7 @@ int main()
     testQsoGridContest();
     testQsoExchangeContest();
     testQsoEuVhf();
+    testCabrillo();
     if (failures)
         std::fprintf(stderr, "%d failure(s)\n", failures);
     else

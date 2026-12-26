@@ -12,6 +12,7 @@
 #include "core/message.hpp"
 #include "core/qso.hpp"
 
+#include <set>
 #include <QDateTime>
 #include <QHash>
 #include <QMainWindow>
@@ -78,6 +79,8 @@ private:
     void applyContest();
     std::string ownExchange() const;   // from the settings, for the current contest
     void warnExchange();
+    void refreshDupes();
+    std::set<std::string> dupes_;   // "CALL|band" already worked in the running contest
     std::string appliedExchange_;
     void updateHoundAvailable();
     void setTxEnabled(bool on);

@@ -7,6 +7,8 @@
 
 QString DecodeTableModel::alertName(int a)
 {
+    if (a == kDupe)
+        return tr("duplikát");
     switch (static_cast<ft8::Alert>(a)) {
     case ft8::Alert::NewDxcc: return tr("új DXCC");
     case ft8::Alert::NewDxccBand: return tr("új sáv (DXCC)");
@@ -21,6 +23,8 @@ QString DecodeTableModel::alertName(int a)
 
 QColor DecodeTableModel::alertColour(int a)
 {
+    if (a == kDupe)
+        return QColor(0x80, 0x80, 0x80);
     switch (static_cast<ft8::Alert>(a)) {
     case ft8::Alert::NewDxcc: return QColor(0xff, 0xd1, 0x66);
     case ft8::Alert::NewDxccBand: return QColor(0xff, 0x96, 0x4d);

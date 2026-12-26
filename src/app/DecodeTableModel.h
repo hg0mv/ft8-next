@@ -60,6 +60,8 @@ public:
             }
         }
     }
+    // Instead of an ft8::Alert: already worked in the running contest.
+    static constexpr int kDupe = -1;
     static QString alertName(int alert);
     static QColor alertColour(int alert);
 

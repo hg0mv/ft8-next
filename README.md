@@ -30,6 +30,7 @@ it.
 * **Alerts:** new DXCC entities, grids and calls, overall or per band, based on your logs.
 * **Fox/Hound (Hound side):** work a classic (not SuperFox) DXpedition; calls above 1000 Hz, moves to the Fox's frequency for the report, logs on RR73.
 * **Contests with a grid exchange:** NA VHF, WW Digi and ARRL Digi: contest CQ, automatic sequence, `CONTEST_ID` in the log.
+* **Cabrillo export and dupes:** make the contest log to submit from the log window; stations already worked in the running contest are marked on that band.
 * **EU VHF:** report, serial number and six-character grid, callsigns sent as hashes (needs a 6-character locator in the settings).
 * **ARRL Field Day and FT Roundup:** your class and section, or state or serial number (counted automatically); the exchange goes into the ADIF log.
 * **LoTW users:** a ✓ marks stations that uploaded to LoTW in the last year (ARRL's list, fetched weekly; can be turned off).

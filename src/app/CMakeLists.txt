@@ -61,6 +61,7 @@ add_executable(ft8next
   BandWatchWindow.cpp BandWatchWindow.h
   LogModel.cpp LogModel.h
   LogWindow.cpp LogWindow.h
+  CabrilloDialog.cpp CabrilloDialog.h
   map.qrc
   ui.qrc
   cty.qrc

@@ -3,6 +3,7 @@
 
 #include "Faceplate.h"
 #include "LogModel.h"
+#include "CabrilloDialog.h"
 #include "Theme.h"
 
 #include <QCloseEvent>
@@ -192,6 +193,15 @@ LogWindow::LogWindow(const QString& path, const ft8::CtyDatabase* cty, QWidget* 
     saveBtn_->setToolTip(tr("Visszaírás az ADIF fájlba (Ctrl+S). Az első mentés előtt biztonsági másolat készül (.bak)."));
     editBtn_->setEnabled(false);
     deleteBtn_->setEnabled(false);
+    auto* cabrillo = new QPushButton(tr("Cabrillo-export…"));
+    cabrillo->setToolTip(tr("Versenynapló készítése a beküldéshez."));
+    connect(cabrillo, &QPushButton::clicked, this, [this] {
+        if (ft8::contestEvents(model_->log()).empty()) {
+            QMessageBox::information(this, tr("Cabrillo-export"), tr("A naplóban még nincs versenyben készült QSO."));
+            return;
+        }
+        CabrilloDialog(model_->log(), this).exec();
+    });
     connect(editBtn_, &QPushButton::clicked, this, &LogWindow::editSelected);
     connect(deleteBtn_, &QPushButton::clicked, this, &LogWindow::deleteSelected);
     connect(revertBtn_, &QPushButton::clicked, this, [this] {
@@ -202,6 +212,8 @@ LogWindow::LogWindow(const QString& path, const ft8::CtyDatabase* cty, QWidget* 
     auto* bottom = new QHBoxLayout;
     bottom->addWidget(status_);
     bottom->addStretch();
+    bottom->addWidget(cabrillo);
+    bottom->addSpacing(12);
     bottom->addWidget(editBtn_);
     bottom->addWidget(deleteBtn_);
     bottom->addSpacing(12);
