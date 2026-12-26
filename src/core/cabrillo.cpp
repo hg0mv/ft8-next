@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "cabrillo.hpp"
+#include "decimal.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
-#include <sstream>
 
 namespace ft8 {
 namespace {
@@ -56,11 +56,7 @@ std::string frequency(const AdifQso& q)
     const auto it = bands.find(lower(q.get("BAND")));
     if (it != bands.end() && !*it->second.second)
         return it->second.first;
-    // ADIF always has a decimal point; atof would follow the user's locale.
-    std::istringstream in(q.get("FREQ"));
-    in.imbue(std::locale::classic());
-    double mhz = 0;
-    in >> mhz;
+    const double mhz = parseDecimal(q.get("FREQ"));
     if (mhz > 0)
         return std::to_string(static_cast<long>(mhz * 1000.0 + 1e-6));
     return it != bands.end() ? it->second.first : "";

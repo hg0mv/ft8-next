@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "cty.hpp"
+#include "decimal.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -77,8 +78,8 @@ bool CtyDatabase::load(std::string_view text)
         e.cqZone = std::atoi(f[1].c_str());
         e.ituZone = std::atoi(f[2].c_str());
         e.continent = f[3];
-        e.lat = std::atof(f[4].c_str());
-        e.lon = -std::atof(f[5].c_str());   // cty.dat uses + for west
+        e.lat = parseDecimal(std::string(f[4]));
+        e.lon = -parseDecimal(std::string(f[5]));   // cty.dat uses + for west
         e.prefix = f[7];
         int idx = -1;
         if (dxcc) {

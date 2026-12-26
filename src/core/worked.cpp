@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "worked.hpp"
+#include "decimal.hpp"
 
 #include <cctype>
 #include <cstdlib>
@@ -163,7 +164,7 @@ int WorkedIndex::addAdif(std::string_view text, const CtyDatabase& cty)
         if (const auto b = r.find("BAND"); b != r.end())
             band = lower(b->second);
         else if (const auto f = r.find("FREQ"); f != r.end())
-            band = bandForMHz(std::atof(f->second.c_str()));
+            band = bandForMHz(parseDecimal(f->second));
         std::string grid;
         if (const auto g = r.find("GRIDSQUARE"); g != r.end())
             grid = g->second;
