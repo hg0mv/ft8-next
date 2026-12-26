@@ -20,6 +20,8 @@
 #include "BandWatchWindow.h"
 #include "LogWindow.h"
 #include "LotwUserList.h"
+#include "core/adif.hpp"
+#include "core/cabrillo.hpp"
 #include "core/freqplan.hpp"
 
 #include "SettingsDialog.h"
@@ -976,6 +978,8 @@ ft8::AlertOptions MainWindow::alertOptions() const
 int MainWindow::alertFor(const std::string& call, const std::string& grid) const
 {
     const std::string band = AdifLogger::bandFor(settings_.dialFreq).toStdString();
+    if (dupes_.count(ft8::dupeKey(call, band)))
+        return DecodeTableModel::kDupe;
     return static_cast<int>(worked_.classify(call, grid, band, cty_, alertOptions()));
 }
 
@@ -1294,6 +1298,19 @@ std::string MainWindow::ownExchange() const
     }
 }
 
+void MainWindow::refreshDupes()
+{
+    dupes_.clear();
+    const QDate today = QDateTime::currentDateTimeUtc().date();
+    const std::string id = ft8::contestId(seq_.contest(), today.month());
+    QFile f(logger_.path());
+    if (id.empty() || !f.open(QIODevice::ReadOnly))
+        return;
+    const QByteArray data = f.readAll();
+    dupes_ = ft8::contestWorked(ft8::parseAdifLog(std::string_view(data.constData(), static_cast<size_t>(data.size()))),
+                                id, today.toString("yyyyMMdd").toStdString());
+}
+
 void MainWindow::warnExchange()
 {
     statusBar()->showMessage(seq_.contest() == ft8::Contest::EuVhf
@@ -1319,6 +1336,7 @@ void MainWindow::applyContest()
     if (c != ft8::Contest::None)
         houndCheck_->setChecked(false);   // a DXpedition is not a contest
     updateHoundAvailable();
+    refreshDupes();
 }
 
 void MainWindow::updateHoundAvailable()
@@ -1601,6 +1619,8 @@ void MainWindow::logQso()
             settings_.save();
             seq_.setSerial(serial);
         }
+        if (!q.contestId.isEmpty())
+            dupes_.insert(ft8::dupeKey(q.call.toStdString(), AdifLogger::bandFor(q.freqHz).toStdString()));
         worked_.add(q.call.toStdString(), AdifLogger::bandFor(q.freqHz).toStdString(), q.grid.toStdString(), cty_);
         model_->updateAlerts([this](const DecodeRow& r) {
             const auto pm = ft8::parseMessage(r.text.toStdString());
@@ -1627,6 +1647,7 @@ void MainWindow::openLog()
         connect(logWin_, &LogWindow::logSaved, this, [this] {
             // Edits and deletions change what counts as worked before.
             rebuildWorked();
+            refreshDupes();
             model_->updateAlerts([this](const DecodeRow& r) {
                 const auto pm = ft8::parseMessage(r.text.toStdString());
                 if (r.transmitted || !pm.valid || pm.from.empty())
@@ -1772,7 +1793,10 @@ void MainWindow::refreshQsoPanel()
         info += tr("Adott riport: %1  ").arg(QString::fromStdString(ft8::QsoSequencer::formatReport(seq_.reportSent())));
     if (!seq_.reportReceived().empty())
         info += tr("Kapott: %1").arg(QString::fromStdString(seq_.reportReceived()));
-    if (!dx.isEmpty() && logger_.workedBefore(dx, AdifLogger::bandFor(settings_.dialFreq)))
+    if (!dx.isEmpty() && dupes_.count(ft8::dupeKey(dx.toStdString(),
+                                                   AdifLogger::bandFor(settings_.dialFreq).toStdString())))
+        info += tr("  · duplikát ebben a versenyben");
+    else if (!dx.isEmpty() && logger_.workedBefore(dx, AdifLogger::bandFor(settings_.dialFreq)))
         info += tr("  · már dolgoztunk ezen a sávon");
     dxInfo_->setText(info);
     const QString next = !pendingFreeText_.isEmpty() ? pendingFreeText_ : QString::fromStdString(seq_.currentMessage());
