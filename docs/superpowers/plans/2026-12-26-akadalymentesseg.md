@@ -141,7 +141,7 @@ CHECK(s.text.endsWith("és még 18"));
 - [ ] **Step 2:** Megvalósítás; `stepName` a `Status::step`-be.
 - [ ] **Step 3:** `MainWindow`: képernyőolvasó módban vagy bekapcsolt bemondással adás alatt `rig_->setMetering(true)`, a végén `false` (a varázsló működését nem zavarhatja); az utolsó `metersRead` értéket megőrzi.
 - [ ] **Step 4:** F8: Qt ≥ 6.8-on sürgős bemondás; mindig beírja egy csak olvasható, „Állapot” nevű mezőbe az állapotsoron. Régi Qt-n a fókuszt is odaviszi (az Orca a fókuszba került mező tartalmát olvassa), Esc az előző elemre viszi vissza, és közben is leállítja az adást.
-- [ ] **Step 5:** F9: `spokenList` váltása, mentés, bemondás „Képernyőolvasó mód bekapcsolva/kikapcsolva”. A „Billentyűparancsok” ablakba F8, F9.
+- [ ] **Step 5:** F9: `spokenList` váltása, mentés, bekapcsoláskor üdvözlés: „Szia! Bekapcsoltam a képernyőolvasó módot, segítek a program használatában. F8: állapot, F6: CQ hívás, Escape: adás leállítása, F9: kikapcsolás.” (régi Qt-n az F8 „Állapot” mezőjébe, fókusszal); kikapcsoláskor „Képernyőolvasó mód kikapcsolva”. A „Billentyűparancsok” ablakba F8, F9.
 - [ ] **Step 6:** `ctest`, `i18n_strings.py` rendben. Commit: `F8 reads the station state, F9 toggles screen reader mode`
 
 ### Task 6: Hangkimenet-figyelmeztetés és dokumentáció
