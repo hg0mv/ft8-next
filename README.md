@@ -43,6 +43,8 @@ it.
 
 How it is built (in Hungarian): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+**How to use it:** [user guide](docs/USER_GUIDE.md) · [magyar használati útmutató](docs/HASZNALATI_UTMUTATO.md)
+
 ## Installing
 
 Ready-made packages are attached to each [release](https://github.com/hg0mv/ft8-next/releases): `.deb` for Ubuntu and Debian, `.rpm` for Fedora, an AppImage for everything else, and an installer and a portable zip for Windows 10 and 11 (64-bit). See [docs/INSTALL.md](docs/INSTALL.md).
