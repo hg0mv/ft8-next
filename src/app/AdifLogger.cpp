@@ -68,6 +68,7 @@ bool AdifLogger::append(const QsoRecord& q, QString* adifRecord)
     rec += field("STATION_CALLSIGN", q.myCall);
     rec += field("MY_GRIDSQUARE", q.myGrid);
     rec += field("COMMENT", q.comment);
+    rec += field("CONTEST_ID", q.contestId);
     rec += "<EOR>";
     out << rec << "\n";
     if (adifRecord)

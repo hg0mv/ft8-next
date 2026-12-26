@@ -63,6 +63,11 @@ SettingsDialog::SettingsDialog(const AppSettings& s, AudioEngine* audio, RigCont
     retries_->setRange(1, 20);
     retries_->setValue(s.maxRetries);
     stf->addRow(tr("Ismétlések válasz nélkül:"), retries_);
+    contest_ = new QComboBox;
+    contest_->addItems({tr("Nincs verseny"), "NA VHF", "WW Digi", "ARRL Digi"});   // order of ft8::Contest
+    contest_->setCurrentIndex(s.contest);
+    contest_->setToolTip(tr("Versenyben a riport helyett a lokátor a csere, és a CQ is ennek megfelelő."));
+    stf->addRow(tr("Verseny:"), contest_);
     ap_ = new QCheckBox(tr("AP dekódolás (a priori)"));
     ap_->setChecked(s.apDecoding);
     stf->addRow(QString(), ap_);
@@ -653,6 +658,7 @@ AppSettings SettingsDialog::result() const
         g = g.left(2).toUpper() + g.mid(2, 2) + g.mid(4).toLower();
     r.myGrid = g;
     r.maxRetries = retries_->value();
+    r.contest = contest_->currentIndex();
     r.apDecoding = ap_->isChecked();
     r.audioIn = audioIn_->currentData().toString();
     r.audioOut = audioOut_->currentData().toString();

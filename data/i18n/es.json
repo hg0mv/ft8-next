@@ -488,5 +488,8 @@
  "Fox/Hound: egy DXpedíciót (Fox) hívsz. Kattints duplán a Fox üzenetére. SuperFox adást nem vesz.": "Fox/Hound: llamas a una DXpedición (Fox). Haz doble clic en el mensaje del Fox. No se reciben las transmisiones SuperFox.",
  "A Hound mód csak szabványos saját hívójellel használható.": "El modo Hound requiere un indicativo propio estándar.",
  "Ez nem a Fox: ő 1000 Hz alatt ad.": "Ese no es el Fox: transmite por debajo de 1000 Hz.",
- "Hound módban a szokásos FT8 frekvencián nem adunk: hangolj a Fox frekvenciájára.": "En modo Hound no se transmite en las frecuencias FT8 habituales: sintoniza la frecuencia del Fox."
+ "Hound módban a szokásos FT8 frekvencián nem adunk: hangolj a Fox frekvenciájára.": "En modo Hound no se transmite en las frecuencias FT8 habituales: sintoniza la frecuencia del Fox.",
+ "Nincs verseny": "Sin concurso",
+ "Versenyben a riport helyett a lokátor a csere, és a CQ is ennek megfelelő.": "En concurso se intercambia el locator en lugar del reporte, y el CQ cambia en consecuencia.",
+ "Verseny:": "Concurso:"
 }

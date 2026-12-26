@@ -75,6 +75,8 @@ private:
     void toggleTune(bool on);
     void openTxLevelWizard();
     void setHound(bool on);
+    void applyContest();
+    void updateHoundAvailable();
     void setTxEnabled(bool on);
     void rowActivated(const QModelIndex& index, bool qsoView);
     // FT8 (15 s periods) or FT4 (7.5 s periods).

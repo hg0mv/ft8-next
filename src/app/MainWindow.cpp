@@ -767,6 +767,7 @@ void MainWindow::applySettings(bool reopenDevices)
     timeSync_->setNtpServer(settings_.ntpServer, settings_.ntpCheck);
     seq_.setStation(settings_.myCall.toStdString(), settings_.myGrid.toStdString());
     seq_.setMaxRetries(settings_.maxRetries);
+    applyContest();
     auto opt = decoder_->options();
     opt.minFreq = static_cast<float>(settings_.decoderMinFreq);
     opt.maxFreq = static_cast<float>(settings_.decoderMaxFreq);
@@ -796,7 +797,10 @@ void MainWindow::applySettings(bool reopenDevices)
         }
         rig_->open(settings_.rig);
     }
-    setWindowTitle(settings_.myCall.isEmpty() ? "FT-8 Next" : QString("FT-8 Next – %1").arg(settings_.myCall));
+    QString title = settings_.myCall.isEmpty() ? QString("FT-8 Next") : QString("FT-8 Next – %1").arg(settings_.myCall);
+    if (settings_.contest > 0)   // easy to forget after the weekend
+        title += QString(" · %1").arg(QStringList{"", "NA VHF", "WW Digi", "ARRL Digi"}.value(settings_.contest));
+    setWindowTitle(title);
     refreshQsoPanel();
 }
 
@@ -892,7 +896,7 @@ void MainWindow::setMode(const QString& mode, bool retune)
     settings_.mode = m;
     currentMode_ = m;
     houndCheck_->setChecked(false);
-    houndCheck_->setEnabled(m == "FT8");
+    updateHoundAvailable();
     fillBandCombo();
     slotBar_->setRange(0, static_cast<int>(periodMs() / 100));
     waterfall_->setSignalWidth(isFt4() ? ft8::kFt4SignalWidthHz : ft8::kSignalWidthHz);
@@ -1275,6 +1279,27 @@ void MainWindow::pickDecode(const DecodeRow& row)
     refreshQsoPanel();
 }
 
+// A change of contest changes the exchange: any QSO in progress is dropped.
+void MainWindow::applyContest()
+{
+    const auto c = static_cast<ft8::Contest>(settings_.contest);
+    if (c != seq_.contest()) {
+        setTxEnabled(false);
+        if (transmitting_)
+            stopTransmission(false);
+        seq_.reset();
+        seq_.setContest(c);
+    }
+    if (c != ft8::Contest::None)
+        houndCheck_->setChecked(false);   // a DXpedition is not a contest
+    updateHoundAvailable();
+}
+
+void MainWindow::updateHoundAvailable()
+{
+    houndCheck_->setEnabled(currentMode_ != "FT4" && settings_.contest == 0);
+}
+
 void MainWindow::setHound(bool on)
 {
     if (on && !ft8::isStandardCallsign(settings_.myCall.toUpper().toStdString())) {
@@ -1499,6 +1524,7 @@ void MainWindow::logQso()
     q.off = QDateTime::currentDateTimeUtc();
     q.freqHz = settings_.dialFreq + settings_.txFreq;
     q.mode = settings_.mode;
+    q.contestId = QString::fromStdString(ft8::contestId(seq_.contest(), q.on.toUTC().date().month()));
     QString adif;
     if (logger_.append(q, &adif)) {
         worked_.add(q.call.toStdString(), AdifLogger::bandFor(q.freqHz).toStdString(), q.grid.toStdString(), cty_);

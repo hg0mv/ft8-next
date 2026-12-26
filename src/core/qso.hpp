@@ -24,6 +24,12 @@ ParsedMessage parseMessage(const std::string& text);
 // "KH1/KH7Z" -> "KH7Z": the part a Hound calls the Fox by.
 std::string baseCall(const std::string& call);
 
+// Contests whose exchange is the grid locator. The numbers are stored in the settings.
+enum class Contest { None = 0, NaVhf = 1, WwDigi = 2, ArrlDigi = 3 };
+
+// ADIF CONTEST_ID of a QSO made in the given month (1..12); empty without a contest.
+std::string contestId(Contest c, int month);
+
 class QsoSequencer {
 public:
     enum class Step {
@@ -48,6 +54,9 @@ public:
     // Hound side of the DXpedition (Fox/Hound) mode: we work one Fox.
     void setHound(bool on) { hound_ = on; }
     bool hound() const { return hound_; }
+
+    void setContest(Contest c) { contest_ = c; }
+    Contest contest() const { return contest_; }
 
     // Operator actions
     void callCq();
@@ -90,6 +99,7 @@ private:
     int maxRetries_ = 6;
     bool logged_ = false;
     bool hound_ = false;
+    Contest contest_ = Contest::None;
 };
 
 // Audio frequency of a Hound's next transmission. Calls go out in 1000-2900 Hz
