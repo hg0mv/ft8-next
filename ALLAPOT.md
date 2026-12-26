@@ -3,8 +3,8 @@
 ## Röviden
 
 - Natív FT8/FT4 program Linuxra és Windowsra (C++20, Qt6, Hamlib), GPLv3, `hg0mv/ft8-next`.
-- Verzió: 0.1.0, korai előkiadás. Éterben eddig Yaesu FT-891-gyel tesztelve.
-- Minden tervezett funkció kész (a Wavelog-feltöltés: PR #53); a v0.1.0 (2026-12-09) óta nincs kiadás.
+- Verzió: 1.0.0 (kiadás előkészítve, `docs/releases/1.0.0.md`). Éterben eddig Yaesu FT-891-gyel tesztelve.
+- Minden tervezett funkció kész (a Wavelog-feltöltés: PR #53).
 
 ## Ami kész
 
@@ -21,7 +21,7 @@
 - Wavelog-feltöltés (2026-12-26-án valódi Wavelog-példánnyal kipróbálva)
 - A dekóder a `jt9` találatainak 88,1 %-át hozza (`docs/BENCHMARK.md`)
 
-## Élőben még kipróbálandó
+## Élőben még kipróbálandó (a felhasználókra marad, döntés 2026-12-26)
 
 - Headless mód telefonról, rádióval (Windowson még egyszer sem futott)
 - Versenymódok éles versenyben; a Cabrillo `CONTEST` neveket a szabályzattal egyeztetni
@@ -37,8 +37,7 @@ Döntés (2026-12-25): előbb minden tervet megcsinálunk, és a következő kia
 
 ## Ami még hátravan
 
-- **1.0 kiadás.** A kiadás menete: `docs/INSTALL.md` vége (verzió emelése a `CMakeLists.txt`-ben, majd `v*` tag);
-  a `packaging/…metainfo.xml` kiadáslistája és leírása is frissítendő.
+- **1.0 kiadás:** beolvasztás után `v1.0.0` címke, majd a vázlat kiadás közzététele a GitHubon.
 - Kihagyva: Flatpak, AUR, több vevő/sáv (nincs hozzá hardver).
 - A headless mód elhalasztott apróságai: a rádió- és hanghiba nem látszik a weboldalon; a meg nem induló
   hívást nem jelzi; nincs címenkénti kapcsolatkorlát; újraindítás után újra be kell lépni, nincs kijelentkezés.
