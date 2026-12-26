@@ -77,6 +77,40 @@ Settings → Apps.
 * **LoTW upload:** install TQSL with `sudo apt install trustedqsl` (or
   `sudo dnf install trustedqsl` on Fedora).
 
+## Without a screen: control from a browser
+
+`ft8next --headless` runs without a window and serves a page for the phone or another
+computer. Set callsign, locator, sound devices and rig first in the normal program
+(the two share their settings).
+
+* The first start prints a password. Change it with `ft8next --set-web-password`
+  (reads it from standard input) or in Settings, Network.
+* Open `http://<address of the machine>:8073`. Another port: `--web-port N`.
+* Only local and Tailscale addresses are served. The connection is plain HTTP: on a
+  network you do not trust, use Tailscale, which encrypts it. Do not forward the port
+  from your router.
+* Transmitting stops within about 15 seconds when no browser page is watching
+  (phone locked, Wi-Fi gone).
+
+To start it with the machine, save as `~/.config/systemd/user/ft8next.service`
+(adjust the path for an AppImage):
+
+```ini
+[Unit]
+Description=FT-8 Next (headless)
+After=pipewire.service
+
+[Service]
+ExecStart=/usr/local/bin/ft8next --headless
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+then `systemctl --user enable --now ft8next` and, so that it runs without logging in,
+`loginctl enable-linger`.
+
 ## Removing (Linux)
 
 Use `sudo apt remove ft8next` or `sudo dnf remove ft8next`. For the AppImage,

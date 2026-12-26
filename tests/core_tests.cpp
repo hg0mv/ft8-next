@@ -17,6 +17,8 @@
 #include "core/worked.hpp"
 #include "core/adif.hpp"
 #include "core/cabrillo.hpp"
+#include "core/http.hpp"
+#include "core/spectrum.hpp"
 #include "core/qsl.hpp"
 #include "core/wav.hpp"
 #include "core/bandwatch.hpp"
@@ -645,6 +647,68 @@ static void testDecimalComma()
     CHECK(w.addAdif("<CALL:5>G4ABC <FREQ:5>3.573 <EOR>\n<CALL:5>K1ABC <FREQ:6>18.100 <EOR>\n", cty) == 2);
     CHECK(w.callWorked("G4ABC", "80m") && w.callWorked("K1ABC", "17m"));
     std::setlocale(LC_NUMERIC, "C");
+}
+
+// Web control: request parsing and who is let in.
+static void testHttp()
+{
+    HttpRequest r;
+    const std::string post = "POST /api/command?x=1 HTTP/1.1\r\nHost: pi:8073\r\nX-FT8Next: 1\r\n"
+                             "Content-Length: 4\r\n\r\n{\"}}";
+    CHECK(parseHttpRequest(post, r) == HttpParse::Ok);
+    CHECK(r.method == "POST" && r.path == "/api/command" && r.body == "{\"}}" && r.headers.at("x-ft8next") == "1");
+    for (size_t n : {0u, 10u, 40u, static_cast<unsigned>(post.size() - 1)})
+        CHECK(parseHttpRequest(post.substr(0, n), r) == HttpParse::Incomplete);
+    CHECK(parseHttpRequest("GET / HTTP/1.1\r\n\r\n", r) == HttpParse::Ok && r.body.empty());
+    CHECK(parseHttpRequest("garbage\r\n\r\n", r) == HttpParse::Bad);
+    CHECK(parseHttpRequest("GET x HTTP/1.1\r\n\r\n", r) == HttpParse::Bad);
+    CHECK(parseHttpRequest("GET / HTTP/1.1\r\nno colon\r\n\r\n", r) == HttpParse::Bad);
+    CHECK(parseHttpRequest("GET / HTTP/1.1\r\nX: " + std::string(9000, 'a'), r) == HttpParse::Bad);
+    CHECK(parseHttpRequest("POST / HTTP/1.1\r\nContent-Length: 5000\r\n\r\n", r) == HttpParse::Bad);
+    CHECK(parseHttpRequest("POST / HTTP/1.1\r\nContent-Length: -1\r\n\r\n", r) == HttpParse::Bad);
+    CHECK(parseHttpRequest("POST / HTTP/1.1\r\nContent-Length: 4x\r\n\r\nabcd", r) == HttpParse::Bad);
+    CHECK(parseHttpRequest("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n", r) == HttpParse::Bad);
+
+    for (const char* ip : {"127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.5", "169.254.9.9",
+                           "100.64.0.1", "100.127.255.1", "::1", "::ffff:192.168.1.5", "fe80::1%wlan0", "fd7a:115c::1"})
+        CHECK(isLocalAddress(ip));
+    for (const char* ip : {"8.8.8.8", "172.32.0.1", "100.128.0.1", "192.169.0.1", "::ffff:1.2.3.4", "2a01:4f8::1",
+                           "", "abc", "10.0.0", "10.0.0.1.5"})
+        CHECK(!isLocalAddress(ip));
+    for (const char* h : {"192.168.1.5:8073", "localhost", "localhost:8073", "[::1]:8073", "raspberrypi:8073",
+                          "pi.local", "pi.lan:8073", "pi.tail1234.ts.net:8073", "100.74.71.83:8073"})
+        CHECK(isLocalHostHeader(h));
+    for (const char* h : {"evil.example.com:8073", "192.168.1.5.example.com", "evil.ts.net.example.com", "", ":8073"})
+        CHECK(!isLocalHostHeader(h));
+}
+
+// The web page's waterfall: the level comes from the passband, not from the silent
+// rest of a sideband receiver's spectrum.
+static void testWebSpectrum()
+{
+    const double binHz = 12000.0 / 4096;
+    std::mt19937 rng(7);
+    std::uniform_real_distribution<float> noise(-3.0f, 3.0f);
+    std::vector<float> db(2048);
+    for (size_t b = 0; b < db.size(); ++b) {
+        const double hz = b * binHz;
+        db[b] = (hz > 300 && hz < 2800 ? -40.0f : -80.0f) + noise(rng);
+    }
+    db[static_cast<size_t>(1500 / binHz)] = -15.0f;
+    float floor = 0;
+    const auto line = webSpectrum(db, binHz, floor);
+    CHECK(line.size() == 600);
+    int sum = 0;
+    for (int i = 100; i < 500; ++i)   // 600..2600 Hz
+        sum += static_cast<unsigned char>(line[i]);
+    CHECK(sum / 400 < 80);
+    CHECK(static_cast<unsigned char>(line[(1500 - 100) / 5]) > 150);
+    CHECK(static_cast<unsigned char>(line[590]) == 0);   // beyond the filter
+    // The level follows slowly, so one odd line does not flash.
+    std::vector<float> loud(db.size(), -10.0f);
+    const float before = floor;
+    webSpectrum(loud, binHz, floor);
+    CHECK(floor > before && floor < before + 5);
 }
 
 static void testQso()
@@ -1357,6 +1421,8 @@ int main()
     testQsoEuVhf();
     testCabrillo();
     testDecimalComma();
+    testHttp();
+    testWebSpectrum();
     if (failures)
         std::fprintf(stderr, "%d failure(s)\n", failures);
     else

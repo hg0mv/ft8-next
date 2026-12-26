@@ -1,0 +1,286 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- FT-8 Next - web control of the headless program. Everything heard on the air
+     goes into the page with textContent only. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>FT-8 Next</title>
+<style>
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: #121413; color: #e8e6e1; font: 15px/1.35 system-ui, sans-serif; }
+button, select, input { font: inherit; color: inherit; background: #1c1f1e; border: 1px solid #363b39;
+    border-radius: 8px; padding: 10px 12px; }
+button { cursor: pointer; }
+.mono, .row { font-family: ui-monospace, "DejaVu Sans Mono", Consolas, monospace; }
+#login { max-width: 320px; margin: 18vh auto 0; padding: 0 16px; }
+#login input, #login button { width: 100%; margin-top: 10px; }
+#main { display: flex; flex-direction: column; height: 100vh; height: 100dvh; gap: 8px; padding: 8px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#call { font-weight: 600; }
+#freq { color: #ffb347; font-size: 22px; margin-right: auto; }
+header select, header button { padding: 6px 10px; }
+header button[aria-pressed=true] { border-color: #ffb347; color: #ffb347; }
+#onair { width: 14px; height: 14px; border-radius: 50%; background: #363b39; }
+#onair.on { background: #ff5a4d; box-shadow: 0 0 8px #ff5a4d; }
+#wf { width: 100%; height: 70px; flex: none; background: #000; border-radius: 10px; image-rendering: pixelated; }
+#rows { flex: 1; min-height: 90px; overflow-y: auto; background: #181b1a; border-radius: 10px; }
+.row { display: grid; grid-template-columns: 4.2em 2.4em 1fr; gap: 0 8px; width: 100%; text-align: left;
+    border: 0; border-bottom: 1px solid #232726; border-radius: 0; background: none; padding: 8px; font-size: 14px; }
+.row small { grid-column: 3; font-family: system-ui, sans-serif; color: #8d928f; }
+.row .time, .row .snr { color: #8d928f; }
+.row.cq { background: #18261d; }
+.row.toMe { background: #451e1a; }
+.row.tx { background: #3a2e14; }
+.row.news { color: #ffd07a; }
+.row.dupe { color: #808080; }
+#qso { background: #181b1a; border-radius: 10px; padding: 8px 10px; }
+#dx { font-size: 20px; font-weight: 600; margin-right: 8px; }
+#next { color: #ffb347; font-size: 17px; }
+#info, #step, #status, #recent { color: #a9aeab; font-size: 13px; }
+#actions { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 8px; }
+#actions button { padding: 16px 4px; font-weight: 600; }
+#cq { border-color: #ffb347; color: #ffb347; }
+#tx[aria-pressed=true] { background: #b8342a; border-color: #ff5a4d; color: #fff; }
+#halt { color: #ff8a8a; }
+#lost { background: #6b1f19; border-radius: 8px; padding: 8px; text-align: center; }
+#toast { position: fixed; left: 16px; right: 16px; top: 16px; background: #3a2e14; border: 1px solid #ffb347;
+    border-radius: 8px; padding: 10px; text-align: center; }
+#recent table { width: 100%; }
+#recent td { padding: 1px 4px; }
+@media (min-width: 900px) {
+    #main { display: grid; grid-template-columns: 1fr 380px; grid-template-rows: auto auto auto auto 1fr auto; }
+    header, #lost { grid-column: 1 / -1; }
+    #wf { grid-column: 1 / -1; grid-row: 3; height: 120px; }
+    #rows { grid-column: 1; grid-row: 4 / 7; }
+    #qso { grid-column: 2; grid-row: 4; }
+    #recent { grid-column: 2; grid-row: 5; overflow: auto; }
+    #actions { grid-column: 2; grid-row: 6; }
+}
+</style>
+
+<div id="login" hidden>
+    <h2>FT-8 Next</h2>
+    <form>
+        <label for="password" data-t="password"></label>
+        <input id="password" type="password" autocomplete="current-password" required>
+        <button data-t="login"></button>
+    </form>
+</div>
+
+<div id="main" hidden>
+    <header>
+        <span id="call"></span>
+        <span id="onair" role="status"></span>
+        <span id="freq" class="mono"></span>
+        <select id="band"></select>
+        <button id="ft8" type="button">FT8</button>
+        <button id="ft4" type="button">FT4</button>
+    </header>
+    <div id="lost" data-t="lost" hidden></div>
+    <canvas id="wf" width="600" height="80"></canvas>
+    <div id="rows"></div>
+    <div id="qso">
+        <div><span id="dx" class="mono"></span><span id="step"></span></div>
+        <div id="info"></div>
+        <div id="next" class="mono"></div>
+        <div id="status"></div>
+    </div>
+    <details id="recent"><summary data-t="recent"></summary><table class="mono"></table></details>
+    <div id="actions">
+        <button id="cq" type="button" data-t="cq"></button>
+        <button id="tx" type="button" aria-pressed="false"></button>
+        <button id="halt" type="button" data-t="halt"></button>
+    </div>
+</div>
+<div id="toast" role="alert" hidden></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let T = {}, events = null, retry = 0, toastTimer = 0;
+let generation = 0;           // only the newest start() may open the event stream
+let movedAt = 0, held = false;   // the list moved under the finger; a finger is on it
+const rowById = new Map();
+
+function post(path, body) {
+    return fetch(path, { method: "POST", headers: { "X-FT8Next": "1" }, body: JSON.stringify(body || {}) });
+}
+
+function toast(text) {
+    $("toast").textContent = text;
+    $("toast").hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => $("toast").hidden = true, 4000);
+}
+
+async function command(name, args) {
+    try {
+        const r = await post("/api/command", { name, args: args || {} });
+        if (r.status === 401) return showLogin();
+        if (!r.ok) toast((await r.json()).error || T.failed);
+    } catch (e) {
+        toast(T.lost);
+    }
+}
+
+function showLogin() {
+    ++generation;
+    if (events) events.close();
+    events = null;
+    $("main").hidden = true;
+    $("lost").hidden = true;
+    $("login").hidden = false;
+}
+
+function cell(className, text) {
+    const e = document.createElement(className === "note" ? "small" : "span");
+    e.className = className;
+    e.textContent = text;
+    return e;
+}
+
+// Rows are kept, not redrawn: a tap must not land on a list that just changed.
+function renderRows(rows) {
+    const list = $("rows");
+    const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+    const keep = new Set(rows.map(r => r.id));
+    const last = list.lastElementChild, lastTop = last && last.getBoundingClientRect().top;
+    for (const [id, e] of rowById)
+        if (!keep.has(id)) { e.remove(); rowById.delete(id); }
+    for (const r of rows) {
+        let e = rowById.get(r.id);
+        if (!e) {
+            e = document.createElement("button");
+            e.type = "button";
+            e.append(cell("time", r.time), cell("snr", r.tx ? "TX" : (r.snr > 0 ? "+" : "") + r.snr),
+                     cell("text", r.text), cell("note", ""));
+            if (!r.tx)
+                e.onclick = () => {
+                    if (performance.now() - movedAt < 500) return toast(T.moved);
+                    command("pick", { id: r.id, text: r.text });
+                };
+            rowById.set(r.id, e);
+            list.append(e);
+        }
+        e.className = "row" + (r.tx ? " tx" : r.toMe ? " toMe" : r.cq ? " cq" : "") +
+                      (r.dupe ? " dupe" : r.tag ? " news" : "");
+        e.lastChild.textContent = [r.country, r.tag].filter(Boolean).join(" · ");
+    }
+    if (atEnd && !held) list.scrollTop = list.scrollHeight;
+    // A tap right after this could hit a row that has just slid there.
+    if (last && (!last.isConnected || Math.abs(last.getBoundingClientRect().top - lastTop) > 1))
+        movedAt = performance.now();
+}
+
+function render(s) {
+    $("login").hidden = true;
+    $("main").hidden = false;
+    $("lost").hidden = true;
+    $("call").textContent = s.call;
+    const hz = Math.round(s.dialHz);
+    $("freq").textContent = Math.floor(hz / 1e6) + "." + String(Math.floor(hz / 1000) % 1000).padStart(3, "0") +
+                            "." + String(hz % 1000).padStart(3, "0");
+    const band = $("band");
+    if (band.options.length !== s.bands.length)
+        band.replaceChildren(...s.bands.map(b => new Option(b, b)));
+    if (document.activeElement !== band) band.value = s.band;
+    $("ft8").setAttribute("aria-pressed", s.mode === "FT8");
+    $("ft4").setAttribute("aria-pressed", s.mode === "FT4");
+    $("onair").className = s.transmitting ? "on" : "";
+    $("tx").setAttribute("aria-pressed", s.txEnabled);
+    $("tx").textContent = s.txEnabled ? T.txOn : T.txOff;
+    $("dx").textContent = s.dxCall;
+    $("step").textContent = s.step;
+    $("info").textContent = s.info;
+    $("next").textContent = s.nextMessage;
+    $("status").textContent = s.status;
+    renderRows(s.rows);
+    const table = $("recent").querySelector("table");
+    table.replaceChildren(...s.log.map(q => {
+        const tr = document.createElement("tr");
+        for (const v of [q.time.slice(0, 4), q.call, q.band, q.sent, q.rcvd]) {
+            const td = document.createElement("td");
+            td.textContent = v;
+            tr.append(td);
+        }
+        return tr;
+    }));
+}
+
+// Newest line on top: shift the picture down by one and draw the new one.
+function waterfall(base64) {
+    const bins = atob(base64), c = $("wf"), g = c.getContext("2d");
+    g.drawImage(c, 0, 1);
+    const line = g.createImageData(c.width, 1);
+    for (let i = 0; i < c.width; ++i) {
+        const v = bins.charCodeAt(i);
+        line.data.set([Math.min(255, v * 2), Math.max(0, v * 2 - 140), Math.max(0, 90 - Math.abs(v - 60) * 2), 255],
+                      i * 4);
+    }
+    g.putImageData(line, 0, 0);
+}
+
+function lost() {
+    if ($("main").hidden) return;
+    $("lost").hidden = false;
+    $("onair").className = "";
+}
+
+async function start() {
+    const mine = ++generation;
+    clearTimeout(retry);
+    if (events) events.close();
+    events = null;
+    try {
+        if (!T.login) {
+            T = await (await fetch("/api/strings")).json();
+            for (const e of document.querySelectorAll("[data-t]")) e.textContent = T[e.dataset.t];
+        }
+        const r = await fetch("/api/state");
+        if (mine !== generation) return;
+        if (r.status === 401) return showLogin();
+        const state = await r.json();
+        if (mine !== generation) return;
+        render(state);
+    } catch (e) {
+        if (mine !== generation) return;
+        lost();
+        retry = setTimeout(start, 3000);
+        return;
+    }
+    const stream = events = new EventSource("/api/events");
+    stream.addEventListener("state", e => render(JSON.parse(e.data)));
+    stream.addEventListener("wf", e => waterfall(JSON.parse(e.data)));
+    // The answer tells the program somebody is watching; without it, transmit stops.
+    stream.addEventListener("ping", () => { $("lost").hidden = true; post("/api/alive").catch(lost); });
+    stream.onerror = () => {
+        stream.close();
+        if (events !== stream) return;
+        lost();
+        events = null;
+        retry = setTimeout(start, 3000);
+    };
+    post("/api/alive").catch(lost);
+}
+
+$("login").querySelector("form").onsubmit = async e => {
+    e.preventDefault();
+    const r = await post("/api/login", { password: $("password").value });
+    if (!r.ok) return toast((await r.json()).error || T.failed);
+    $("password").value = "";
+    start();
+};
+$("cq").onclick = () => command("cq");
+$("halt").onclick = () => command("halt");
+$("tx").onclick = () => command("tx", { on: $("tx").getAttribute("aria-pressed") !== "true" });
+$("band").onchange = () => { command("band", { name: $("band").value }); $("band").blur(); };
+$("ft8").onclick = () => command("mode", { name: "FT8" });
+$("ft4").onclick = () => command("mode", { name: "FT4" });
+$("rows").addEventListener("pointerdown", () => held = true);
+for (const end of ["pointerup", "pointercancel"]) addEventListener(end, () => held = false);
+// Back from a locked screen: the old connection may be dead without knowing it.
+document.addEventListener("visibilitychange", () => { if (!document.hidden && $("login").hidden) start(); });
+start();
+</script>

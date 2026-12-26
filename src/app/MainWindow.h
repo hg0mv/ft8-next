@@ -15,6 +15,8 @@
 #include <set>
 #include <QDateTime>
 #include <QHash>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QMainWindow>
 #include <QTimer>
 
@@ -42,11 +44,26 @@ struct fftwf_plan_s;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
-    explicit MainWindow(QWidget* parent = nullptr);
+    // headless: never shown; what would be a message box goes to the terminal.
+    explicit MainWindow(bool headless = false, QWidget* parent = nullptr);
     ~MainWindow() override;
 
     // Decode a WAV file as if it were a received slot (testing / offline use).
     void decodeFile(const QString& path);
+    // Transmitter off and settings saved: the last thing before quitting.
+    void shutdown();
+    // Web control: what the page shows, and what it may do. webCommand returns
+    // why it did nothing, or an empty string.
+    QJsonObject webState() const;
+    QString webCommand(const QString& name, const QJsonObject& args);
+    bool txEnabled() const { return txEnabled_; }
+    bool transmitting() const { return transmitting_; }
+
+signals:
+    // Headless: the newest spectrum for the web page, 600 bytes over 100-3100 Hz.
+    void spectrumLine(const QByteArray& bins);
+
+public:
 
 protected:
     void closeEvent(QCloseEvent* e) override;
@@ -54,16 +71,22 @@ protected:
 
 private:
     void buildUi();
+    void notice(const QString& title, const QString& text);
+    const bool headless_;
     void applySettings(bool reopenDevices);
     void applyTheme();
     void tick();
     void updateWaterfall();
+    bool webLine_ = false;
+    float webFloor_ = 0;
     void startDecode(qint64 slotStartMs);
     void handleDecodes(qint64 slotStartMs, const std::vector<ft8::Decode>& decodes, bool live);
     void maybeStartTx(qint64 slotStartMs, double secInSlot);
     void startTransmission(const QString& message, double delaySec);
     void stopTransmission(bool completed);
     void logQso();
+    void refreshRecentLog();
+    QJsonArray recentLog_;   // the last QSOs, for the web page
     void refreshQsoPanel();
     void sendUdpStatus();
     void pickDecode(const DecodeRow& row);
@@ -194,6 +217,7 @@ private:
 
     QTimer timer_;
     QString currentMode_;          // mode the UI is set up for
+    qint64 txDeadlineMs_ = 0;      // a transmission still running then is cut off
     qint64 txEndMs_ = 0;           // when PTT was last released
     qint64 lastSlot_ = -1;
     qint64 decodedSlot_ = -1;

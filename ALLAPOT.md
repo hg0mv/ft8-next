@@ -56,7 +56,7 @@ Döntés (2026-12-25): előbb minden tervet megcsinálunk, és a következő kia
 - **Tesztelés további rádiókkal** (IC-7300, FT-710, …).
 - **P1 maradék:** Wavelog feltöltés,
   Flatpak és AUR kihagyva (döntés 2026-12-25).
-- **P2:** versenymódok, headless + böngészős kezelés.
+- **P2:** versenymódok (kész); headless + böngészős kezelés kész a `headless-web` ágon (`ft8next --headless`, `tests/web_smoke.py`), telefonról élőben még kipróbálandó.
   Több vevő/sáv kihagyva: nincs hozzá hardver (döntés 2026-12-25).
 
 ## Apróságok

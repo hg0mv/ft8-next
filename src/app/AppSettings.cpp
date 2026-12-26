@@ -139,6 +139,8 @@ void AppSettings::load()
     udpHost = s.value("udp/host", udpHost).toString();
     udpPort = s.value("udp/port", udpPort).toInt();
     maxRetries = s.value("qso/maxRetries", maxRetries).toInt();
+    webPort = std::clamp(s.value("web/port", 8073).toInt(), 1, 65535);
+    webPasswordHash = s.value("web/passwordHash").toString();
     contest = std::clamp(s.value("qso/contest", 0).toInt(), 0, 6);
     fdClass = s.value("qso/fdClass", fdClass).toString();
     fdSection = s.value("qso/fdSection", fdSection).toString();
@@ -189,9 +191,25 @@ void AppSettings::load()
     activeProfile = std::clamp(s.value("radio/profile", 0).toInt(), 0, static_cast<int>(profiles.size()) - 1);
 }
 
+void AppSettings::saveWeb() const
+{
+    QSettings s;
+    s.setValue("web/port", webPort);
+    s.setValue("web/passwordHash", webPasswordHash);
+}
+
 void AppSettings::save() const
 {
     QSettings s;
+    if (stateOnly) {
+        s.setValue("radio/dialFreq", dialFreq);
+        s.setValue("radio/mode", mode);
+        s.setValue("radio/rxFreq", rxFreq);
+        s.setValue("radio/txFreq", txFreq);
+        s.setValue("qso/ruSerial", ruSerial);
+        s.setValue("qso/vhfSerial", vhfSerial);
+        return;
+    }
     s.setValue("station/call", myCall);
     s.setValue("station/grid", myGrid);
     writeRadio(s, *this);

@@ -17,6 +17,7 @@ struct DecodeRow {
     bool toMe = false;
     bool fromDx = false;
     bool transmitted = false;   // our own TX line
+    quint64 id = 0;             // set by the model: names a row to the web control
     bool slotStart = false;     // first row of a new receive period
     int apType = 0;             // >0: a priori decode (see ft8::ApType)
     QString country;            // DXCC entity of the sending station
@@ -67,6 +68,7 @@ public:
 
 private:
     QVector<DecodeRow> rows_;
+    quint64 lastId_ = 0;
     static constexpr int kMaxRows = 5000;
 };
 

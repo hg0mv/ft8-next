@@ -20,6 +20,7 @@
 #include "BandWatchWindow.h"
 #include "LogWindow.h"
 #include "LotwUserList.h"
+#include "core/spectrum.hpp"
 #include "core/adif.hpp"
 #include "core/cabrillo.hpp"
 #include "core/freqplan.hpp"
@@ -118,9 +119,10 @@ QString stepName(ft8::QsoSequencer::Step s)
 
 } // namespace
 
-MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
+MainWindow::MainWindow(bool headless, QWidget* parent) : QMainWindow(parent), headless_(headless)
 {
     settings_.load();
+    settings_.stateOnly = headless_;
     decoder_ = std::make_unique<ft8::Decoder>();
     ft4Decoder_ = std::make_unique<ft8::Ft4Decoder>();
     audio_ = AudioEngine::create(this);
@@ -157,6 +159,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     statusBar()->addPermanentWidget(pskLabel_);
     applyTheme();
     applySettings(true);
+    refreshRecentLog();
 
     connect(audio_, &AudioEngine::devicesChanged, this, [this] {
         // A USB codec came back: reconnect the streams to the remembered devices.
@@ -220,7 +223,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     connect(&timer_, &QTimer::timeout, this, &MainWindow::tick);
     timer_.start();
 
-    if (!settings_.isComplete())
+    if (headless_)
+        connect(statusBar(), &QStatusBar::messageChanged, this, [](const QString& t) {
+            if (!t.isEmpty())
+                qInfo("%s", qPrintable(t));
+        });
+    else if (!settings_.isComplete())
         QTimer::singleShot(300, this, [this] {
             QMessageBox::information(this, tr("Üdvözlünk!"),
                                      tr("Első indítás: add meg a hívójeled és a lokátorod, válaszd ki a rádió "
@@ -1071,6 +1079,13 @@ void MainWindow::tick()
         lampTx_->setToolTip(transmitting_ ? tr("Adás: adásban") : tr("Adás: vétel"));
     }
 
+    // The end of playback releases the rig; if the sound system never reports it,
+    // the time does.
+    if (transmitting_ && txDeadlineMs_ && now > txDeadlineMs_) {
+        stopTransmission(false);
+        statusBar()->showMessage(tr("Az adás nem fejeződött be időben, leállítottam: ellenőrizd a hangeszközt."), 15000);
+    }
+
     if (slot != lastSlot_) {
         lastSlot_ = slot;
         waterfall_->addSlotMarker();
@@ -1110,6 +1125,10 @@ void MainWindow::updateWaterfall()
     for (int b = 0; b < kWfFft / 2; ++b)
         db[b] = 10.0f * std::log10(out[b][0] * out[b][0] + out[b][1] * out[b][1] + 1e-12f);
     waterfall_->addLine(db, double(ft8::kSampleRate) / kWfFft);
+    if (headless_ && (webLine_ = !webLine_)) {   // about three a second is enough on a phone
+        const std::string line = ft8::webSpectrum(db, double(ft8::kSampleRate) / kWfFft, webFloor_);
+        emit spectrumLine(QByteArray::fromStdString(line));
+    }
 }
 
 void MainWindow::startDecode(qint64 slotStartMs)
@@ -1427,6 +1446,7 @@ void MainWindow::startTransmission(const QString& message, double delaySec)
     const int pad = static_cast<int>(delaySec * audio_->playbackRate());
     wave.insert(wave.begin(), pad, 0.0f);
     transmitting_ = true;
+    txDeadlineMs_ = utcNowMs() + periodMs() + 2000;
     currentTxMessage_ = message;
     rig_->setPtt(true);
     audio_->play(std::move(wave), static_cast<float>(std::pow(10.0, settings_.txLevelDb / 20.0)));
@@ -1447,6 +1467,7 @@ void MainWindow::stopTransmission(bool completed)
     rig_->setPtt(false);
     txEndMs_ = utcNowMs();
     const bool wasTuning = tuning_;
+    txDeadlineMs_ = 0;
     transmitting_ = false;
     tuning_ = false;
     if (wasTuning) {
@@ -1478,6 +1499,7 @@ void MainWindow::toggleTune(bool on)
             stopTransmission(false);
         tuning_ = true;
         transmitting_ = true;
+        txDeadlineMs_ = utcNowMs() + 12000;
         // 10 s steady carrier at the TX audio frequency.
         const int n = 10 * audio_->playbackRate();
         std::vector<float> w(n);
@@ -1621,6 +1643,7 @@ void MainWindow::logQso()
         }
         if (!q.contestId.isEmpty())
             dupes_.insert(ft8::dupeKey(q.call.toStdString(), AdifLogger::bandFor(q.freqHz).toStdString()));
+        refreshRecentLog();
         worked_.add(q.call.toStdString(), AdifLogger::bandFor(q.freqHz).toStdString(), q.grid.toStdString(), cty_);
         model_->updateAlerts([this](const DecodeRow& r) {
             const auto pm = ft8::parseMessage(r.text.toStdString());
@@ -1636,7 +1659,7 @@ void MainWindow::logQso()
         udp_->sendLoggedAdif(adif);
         qsl_->submit(adif);
     } else {
-        QMessageBox::warning(this, tr("Naplózási hiba"), tr("Nem sikerült írni: %1").arg(logger_.path()));
+        notice(tr("Naplózási hiba"), tr("Nem sikerült írni: %1").arg(logger_.path()));
     }
 }
 
@@ -1904,6 +1927,8 @@ void MainWindow::openSettings()
     settings_ = dlg.result();
     if (settings_.ruSerial == serialAtOpen)   // a QSO may have been logged meanwhile
         settings_.ruSerial = old.ruSerial;
+    if (settings_.webPort != old.webPort || settings_.webPasswordHash != old.webPasswordHash)
+        settings_.saveWeb();
     if (settings_.vhfSerial == vhfSerialAtOpen)
         settings_.vhfSerial = old.vhfSerial;
     settings_.save();
@@ -2002,9 +2027,123 @@ void MainWindow::closeEvent(QCloseEvent* e)
         e->ignore();
         return;
     }
+    shutdown();
+    e->accept();
+}
+
+void MainWindow::shutdown()
+{
+    setTxEnabled(false);
     if (transmitting_)
         stopTransmission(false);
     settings_.save();
     psk_->flush();
-    e->accept();
+}
+
+void MainWindow::refreshRecentLog()
+{
+    recentLog_ = {};
+    QFile f(logger_.path());
+    if (!f.open(QIODevice::ReadOnly))
+        return;
+    const QByteArray data = f.readAll();
+    const auto log = ft8::parseAdifLog(std::string_view(data.constData(), static_cast<size_t>(data.size())));
+    for (size_t i = log.qsos.size(); i > 0 && recentLog_.size() < 10; --i) {
+        const auto& q = log.qsos[i - 1];
+        auto get = [&q](const char* name) { return QString::fromStdString(q.get(name)); };
+        recentLog_.append(QJsonObject{{"date", get("QSO_DATE")},
+                                      {"time", get("TIME_ON")},
+                                      {"call", get("CALL")},
+                                      {"band", get("BAND")},
+                                      {"sent", get("RST_SENT")},
+                                      {"rcvd", get("RST_RCVD")}});
+    }
+}
+
+QJsonObject MainWindow::webState() const
+{
+    QJsonArray rows, bands;
+    for (int i = std::max(0, model_->rowCount() - 100); i < model_->rowCount(); ++i) {
+        const DecodeRow& r = model_->row(i);
+        rows.append(QJsonObject{{"id", static_cast<qint64>(r.id)},
+                                {"time", r.slotUtc.toString("HHmmss")},
+                                {"snr", r.snr},
+                                {"freq", r.freq},
+                                {"text", r.text},
+                                {"country", r.country},
+                                {"tag", DecodeTableModel::alertName(r.alert)},
+                                {"dupe", r.alert == DecodeTableModel::kDupe},
+                                {"cq", r.isCq},
+                                {"toMe", r.toMe},
+                                {"tx", r.transmitted}});
+    }
+    for (int i = 0; i < bandCombo_->count(); ++i)
+        bands.append(bandCombo_->itemText(i));
+    const QString next = !pendingFreeText_.isEmpty() ? pendingFreeText_ : QString::fromStdString(seq_.currentMessage());
+    return {{"call", settings_.myCall},
+            {"mode", settings_.mode},
+            {"band", bandCombo_->currentIndex() >= 0 ? bandCombo_->currentText() : QString()},
+            {"bands", bands},
+            {"dialHz", settings_.dialFreq},
+            {"txEnabled", txEnabled_},
+            {"transmitting", transmitting_},
+            {"step", stepName(seq_.step())},
+            {"dxCall", QString::fromStdString(seq_.dxCall())},
+            {"nextMessage", next},
+            {"info", dxInfo_->text()},
+            {"status", statusBar()->currentMessage()},
+            {"rows", rows},
+            {"log", recentLog_}};
+}
+
+QString MainWindow::webCommand(const QString& name, const QJsonObject& args)
+{
+    if (name == "pick") {
+        const auto id = static_cast<quint64>(args.value("id").toDouble());
+        // The text must match too: the list may have moved under the finger.
+        for (int i = model_->rowCount() - 1; i >= 0; --i) {
+            const DecodeRow& r = model_->row(i);
+            if (r.id == id && r.text == args.value("text").toString() && !r.transmitted) {
+                pickDecode(DecodeRow(r));
+                return {};
+            }
+        }
+        return tr("A lista közben megváltozott: válaszd ki újra.");
+    }
+    if (name == "cq") {
+        cqBtn_->click();
+        return {};
+    }
+    if (name == "tx" && args.value("on").isBool()) {
+        setTxEnabled(args.value("on").toBool());
+        return {};
+    }
+    if (name == "halt") {
+        haltBtn_->click();
+        return {};
+    }
+    if (name == "band") {
+        const int i = bandCombo_->findText(args.value("name").toString());
+        if (i < 0)
+            return tr("Ismeretlen sáv.");
+        haltBtn_->click();   // never carry a transmission over to another band
+        setDialFrequency(bandCombo_->itemData(i).toDouble(), true);
+        return {};
+    }
+    if (name == "mode") {
+        const QString m = args.value("name").toString();
+        if (m != "FT8" && m != "FT4")
+            return tr("Ismeretlen mód.");
+        setMode(m, true);
+        return {};
+    }
+    return tr("Ismeretlen parancs.");
+}
+
+void MainWindow::notice(const QString& title, const QString& text)
+{
+    if (headless_)
+        qWarning("%s: %s", qPrintable(title), qPrintable(text));
+    else
+        QMessageBox::warning(this, title, text);
 }
