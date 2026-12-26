@@ -76,6 +76,8 @@ private:
     void openTxLevelWizard();
     void setHound(bool on);
     void applyContest();
+    std::string ownExchange() const;   // from the settings, for the current contest
+    std::string appliedExchange_;
     void updateHoundAvailable();
     void setTxEnabled(bool on);
     void rowActivated(const QModelIndex& index, bool qsoView);

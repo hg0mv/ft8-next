@@ -799,8 +799,11 @@ void MainWindow::applySettings(bool reopenDevices)
     }
     QString title = settings_.myCall.isEmpty() ? QString("FT-8 Next") : QString("FT-8 Next – %1").arg(settings_.myCall);
     if (settings_.contest > 0)   // easy to forget after the weekend
-        title += QString(" · %1").arg(QStringList{"", "NA VHF", "WW Digi", "ARRL Digi"}.value(settings_.contest));
+        title += QString(" · %1").arg(QStringList{"", "NA VHF", "WW Digi", "ARRL Digi", "Field Day", "FT Roundup"}
+                                          .value(settings_.contest));
     setWindowTitle(title);
+    if (!ft8::validExchange(seq_.contest(), ownExchange()))
+        statusBar()->showMessage(tr("A verseny saját adatai hiányoznak vagy hibásak (Beállítások, Állomás)."), 15000);
     refreshQsoPanel();
 }
 
@@ -1280,10 +1283,23 @@ void MainWindow::pickDecode(const DecodeRow& row)
 }
 
 // A change of contest changes the exchange: any QSO in progress is dropped.
+std::string MainWindow::ownExchange() const
+{
+    switch (static_cast<ft8::Contest>(settings_.contest)) {
+    case ft8::Contest::FieldDay: return (settings_.fdClass + " " + settings_.fdSection).toStdString();
+    case ft8::Contest::Roundup: return settings_.ruState.toStdString();
+    default: return {};
+    }
+}
+
 void MainWindow::applyContest()
 {
     const auto c = static_cast<ft8::Contest>(settings_.contest);
-    if (c != seq_.contest()) {
+    const bool changed = c != seq_.contest() || ownExchange() != appliedExchange_;
+    appliedExchange_ = ownExchange();
+    seq_.setExchange(appliedExchange_);
+    seq_.setSerial(settings_.ruSerial);
+    if (changed) {
         setTxEnabled(false);
         if (transmitting_)
             stopTransmission(false);
@@ -1344,6 +1360,11 @@ void MainWindow::maybeStartTx(qint64 slotStartMs, double sec)
         msg = QString::fromStdString(seq_.currentMessage());
     if (msg.isEmpty()) {
         setTxEnabled(false);
+        return;
+    }
+    if (pendingFreeText_.isEmpty() && !ft8::validExchange(seq_.contest(), ownExchange())) {
+        setTxEnabled(false);
+        statusBar()->showMessage(tr("A verseny saját adatai hiányoznak vagy hibásak (Beállítások, Állomás)."), 15000);
         return;
     }
     if (seq_.hound()) {
@@ -1525,8 +1546,42 @@ void MainWindow::logQso()
     q.freqHz = settings_.dialFreq + settings_.txFreq;
     q.mode = settings_.mode;
     q.contestId = QString::fromStdString(ft8::contestId(seq_.contest(), q.on.toUTC().date().month()));
+    // Field Day and the Roundup: the exchange is logged in its own fields. A station
+    // outside the contest sends a plain report, which stays as it is.
+    const QString got = QString::fromStdString(seq_.reportReceived());
+    bool usedSerial = false;
+    if (got.contains(' ')) {
+        const QString sent = QString::fromStdString(seq_.exchangeSent());
+        if (seq_.contest() == ft8::Contest::FieldDay) {
+            q.rstSent.clear();
+            q.rstRcvd.clear();
+            q.stxString = sent;
+            q.srxString = got;
+            q.fdClass = got.section(' ', 0, 0);
+            q.arrlSect = got.section(' ', 1);
+        } else {
+            auto split = [](const QString& exchange, QString& rst, QString& number, QString& text) {
+                rst = exchange.section(' ', 0, 0);
+                const QString rest = exchange.section(' ', 1);
+                bool isNumber = false;
+                const int n = rest.toInt(&isNumber);
+                if (isNumber)
+                    number = QString::number(n);
+                else
+                    text = rest;
+            };
+            split(sent, q.rstSent, q.stx, q.stxString);
+            split(got, q.rstRcvd, q.srx, q.srxString);
+            usedSerial = !q.stx.isEmpty();
+        }
+    }
     QString adif;
     if (logger_.append(q, &adif)) {
+        if (usedSerial) {
+            settings_.ruSerial = settings_.ruSerial % 7999 + 1;
+            settings_.save();
+            seq_.setSerial(settings_.ruSerial);
+        }
         worked_.add(q.call.toStdString(), AdifLogger::bandFor(q.freqHz).toStdString(), q.grid.toStdString(), cty_);
         model_->updateAlerts([this](const DecodeRow& r) {
             const auto pm = ft8::parseMessage(r.text.toStdString());
@@ -1691,7 +1746,10 @@ void MainWindow::refreshQsoPanel()
     }
     if (!seq_.dxGrid().empty())
         info += tr("Lokátor: %1  ").arg(QString::fromStdString(seq_.dxGrid()));
-    if (!dx.isEmpty())
+    const QString exchange = QString::fromStdString(seq_.exchangeSent());
+    if (!dx.isEmpty() && !exchange.isEmpty())
+        info += tr("Adott csere: %1  ").arg(exchange);
+    else if (!dx.isEmpty())
         info += tr("Adott riport: %1  ").arg(QString::fromStdString(ft8::QsoSequencer::formatReport(seq_.reportSent())));
     if (!seq_.reportReceived().empty())
         info += tr("Kapott: %1").arg(QString::fromStdString(seq_.reportReceived()));
@@ -1793,6 +1851,7 @@ void MainWindow::useProfile()
 void MainWindow::openSettings()
 {
     SettingsDialog dlg(settings_, audio_, rig_, this);
+    const int serialAtOpen = settings_.ruSerial;
     if (dlg.exec() != QDialog::Accepted) {
         if (dlg.rigTested())
             rig_->open(settings_.rig);   // back to the saved settings
@@ -1800,6 +1859,8 @@ void MainWindow::openSettings()
     }
     const AppSettings old = settings_;
     settings_ = dlg.result();
+    if (settings_.ruSerial == serialAtOpen)   // a QSO may have been logged meanwhile
+        settings_.ruSerial = old.ruSerial;
     settings_.save();
     const bool devices = old.audioIn != settings_.audioIn || old.audioOut != settings_.audioOut ||
                          old.rig != settings_.rig || dlg.rigTested();

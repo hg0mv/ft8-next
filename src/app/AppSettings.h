@@ -36,6 +36,9 @@ struct AppSettings {
     int udpPort = 2237;
     int maxRetries = 6;
     int contest = 0;   // ft8::Contest
+    QString fdClass = "1D", fdSection = "DX";   // ARRL Field Day exchange
+    QString ruState;                            // FT Roundup: state, empty = serial number
+    int ruSerial = 1;                           // next serial number to give
     bool apDecoding = true;     // a priori decoding of weak replies
     double decoderMinFreq = 100;
     double decoderMaxFreq = 3000;

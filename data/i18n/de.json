@@ -490,6 +490,15 @@
  "Ez nem a Fox: ő 1000 Hz alatt ad.": "Das ist nicht der Fox: Er sendet unter 1000 Hz.",
  "Hound módban a szokásos FT8 frekvencián nem adunk: hangolj a Fox frekvenciájára.": "Im Hound-Modus wird auf den üblichen FT8-Frequenzen nicht gesendet: Stimme auf die Frequenz des Fox ab.",
  "Nincs verseny": "Kein Contest",
- "Versenyben a riport helyett a lokátor a csere, és a CQ is ennek megfelelő.": "Im Contest wird statt eines Rapports der Locator ausgetauscht, und das CQ passt dazu.",
- "Verseny:": "Contest:"
+ "Verseny:": "Contest:",
+  "Versenyben a csere és a CQ is a kiválasztott versenynek megfelelő.": "Im Contest richten sich Austausch und CQ nach dem gewählten Contest.",
+  "Az adók száma és az osztály betűje, például 1D.": "Anzahl der Sender und Klassenbuchstabe, zum Beispiel 1D.",
+  "Field Day osztály:": "Field-Day-Klasse:",
+  "ARRL/RAC szekció; az USA-n és Kanadán kívül DX.": "ARRL/RAC-Sektion; außerhalb der USA und Kanadas DX.",
+  "Field Day szekció:": "Field-Day-Sektion:",
+  "USA állam vagy kanadai tartomány. Máshonnan hagyd üresen: akkor sorszámot küld.": "US-Bundesstaat oder kanadische Provinz. Sonst leer lassen: dann wird eine laufende Nummer gesendet.",
+  "Állam vagy tartomány:": "Bundesstaat oder Provinz:",
+  "Következő sorszám:": "Nächste laufende Nummer:",
+  "A verseny saját adatai hiányoznak vagy hibásak (Beállítások, Állomás).": "Die eigenen Contest-Angaben fehlen oder sind falsch (Einstellungen, Station).",
+  "Adott csere: %1  ": "Gesendeter Austausch: %1  "
 }

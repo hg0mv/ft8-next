@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "SettingsDialog.h"
+#include "core/qso.hpp"
 #include "QslUploader.h"
 #include "Translator.h"
 #include "audio/AudioEngine.h"
@@ -64,10 +65,41 @@ SettingsDialog::SettingsDialog(const AppSettings& s, AudioEngine* audio, RigCont
     retries_->setValue(s.maxRetries);
     stf->addRow(tr("Ismétlések válasz nélkül:"), retries_);
     contest_ = new QComboBox;
-    contest_->addItems({tr("Nincs verseny"), "NA VHF", "WW Digi", "ARRL Digi"});   // order of ft8::Contest
+    contest_->addItems({tr("Nincs verseny"), "NA VHF", "WW Digi", "ARRL Digi", "ARRL Field Day",
+                        "FT Roundup"});   // order of ft8::Contest
     contest_->setCurrentIndex(s.contest);
-    contest_->setToolTip(tr("Versenyben a riport helyett a lokátor a csere, és a CQ is ennek megfelelő."));
+    contest_->setToolTip(tr("Versenyben a csere és a CQ is a kiválasztott versenynek megfelelő."));
     stf->addRow(tr("Verseny:"), contest_);
+    fdClass_ = new QLineEdit(s.fdClass);
+    fdClass_->setValidator(new QRegularExpressionValidator(QRegularExpression("[0-9]{1,2}[A-Fa-f]"), fdClass_));
+    fdClass_->setToolTip(tr("Az adók száma és az osztály betűje, például 1D."));
+    stf->addRow(tr("Field Day osztály:"), fdClass_);
+    fdSection_ = new QLineEdit(s.fdSection);
+    fdSection_->setMaxLength(3);
+    fdSection_->setToolTip(tr("ARRL/RAC szekció; az USA-n és Kanadán kívül DX."));
+    stf->addRow(tr("Field Day szekció:"), fdSection_);
+    ruState_ = new QLineEdit(s.ruState);
+    ruState_->setMaxLength(3);
+    ruState_->setToolTip(tr("USA állam vagy kanadai tartomány. Máshonnan hagyd üresen: akkor sorszámot küld."));
+    stf->addRow(tr("Állam vagy tartomány:"), ruState_);
+    ruSerial_ = new QSpinBox;
+    ruSerial_->setRange(1, 7999);
+    ruSerial_->setValue(s.ruSerial);
+    stf->addRow(tr("Következő sorszám:"), ruSerial_);
+    // Only the fields of the chosen contest are shown.
+    auto showExchange = [this, stf](int i) {
+        const auto contest = static_cast<ft8::Contest>(i);
+        const std::pair<QWidget*, ft8::Contest> rows[] = {{fdClass_, ft8::Contest::FieldDay},
+                                                          {fdSection_, ft8::Contest::FieldDay},
+                                                          {ruState_, ft8::Contest::Roundup},
+                                                          {ruSerial_, ft8::Contest::Roundup}};
+        for (const auto& [w, c] : rows) {
+            w->setVisible(contest == c);
+            stf->labelForField(w)->setVisible(contest == c);
+        }
+    };
+    showExchange(s.contest);
+    connect(contest_, &QComboBox::currentIndexChanged, this, showExchange);
     ap_ = new QCheckBox(tr("AP dekódolás (a priori)"));
     ap_->setChecked(s.apDecoding);
     stf->addRow(QString(), ap_);
@@ -659,6 +691,10 @@ AppSettings SettingsDialog::result() const
     r.myGrid = g;
     r.maxRetries = retries_->value();
     r.contest = contest_->currentIndex();
+    r.fdClass = fdClass_->text().trimmed().toUpper();
+    r.fdSection = fdSection_->text().trimmed().toUpper();
+    r.ruState = ruState_->text().trimmed().toUpper();
+    r.ruSerial = ruSerial_->value();
     r.apDecoding = ap_->isChecked();
     r.audioIn = audioIn_->currentData().toString();
     r.audioOut = audioOut_->currentData().toString();
