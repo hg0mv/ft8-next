@@ -30,6 +30,7 @@ it.
 * **Alerts:** new DXCC entities, grids and calls, overall or per band, based on your logs.
 * **Fox/Hound (Hound side):** work a classic (not SuperFox) DXpedition; calls above 1000 Hz, moves to the Fox's frequency for the report, logs on RR73.
 * **Contests with a grid exchange:** NA VHF, WW Digi and ARRL Digi: contest CQ, automatic sequence, `CONTEST_ID` in the log.
+* **ARRL Field Day and FT Roundup:** your class and section, or state or serial number (counted automatically); the exchange goes into the ADIF log.
 * **LoTW users:** a ✓ marks stations that uploaded to LoTW in the last year (ARRL's list, fetched weekly; can be turned off).
 * **Logging and spotting:** ADIF log with a built-in log window (search, filter by band, mode and date, edit or delete QSOs, every ADIF field kept), WSJT-X compatible UDP (GridTracker2, logging programs), PSK Reporter, and LoTW (via TQSL) and QRZ.com upload.
 * **Clock sync check**: its own NTP measurement plus timedatectl / chrony on Linux, and the mean and median DT of

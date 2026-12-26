@@ -453,6 +453,72 @@ static void testQsoGridContest()
     CHECK(contestId(Contest::None, 6).empty());
 }
 
+// ARRL Field Day and FT Roundup: each side sends its own exchange.
+static void testQsoExchangeContest()
+{
+    QsoSequencer run, sp;
+    run.setStation("K1ABC", "FN42");
+    run.setContest(Contest::FieldDay);
+    run.setExchange("2B EMA");
+    sp.setStation("W9XYZ", "EN37");
+    sp.setContest(Contest::FieldDay);
+    sp.setExchange("6a wi");
+    run.callCq();
+    CHECK(run.currentMessage() == "CQ FD K1ABC FN42");
+    CHECK(sp.pick(run.currentMessage(), -7).changed);
+    CHECK(sp.currentMessage() == "K1ABC W9XYZ 6A WI" && sp.dxGrid() == "FN42");
+    CHECK(!run.onReceived(sp.currentMessage(), -12).logQso);
+    CHECK(run.currentMessage() == "W9XYZ K1ABC R 2B EMA" && run.reportReceived() == "6A WI");
+    CHECK(sp.onReceived(run.currentMessage(), -7).logQso);
+    CHECK(sp.currentMessage() == "K1ABC W9XYZ RR73" && sp.reportReceived() == "2B EMA");
+    CHECK(run.onReceived(sp.currentMessage(), -12).logQso);
+    CHECK(run.exchangeSent() == "2B EMA" && sp.exchangeSent() == "6A WI");
+    // A grid in answer to our CQ: we give the exchange first.
+    run.callCq();
+    run.onReceived("K1ABC G4ABC IO91", -3);
+    CHECK(run.currentMessage() == "G4ABC K1ABC 2B EMA");
+
+    // FT Roundup: RST from how we hear them, then the state or our serial number.
+    run.setContest(Contest::Roundup);
+    run.setExchange("MA");
+    sp.setContest(Contest::Roundup);
+    sp.setExchange("");
+    sp.setSerial(13);
+    run.callCq();
+    sp.reset();
+    CHECK(run.currentMessage() == "CQ RU K1ABC FN42");
+    sp.pick(run.currentMessage(), -20);
+    CHECK(sp.currentMessage() == "K1ABC W9XYZ 529 0013");
+    sp.setSerial(14);   // the number of a QSO stays, even once it is logged
+    CHECK(sp.currentMessage() == "K1ABC W9XYZ 529 0013");
+    run.onReceived(sp.currentMessage(), 12);
+    CHECK(run.currentMessage() == "W9XYZ K1ABC R 589 MA" && run.reportReceived() == "529 0013");
+    CHECK(sp.onReceived(run.currentMessage(), -7).logQso);
+    CHECK(sp.reportReceived() == "589 MA" && sp.currentMessage() == "K1ABC W9XYZ RR73");
+    CHECK(run.onReceived(sp.currentMessage(), 12).logQso);
+    sp.pick("CQ RU K1ABC FN42", 30);
+    CHECK(sp.currentMessage() == "K1ABC W9XYZ 599 0014");
+    // A station outside the contest sends a dB report: answer it with one.
+    run.callCq();
+    run.onReceived("K1ABC G4ABC -10", -12);
+    CHECK(run.currentMessage() == "G4ABC K1ABC R-12");
+    // Every message can be sent as it is.
+    for (const char* m : {"CQ FD K1ABC FN42", "CQ RU K1ABC FN42", "K1ABC W9XYZ 6A WI", "K1ABC W9XYZ 529 0013"})
+        CHECK(unpackMessage(*packMessage(m)).text == m);
+
+    CHECK(validExchange(Contest::FieldDay, "1D DX"));
+    CHECK(validExchange(Contest::FieldDay, "32f ema"));
+    CHECK(!validExchange(Contest::FieldDay, ""));
+    CHECK(!validExchange(Contest::FieldDay, "1G DX"));
+    CHECK(!validExchange(Contest::FieldDay, "1D XX"));
+    CHECK(validExchange(Contest::Roundup, ""));
+    CHECK(validExchange(Contest::Roundup, "DX"));
+    CHECK(validExchange(Contest::Roundup, "ma"));
+    CHECK(!validExchange(Contest::Roundup, "XYZ"));
+    CHECK(contestId(Contest::FieldDay, 6) == "ARRL-FIELD-DAY");
+    CHECK(contestId(Contest::Roundup, 12) == "FT-ROUNDUP");
+}
+
 static void testQso()
 {
     using S = QsoSequencer::Step;
@@ -1159,6 +1225,7 @@ int main()
     testHound();
     testContestMessages();
     testQsoGridContest();
+    testQsoExchangeContest();
     if (failures)
         std::fprintf(stderr, "%d failure(s)\n", failures);
     else

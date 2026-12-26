@@ -6,6 +6,8 @@
 
 struct QsoRecord {
     QString call, grid, rstSent, rstRcvd, myCall, myGrid, comment, contestId;
+    // Contest exchange: as sent and received, serial numbers, Field Day class and section.
+    QString stx, stxString, srx, srxString, fdClass, arrlSect;
     QString mode = "FT8";   // "FT8" or "FT4"
     QDateTime on, off;
     double freqHz = 0;   // dial + audio TX frequency

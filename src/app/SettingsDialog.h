@@ -48,6 +48,10 @@ private:
     QLineEdit *call_, *grid_, *udpHost_;
     QComboBox *audioIn_, *audioOut_, *rigModel_, *port_, *ptt_, *pttPort_, *baud_;
     QComboBox* contest_ = nullptr;
+    QLineEdit* fdClass_ = nullptr;
+    QLineEdit* fdSection_ = nullptr;
+    QLineEdit* ruState_ = nullptr;
+    QSpinBox* ruSerial_ = nullptr;
     QSpinBox *fontPt_, *udpPort_, *retries_, *fMin_, *fMax_;
     QCheckBox *udpOn_, *ap_, *pskOn_;
     QComboBox* language_ = nullptr;

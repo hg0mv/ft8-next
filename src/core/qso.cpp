@@ -33,6 +33,19 @@ bool isReport(const std::string& s)
            std::isdigit(static_cast<unsigned char>(s[2]));
 }
 
+// The other station's Field Day ("6A WI") or FT Roundup ("579 WI") exchange,
+// without the leading "R ".
+bool isExchange(Contest c, const std::string& s)
+{
+    const auto t = tokens(s);
+    if (t.size() != 2)
+        return false;
+    const std::string& a = t[0];
+    if (c == Contest::FieldDay)
+        return a.size() >= 2 && std::isdigit(static_cast<unsigned char>(a.front())) && a.back() >= 'A' && a.back() <= 'F';
+    return c == Contest::Roundup && a.size() == 3 && a.front() == '5' && a.back() == '9';
+}
+
 } // namespace
 
 std::string contestId(Contest c, int month)
@@ -43,9 +56,28 @@ std::string contestId(Contest c, int month)
     case Contest::NaVhf:
         return month == 1 ? "ARRL-VHF-JAN" : month == 6 ? "ARRL-VHF-JUN" : month == 7 ? "CQ-VHF"
              : month == 9 ? "ARRL-VHF-SEP" : "NA-VHF";
+    case Contest::FieldDay: return "ARRL-FIELD-DAY";
+    case Contest::Roundup: return "FT-ROUNDUP";   // not in ADIF's list
     case Contest::None: break;
     }
     return {};
+}
+
+bool validExchange(Contest c, const std::string& exchange)
+{
+    const std::string x = normaliseMessage(exchange);
+    // The message packer holds the section and state tables.
+    if (c == Contest::FieldDay) {
+        const auto p = packMessage("K1ABC W9XYZ " + x);
+        return p && unpackMessage(*p).type == MessageType::FieldDay;
+    }
+    if (c == Contest::Roundup) {
+        if (x.empty() || x == "DX" || x == "#")
+            return true;
+        const auto p = packMessage("K1ABC W9XYZ 579 " + x);
+        return p && unpackMessage(*p).type == MessageType::Roundup;
+    }
+    return true;
 }
 
 std::string baseCall(const std::string& call)
@@ -115,6 +147,21 @@ void QsoSequencer::setStation(const std::string& myCall, const std::string& myGr
     myGrid_ = normaliseMessage(myGrid).substr(0, 4);
 }
 
+void QsoSequencer::setExchange(const std::string& exchange) { exchange_ = normaliseMessage(exchange); }
+
+std::string QsoSequencer::exchangeSent() const
+{
+    if (contest_ == Contest::FieldDay)
+        return exchange_;
+    if (contest_ != Contest::Roundup)
+        return {};
+    const int strength = std::clamp((reportSent_ + 36) / 6, 2, 9);   // as WSJT-X does
+    char rst[16], serial[16];
+    std::snprintf(rst, sizeof rst, "5%d9 ", strength);
+    std::snprintf(serial, sizeof serial, "%04d", qsoSerial_);
+    return rst + (serialExchange() ? std::string(serial) : exchange_);
+}
+
 bool QsoSequencer::isMe(const std::string& call) const
 {
     return !myCall_.empty() && stripBrackets(call) == myCall_;
@@ -133,6 +180,7 @@ void QsoSequencer::startWith(const std::string& dx, const std::string& grid, int
     dxGrid_ = grid;
     reportSent_ = snr;
     reportRcvd_.clear();
+    qsoSerial_ = serial_;
     logged_ = false;
     retries_ = 0;
     step_ = s;
@@ -189,7 +237,7 @@ QsoSequencer::Result QsoSequencer::pick(const std::string& text, int snr)
     }
     // CQ or a station working someone else: call the sender.
     const bool grid = isGrid4(m.extra);
-    startWith(m.from, grid ? m.extra : "", snr, Step::SendGrid);
+    startWith(m.from, grid ? m.extra : "", snr, ownExchange() ? Step::SendReport : Step::SendGrid);
     r.changed = true;
     return r;
 }
@@ -213,12 +261,27 @@ QsoSequencer::Result QsoSequencer::onReceived(const std::string& text, int snr)
         dxCall_ = m.from;
         dxGrid_.clear();
         reportRcvd_.clear();
+        qsoSerial_ = serial_;
         logged_ = false;
     }
     const Step before = step_;
     const std::string& x = m.extra;
-    const bool grids = contest_ != Contest::None;
-    if (grids && x.size() == 6 && x.rfind("R ", 0) == 0 && isGrid4(x.substr(2))) {
+    const bool grids = contest_ != Contest::None && !ownExchange();
+    const bool roger = x.rfind("R ", 0) == 0;
+    if (ownExchange() && isExchange(contest_, roger ? x.substr(2) : x)) {
+        reportRcvd_ = roger ? x.substr(2) : x;
+        if (before == Step::CallingCq || before == Step::SendGrid)
+            reportSent_ = snr;
+        if (roger) {
+            go(Step::SendRR73);
+            if (!logged_) {
+                logged_ = true;
+                r.logQso = true;
+            }
+        } else if (before == Step::CallingCq || before == Step::SendGrid || before == Step::SendReport) {
+            go(Step::SendRReport);
+        }
+    } else if (grids && x.size() == 6 && x.rfind("R ", 0) == 0 && isGrid4(x.substr(2))) {
         dxGrid_ = x.substr(2);
         go(Step::SendRR73);
         if (!logged_) {
@@ -348,13 +411,16 @@ std::string QsoSequencer::messageFor(Step s) const
     };
     switch (s) {
     case Step::CallingCq:
-        return fmt(contest_ == Contest::None ? "CQ" : contest_ == Contest::WwDigi ? "CQ WW" : "CQ TEST", myCall_, myGrid_);
+        return fmt(contest_ == Contest::None ? "CQ" : contest_ == Contest::WwDigi ? "CQ WW"
+                   : contest_ == Contest::FieldDay ? "CQ FD" : contest_ == Contest::Roundup ? "CQ RU" : "CQ TEST",
+                   myCall_, myGrid_);
     case Step::SendGrid: return fmt(dx, myCall_, myGrid_);
-    case Step::SendReport: return fmt(dx, myCall_, formatReport(reportSent_));
+    case Step::SendReport: return fmt(dx, myCall_, ownExchange() ? exchangeSent() : formatReport(reportSent_));
     case Step::SendRReport:
-        // In a contest R + our grid, unless they sent a report.
-        return fmt(dx, myCall_, contest_ != Contest::None && reportRcvd_.empty()
-                                    ? "R " + myGrid_ : "R" + formatReport(reportSent_));
+        // In a contest R + our exchange, unless they sent a dB report.
+        if (contest_ == Contest::None || isReport(reportRcvd_))
+            return fmt(dx, myCall_, "R" + formatReport(reportSent_));
+        return fmt(dx, myCall_, "R " + (ownExchange() ? exchangeSent() : myGrid_));
     case Step::SendRR73: return fmt(dx, myCall_, "RR73");
     case Step::Send73: return fmt(dx, myCall_, "73");
     case Step::Idle:

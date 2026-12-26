@@ -69,6 +69,12 @@ bool AdifLogger::append(const QsoRecord& q, QString* adifRecord)
     rec += field("MY_GRIDSQUARE", q.myGrid);
     rec += field("COMMENT", q.comment);
     rec += field("CONTEST_ID", q.contestId);
+    rec += field("STX", q.stx);
+    rec += field("STX_STRING", q.stxString);
+    rec += field("SRX", q.srx);
+    rec += field("SRX_STRING", q.srxString);
+    rec += field("CLASS", q.fdClass);
+    rec += field("ARRL_SECT", q.arrlSect);
     rec += "<EOR>";
     out << rec << "\n";
     if (adifRecord)
