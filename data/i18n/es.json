@@ -165,7 +165,7 @@
  "Eltérés: %1": "Desviación: %1",
  "Elvetés": "Descartar",
  "Ez az üzenet nem küldhető FT8-ban (túl hosszú vagy érvénytelen karakter).": "Este mensaje no se puede enviar en FT8 (demasiado largo o carácter no válido).",
- "F2 – Beállítások\nF6 – CQ hívás\nCtrl+T – Adás engedélyezése\nEsc – Adás leállítása\nF4 – DX törlése\nF3 – Térkép\nF5 – Napló\nF7 – Sávfigyelő\nEnter a dekódlistán – hívás": "F2 – Ajustes\nF6 – Llamar CQ\nCtrl+T – Habilitar TX\nEsc – Detener TX\nF4 – Borrar DX\nF3 – Mapa\nF5 – Registro\nF7 – Monitor de bandas\nIntro en la lista – llamar",
+ "F2 – Beállítások\nF6 – CQ hívás\nCtrl+T – Adás engedélyezése\nEsc – Adás leállítása\nF4 – DX törlése\nF3 – Térkép\nF5 – Napló\nF7 – Sávfigyelő\nEnter a dekódlistán – hívás\nF8 – Állapot felolvasása\nF9 – Képernyőolvasó mód": "F2 – Ajustes\nF6 – Llamar CQ\nCtrl+T – Habilitar TX\nEsc – Detener TX\nF4 – Borrar DX\nF3 – Mapa\nF5 – Registro\nF7 – Monitor de bandas\nIntro en la lista – llamar\nF8 – Leer el estado\nF9 – Modo lector de pantalla",
  "FT-8 Next – Időszinkron": "FT-8 Next – Sincronización horaria",
  "FT-8 Next – Napló": "FT-8 Next – Registro",
  "FT-8 Next – Sávfigyelő": "FT-8 Next – Monitor de bandas",
@@ -596,5 +596,16 @@
  "RX frekvencia": "Frecuencia RX",
  "TX frekvencia": "Frecuencia TX",
  "Saját üzenet": "Mensaje propio",
- "Szűrő": "Filtro"
+ "Szűrő": "Filtro",
+ "%1 megahertz": "%1 megahercios",
+ "adásban": "transmitiendo",
+ "vétel": "recepción",
+ "adás engedélyezve": "transmisión activada",
+ "adás letiltva": "transmisión desactivada",
+ "következő: %1": "siguiente: %1",
+ "ALC %1 százalék": "ALC %1 por ciento",
+ "%1 watt": "%1 vatios",
+ "Szia! Bekapcsoltam a képernyőolvasó módot, segítek a program használatában. F8: állapot, F6: CQ hívás, Escape: adás leállítása, F9: kikapcsolás.": "¡Hola! El modo lector de pantalla está activado, te ayudaré a usar el programa. F8: estado, F6: llamar CQ, Escape: detener la transmisión, F9: desactivar.",
+ "Képernyőolvasó mód kikapcsolva": "Modo lector de pantalla desactivado",
+ "Állapot": "Estado"
 }

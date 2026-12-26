@@ -11,6 +11,7 @@
 #include <QStringList>
 
 #include <algorithm>
+#include <cmath>
 
 namespace speech {
 namespace {
@@ -132,6 +133,21 @@ void announce(QObject* context, const QString& text, bool urgent)
 #else
     Q_UNUSED(context) Q_UNUSED(text) Q_UNUSED(urgent)
 #endif
+}
+
+QString statusText(const Status& s)
+{
+    QStringList parts {s.band, tr("%1 megahertz").arg(QString::number(s.dialHz / 1e6, 'f', 3)),
+                       s.transmitting ? tr("adásban") : tr("vétel")};
+    parts << (s.txEnabled ? tr("adás engedélyezve") : tr("adás letiltva")) << s.step;
+    if (!s.next.isEmpty())
+        parts << tr("következő: %1").arg(s.next);
+    if (s.transmitting && !std::isnan(s.alc))
+        parts << tr("ALC %1 százalék").arg(std::lround(s.alc * 100));
+    if (s.transmitting && !std::isnan(s.watts))
+        parts << tr("%1 watt").arg(std::lround(s.watts));
+    parts.removeAll(QString());
+    return parts.join(QStringLiteral(", "));
 }
 
 } // namespace speech

@@ -206,6 +206,7 @@ MainWindow::MainWindow(bool headless, QWidget* parent) : QMainWindow(parent), he
         r.slotUtc = QDateTime::fromMSecsSinceEpoch((utcNowMs() / periodMs() - 1) * periodMs(), Qt::UTC);
         pickDecode(r);
     });
+    connect(rig_, &RigControl::metersRead, this, [this](const RigMeters& r) { meters_ = r; });
     connect(udp_, &WsjtxUdp::haltRequested, this, [this] { setTxEnabled(false); });
     connect(timeSync_, &TimeSync::changed, this, &MainWindow::updateClockState);
     timeSync_->check();
@@ -279,7 +280,7 @@ void MainWindow::buildUi()
         QMessageBox::information(this, tr("Billentyűparancsok"),
                                  tr("F2 – Beállítások\nF6 – CQ hívás\nCtrl+T – Adás engedélyezése\n"
                                     "Esc – Adás leállítása\nF4 – DX törlése\nF3 – Térkép\nF5 – Napló\nF7 – Sávfigyelő\n"
-                                    "Enter a dekódlistán – hívás"));
+                                    "Enter a dekódlistán – hívás\nF8 – Állapot felolvasása\nF9 – Képernyőolvasó mód"));
     });
     help->addAction(tr("Névjegy"), this, [this] {
         QMessageBox::about(this, tr("FT-8 Next"),
@@ -737,6 +738,17 @@ void MainWindow::buildUi()
     cl->addWidget(vsplit, 1);
     cl->addWidget(bottom);
     setCentralWidget(central);
+    statusRead_ = new QLineEdit;
+    statusRead_->setReadOnly(true);
+    statusRead_->setAccessibleName(tr("Állapot"));
+    statusRead_->setMinimumWidth(420);
+    statusRead_->hide();
+    statusBar()->addPermanentWidget(statusRead_);
+    statusHide_.setSingleShot(true);
+    connect(&statusHide_, &QTimer::timeout, this, [this] {
+        if (!statusRead_->hasFocus())
+            statusRead_->hide();
+    });
     rxSpin_->setAccessibleName(tr("RX frekvencia"));
     txSpin_->setAccessibleName(tr("TX frekvencia"));
     txLevel_->setAccessibleName(tr("Adási szint"));
@@ -1437,6 +1449,48 @@ void MainWindow::status(const QString& text, int ms)
         say(text);
 }
 
+void MainWindow::readOut(const QString& text)
+{
+    if (focusWidget() != statusRead_)
+        focusBeforeStatus_ = focusWidget();
+    statusRead_->setText(text);
+    statusRead_->setCursorPosition(0);
+    statusRead_->show();
+    statusHide_.start(30000);
+    if (speech::canAnnounce())
+        speech::announce(this, text, true);
+    else
+        statusRead_->setFocus();   // an older Qt: the reader speaks the focused field
+}
+
+void MainWindow::readStatus()
+{
+    const QString next = !pendingFreeText_.isEmpty() ? pendingFreeText_ : QString::fromStdString(seq_.currentMessage());
+    readOut(speech::statusText({AdifLogger::bandFor(settings_.dialFreq), settings_.dialFreq, transmitting_, txEnabled_,
+                                stepName(seq_.step()), next, meters_.alc, meters_.watts}));
+}
+
+void MainWindow::toggleScreenReaderMode()
+{
+    settings_.spokenList = !settings_.spokenList;
+    settings_.save();
+    bandProxy_->setSpoken(settings_.spokenList);
+    qsoProxy_->setSpoken(settings_.spokenList);
+    setupColumns(bandView_);
+    setupColumns(qsoView_);
+    readOut(settings_.spokenList
+                ? tr("Szia! Bekapcsoltam a képernyőolvasó módot, segítek a program használatában. "
+                     "F8: állapot, F6: CQ hívás, Escape: adás leállítása, F9: kikapcsolás.")
+                : tr("Képernyőolvasó mód kikapcsolva"));
+}
+
+// The rig's ALC and power are read while we transmit, for F8.
+void MainWindow::setMetering(bool on)
+{
+    meters_ = RigMeters();
+    rig_->setMetering(on && (settings_.speak || settings_.spokenList));
+}
+
 void MainWindow::setTxEnabled(bool on)
 {
     if (on != txEnabled_)
@@ -1504,6 +1558,7 @@ void MainWindow::startTransmission(const QString& message, double delaySec)
     wave.insert(wave.begin(), pad, 0.0f);
     transmitting_ = true;
     say(tr("Adás: %1").arg(message), true);
+    setMetering(true);
     txDeadlineMs_ = utcNowMs() + periodMs() + 2000;
     currentTxMessage_ = message;
     rig_->setPtt(true);
@@ -1526,6 +1581,7 @@ void MainWindow::stopTransmission(bool completed)
     txEndMs_ = utcNowMs();
     const bool wasTuning = tuning_;
     txDeadlineMs_ = 0;
+    setMetering(false);
     if (transmitting_)
         say(tr("Adás vége"), true);
     transmitting_ = false;
@@ -1561,6 +1617,7 @@ void MainWindow::toggleTune(bool on)
         transmitting_ = true;
         txDeadlineMs_ = utcNowMs() + 12000;
         say(tr("Hangolás: adásban"), true);
+        setMetering(true);
         // 10 s steady carrier at the TX audio frequency.
         const int n = 10 * audio_->playbackRate();
         std::vector<float> w(n);
@@ -2061,8 +2118,17 @@ void MainWindow::decodeFile(const QString& path)
 void MainWindow::keyPressEvent(QKeyEvent* e)
 {
     switch (e->key()) {
-    case Qt::Key_Escape: haltBtn_->click(); return;
+    case Qt::Key_Escape:
+        haltBtn_->click();
+        if (statusRead_->hasFocus()) {   // back to where F8 was pressed
+            if (focusBeforeStatus_)
+                focusBeforeStatus_->setFocus();
+            statusRead_->hide();
+        }
+        return;
     case Qt::Key_F6: cqBtn_->click(); return;
+    case Qt::Key_F8: readStatus(); return;
+    case Qt::Key_F9: toggleScreenReaderMode(); return;
     case Qt::Key_F4:
         seq_.reset();
         pendingFreeText_.clear();

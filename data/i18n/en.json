@@ -165,7 +165,7 @@
  "Eltérés: %1": "Offset: %1",
  "Elvetés": "Discard",
  "Ez az üzenet nem küldhető FT8-ban (túl hosszú vagy érvénytelen karakter).": "This message cannot be sent in FT8 (too long or invalid character).",
- "F2 – Beállítások\nF6 – CQ hívás\nCtrl+T – Adás engedélyezése\nEsc – Adás leállítása\nF4 – DX törlése\nF3 – Térkép\nF5 – Napló\nF7 – Sávfigyelő\nEnter a dekódlistán – hívás": "F2 – Settings\nF6 – Call CQ\nCtrl+T – Enable TX\nEsc – Stop TX\nF4 – Clear DX\nF3 – Map\nF5 – Log\nF7 – Band monitor\nEnter in the decode list – call",
+ "F2 – Beállítások\nF6 – CQ hívás\nCtrl+T – Adás engedélyezése\nEsc – Adás leállítása\nF4 – DX törlése\nF3 – Térkép\nF5 – Napló\nF7 – Sávfigyelő\nEnter a dekódlistán – hívás\nF8 – Állapot felolvasása\nF9 – Képernyőolvasó mód": "F2 – Settings\nF6 – Call CQ\nCtrl+T – Enable TX\nEsc – Stop TX\nF4 – Clear DX\nF3 – Map\nF5 – Log\nF7 – Band monitor\nEnter in the decode list – call\nF8 – Read the status\nF9 – Screen reader mode",
  "FT-8 Next – Időszinkron": "FT-8 Next – Time sync",
  "FT-8 Next – Napló": "FT-8 Next – Log",
  "FT-8 Next – Sávfigyelő": "FT-8 Next – Band monitor",
@@ -596,5 +596,16 @@
  "RX frekvencia": "RX frequency",
  "TX frekvencia": "TX frequency",
  "Saját üzenet": "Own message",
- "Szűrő": "Filter"
+ "Szűrő": "Filter",
+ "%1 megahertz": "%1 megahertz",
+ "adásban": "transmitting",
+ "vétel": "receiving",
+ "adás engedélyezve": "TX enabled",
+ "adás letiltva": "TX disabled",
+ "következő: %1": "next: %1",
+ "ALC %1 százalék": "ALC %1 percent",
+ "%1 watt": "%1 watts",
+ "Szia! Bekapcsoltam a képernyőolvasó módot, segítek a program használatában. F8: állapot, F6: CQ hívás, Escape: adás leállítása, F9: kikapcsolás.": "Hello! Screen reader mode is on, I will help you use the program. F8: status, F6: call CQ, Escape: stop transmitting, F9: turn off.",
+ "Képernyőolvasó mód kikapcsolva": "Screen reader mode off",
+ "Állapot": "Status"
 }

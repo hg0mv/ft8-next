@@ -11,6 +11,8 @@
 #include <QApplication>
 #include <QKeyEvent>
 
+#include <cmath>
+
 #include <cstdio>
 
 static int failures = 0;
@@ -126,6 +128,25 @@ static void testStatusIcons()
     CHECK(lamp.focusPolicy() & Qt::TabFocus);
 }
 
+static void testStatusText()
+{
+    speech::Status s {"20m", 14074000, false, true, "CQ hívás", "CQ HG0MV JN97", NAN, NAN};
+    CHECK(speech::statusText(s) == "20m, 14.074 megahertz, vétel, adás engedélyezve, CQ hívás, következő: CQ HG0MV JN97");
+    s.transmitting = true;
+    s.alc = 0.2;
+    s.watts = 35;
+    const QString t = speech::statusText(s);
+    CHECK(t.contains("adásban"));
+    CHECK(t.contains("ALC 20 százalék"));
+    CHECK(t.contains("35 watt"));
+    s.alc = NAN;
+    CHECK(!speech::statusText(s).contains("ALC"));
+    s.txEnabled = false;
+    s.next.clear();
+    CHECK(speech::statusText(s).contains("adás letiltva"));
+    CHECK(!speech::statusText(s).contains("következő"));
+}
+
 int main(int argc, char** argv)
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -135,6 +156,7 @@ int main(int argc, char** argv)
     testAnnouncing();
     testSpokenList();
     testStatusIcons();
+    testStatusText();
     if (failures)
         std::fprintf(stderr, "%d failure(s)\n", failures);
     else

@@ -5,6 +5,7 @@
 #include "AppSettings.h"
 #include "DecodeTableModel.h"
 #include "Speech.h"
+#include "rig/RigControl.h"
 #include "core/ft4.hpp"
 #include "core/cty.hpp"
 #include "core/worked.hpp"
@@ -19,6 +20,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QMainWindow>
+#include <QPointer>
 #include <QTimer>
 
 #include <atomic>
@@ -77,6 +79,15 @@ private:
     void say(const QString& text, bool urgent = false);
     void status(const QString& text, int ms);
     speech::Repeats repeats_;
+    // F8 / F9: said aloud, and left in a field a screen reader can read.
+    void readOut(const QString& text);
+    void readStatus();
+    void toggleScreenReaderMode();
+    void setMetering(bool on);
+    QLineEdit* statusRead_ = nullptr;
+    QPointer<QWidget> focusBeforeStatus_;
+    QTimer statusHide_;
+    RigMeters meters_;
     const bool headless_;
     void applySettings(bool reopenDevices);
     void applyTheme();

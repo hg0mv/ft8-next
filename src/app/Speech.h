@@ -39,4 +39,14 @@ private:
     QHash<QString, qint64> at_;
 };
 
+// The state of the station, asked for with a key.
+struct Status {
+    QString band;
+    double dialHz = 0;
+    bool transmitting = false, txEnabled = false;
+    QString step, next;        // QSO step and next message (may be empty)
+    double alc, watts;         // rig meters while transmitting, NaN = unknown
+};
+QString statusText(const Status& s);
+
 } // namespace speech

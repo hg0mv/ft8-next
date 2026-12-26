@@ -165,7 +165,7 @@
  "Eltérés: %1": "Abweichung: %1",
  "Elvetés": "Verwerfen",
  "Ez az üzenet nem küldhető FT8-ban (túl hosszú vagy érvénytelen karakter).": "Diese Nachricht kann in FT8 nicht gesendet werden (zu lang oder ungültiges Zeichen).",
- "F2 – Beállítások\nF6 – CQ hívás\nCtrl+T – Adás engedélyezése\nEsc – Adás leállítása\nF4 – DX törlése\nF3 – Térkép\nF5 – Napló\nF7 – Sávfigyelő\nEnter a dekódlistán – hívás": "F2 – Einstellungen\nF6 – CQ rufen\nStrg+T – Senden freigeben\nEsc – Senden stoppen\nF4 – DX löschen\nF3 – Karte\nF5 – Logbuch\nF7 – Bandmonitor\nEingabe in der Dekodierliste – anrufen",
+ "F2 – Beállítások\nF6 – CQ hívás\nCtrl+T – Adás engedélyezése\nEsc – Adás leállítása\nF4 – DX törlése\nF3 – Térkép\nF5 – Napló\nF7 – Sávfigyelő\nEnter a dekódlistán – hívás\nF8 – Állapot felolvasása\nF9 – Képernyőolvasó mód": "F2 – Einstellungen\nF6 – CQ rufen\nStrg+T – Senden freigeben\nEsc – Senden stoppen\nF4 – DX löschen\nF3 – Karte\nF5 – Logbuch\nF7 – Bandmonitor\nEingabe in der Dekodierliste – anrufen\nF8 – Status vorlesen\nF9 – Screenreader-Modus",
  "FT-8 Next – Időszinkron": "FT-8 Next – Zeitsynchronisation",
  "FT-8 Next – Napló": "FT-8 Next – Logbuch",
  "FT-8 Next – Sávfigyelő": "FT-8 Next – Bandmonitor",
@@ -596,5 +596,16 @@
  "RX frekvencia": "RX-Frequenz",
  "TX frekvencia": "TX-Frequenz",
  "Saját üzenet": "Eigene Nachricht",
- "Szűrő": "Filter"
+ "Szűrő": "Filter",
+ "%1 megahertz": "%1 Megahertz",
+ "adásban": "sendet",
+ "vétel": "Empfang",
+ "adás engedélyezve": "Senden freigegeben",
+ "adás letiltva": "Senden gesperrt",
+ "következő: %1": "nächste: %1",
+ "ALC %1 százalék": "ALC %1 Prozent",
+ "%1 watt": "%1 Watt",
+ "Szia! Bekapcsoltam a képernyőolvasó módot, segítek a program használatában. F8: állapot, F6: CQ hívás, Escape: adás leállítása, F9: kikapcsolás.": "Hallo! Der Screenreader-Modus ist an, ich helfe dir beim Bedienen des Programms. F8: Status, F6: CQ rufen, Escape: Senden stoppen, F9: ausschalten.",
+ "Képernyőolvasó mód kikapcsolva": "Screenreader-Modus aus",
+ "Állapot": "Status"
 }
