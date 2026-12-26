@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "qsl.hpp"
+#include <utility>
 
 #include <cctype>
 #include <cstdlib>
@@ -73,6 +74,97 @@ UploadOutcome qrzOutcome(const std::map<std::string, std::string>& r)
         return {UploadOutcome::Fail, FT8_TR("QRZ: elutasítva"), reason};
     }
     return {UploadOutcome::Retry, FT8_TR("QRZ: váratlan válasz, később újra próbálom")};
+}
+
+std::string wavelogUrl(std::string_view base, std::string_view endpoint)
+{
+    const auto from = base.find_first_not_of(" \t\r\n");
+    if (from == std::string_view::npos)
+        return {};
+    std::string url(base.substr(from, base.find_last_not_of(" \t\r\n") - from + 1));
+    if (url.find("://") == std::string::npos)
+        url = "https://" + url;
+    const auto scheme = url.find("://");
+    // Whatever was pasted after index.php is ours to fill in.
+    if (const auto at = url.find("/index.php"); at != std::string::npos)
+        url.erase(at);
+    while (!url.empty() && url.back() == '/')
+        url.pop_back();
+    if (url.size() <= scheme + 3 || url.find("://") != scheme || url[scheme + 3] == '/')
+        return {};   // no host left
+    return url + "/index.php/api/" + std::string(endpoint);
+}
+
+// Wavelog answers in HTML fragments; show the words only.
+static std::string plainText(std::string_view html)
+{
+    std::string out;
+    bool tag = false;
+    for (size_t i = 0; i < html.size(); ++i) {
+        char c = html[i];
+        if (c == '<') {
+            tag = true;
+            continue;
+        }
+        if (c == '>') {
+            tag = false;
+            c = ' ';
+        } else if (tag) {
+            continue;
+        } else if (c == '&') {
+            for (const auto& [name, plain] : {std::pair<std::string_view, char>{"&amp;", '&'}, {"&lt;", '<'},
+                                              {"&gt;", '>'}, {"&quot;", '"'}, {"&#039;", '\''}})
+                if (html.substr(i, name.size()) == name) {
+                    c = plain;
+                    i += name.size() - 1;
+                    break;
+                }
+        } else if (static_cast<unsigned char>(c) < ' ') {
+            c = ' ';
+        }
+        if (c != ' ' || (!out.empty() && out.back() != ' '))
+            out += c;
+    }
+    for (auto at = out.find(" :"); at != std::string::npos; at = out.find(" :"))
+        out.erase(at, 1);
+    if (out.size() > 200) {
+        size_t cut = 200;
+        while (cut > 0 && (static_cast<unsigned char>(out[cut]) & 0xC0) == 0x80)
+            --cut;   // not inside a letter
+        out.resize(cut);
+    }
+    while (!out.empty() && out.back() == ' ')
+        out.pop_back();
+    return out;
+}
+
+UploadOutcome wavelogOutcome(int http, std::string_view status, int count, std::string_view message)
+{
+    if (http == 201 && status == "created") {
+        if (count != 0)   // -1: Wavelog before 1.9.1 does not say
+            return {UploadOutcome::Ok, FT8_TR("Wavelog: feltöltve")};
+        return {UploadOutcome::Fail, FT8_TR("Wavelog: elutasítva")};
+    }
+    if (http == 400 && status == "abort") {
+        // Only the duplicate message has this untranslated shape.
+        if (message.find("Date/Time: ") != std::string_view::npos && message.find(" Callsign: ") != std::string_view::npos
+            && message.find(" Band: ") != std::string_view::npos)
+            return {UploadOutcome::Duplicate, FT8_TR("Wavelog: már a naplóban volt")};
+        return {UploadOutcome::Fail, FT8_TR("Wavelog: elutasítva"), plainText(message)};
+    }
+    if (http >= 500)
+        return {UploadOutcome::Retry, FT8_TR("Wavelog: szerverhiba, később újra próbálom"),
+                "HTTP " + std::to_string(http)};
+    if (http == 0 || http == 429)
+        return {UploadOutcome::Retry, FT8_TR("Wavelog: nincs kapcsolat, később újra próbálom")};
+    if (http == 401 && message.find("station") != std::string_view::npos)
+        return {UploadOutcome::Blocked, FT8_TR("Wavelog: hibás állomás, válaszd ki újra a beállításokban")};
+    if (http == 401)
+        return {UploadOutcome::Blocked, FT8_TR("Wavelog: hibás API-kulcs")};
+    if (http == 403)
+        return {UploadOutcome::Blocked, FT8_TR("Wavelog: az API-kulcs csak olvasásra jogosít")};
+    return {UploadOutcome::Blocked, FT8_TR("Wavelog: ezen a címen nem a Wavelog API válaszol"),
+            "HTTP " + std::to_string(http)};
 }
 
 UploadOutcome tqslOutcome(int code)

@@ -201,7 +201,7 @@ A programban: „Ország” oszlop a sávforgalomban, a riasztás színe és fel
 asztali értesítés (freedesktop D-Bus, állomásonként 15 percenként egyszer).
 QSO naplózásakor az index és a már látható sorok azonnal frissülnek.
 
-## LoTW és QRZ feltöltés (P1)
+## LoTW, QRZ és Wavelog feltöltés
 
 `src/app/QslUploader.*`, segédek: `src/core/qsl.*`. Minden naplózott QSO
 ADIF rekordja várólistára kerül (`lotw_pending.adi`, `qrz_pending.adi` az
@@ -217,6 +217,12 @@ adatmappában), és onnan megy ki:
   kihagyva, `AUTH`/`FAIL` hiba, hálózati hiba → később újra.
 
 Átmeneti hibánál 10 perc múlva és a következő indításkor újra próbál.
+
+**Wavelog:** `POST <cím>/index.php/api/qso` (`key`, `station_profile_id`, ADIF
+rekord), külön várólista (`wavelog_pending.adi`). Rossz kulcs, állomás vagy cím
+esetén a QSO a listán marad; amit a Wavelog visszautasít, az
+`upload_failed.adi`-ba kerül. Az átirányítást nem követjük. Terv:
+`docs/superpowers/specs/2026-12-26-wavelog-design.md`.
 
 ## Nyelvek (P1)
 

@@ -69,4 +69,8 @@ private:
     QCheckBox *lotwOn_, *qrzOn_;
     QComboBox* lotwLoc_;
     QLineEdit *tqslPath_, *qrzKey_;
+    QCheckBox* wavelogOn_ = nullptr;
+    QLineEdit* wavelogUrl_ = nullptr;
+    QLineEdit* wavelogKey_ = nullptr;
+    QComboBox* wavelogStation_ = nullptr;   // item data: station id
 };

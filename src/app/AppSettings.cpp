@@ -161,6 +161,11 @@ void AppSettings::load()
     qsl.lotwLocation = s.value("qsl/lotwLocation", qsl.lotwLocation).toString();
     qsl.qrzEnabled = s.value("qsl/qrz", qsl.qrzEnabled).toBool();
     qsl.qrzKey = s.value("qsl/qrzKey", qsl.qrzKey).toString();
+    qsl.wavelogEnabled = s.value("qsl/wavelog", qsl.wavelogEnabled).toBool();
+    qsl.wavelogUrl = s.value("qsl/wavelogUrl", qsl.wavelogUrl).toString();
+    qsl.wavelogKey = s.value("qsl/wavelogKey", qsl.wavelogKey).toString();
+    qsl.wavelogStation = s.value("qsl/wavelogStation", qsl.wavelogStation).toString();
+    qsl.wavelogStationName = s.value("qsl/wavelogStationName", qsl.wavelogStationName).toString();
     if (s.contains("alerts/extraLogs")) {
         extraLogs = s.value("alerts/extraLogs").toStringList();
     } else {
@@ -249,6 +254,11 @@ void AppSettings::save() const
     s.setValue("qsl/lotwLocation", qsl.lotwLocation);
     s.setValue("qsl/qrz", qsl.qrzEnabled);
     s.setValue("qsl/qrzKey", qsl.qrzKey);
+    s.setValue("qsl/wavelog", qsl.wavelogEnabled);
+    s.setValue("qsl/wavelogUrl", qsl.wavelogUrl);
+    s.setValue("qsl/wavelogKey", qsl.wavelogKey);
+    s.setValue("qsl/wavelogStation", qsl.wavelogStation);
+    s.setValue("qsl/wavelogStationName", qsl.wavelogStationName);
     s.setValue("alerts/extraLogs", extraLogs);
     s.setValue("decoder/minFreq", decoderMinFreq);
     s.setValue("decoder/maxFreq", decoderMaxFreq);

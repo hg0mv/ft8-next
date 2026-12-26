@@ -538,6 +538,59 @@ SettingsDialog::SettingsDialog(const AppSettings& s, AudioEngine* audio, RigCont
                                   "A QRZ a feltöltéshez előfizetést kérhet."));
     qrzNote->setWordWrap(true);
     upf->addRow(qrzNote);
+    wavelogOn_ = new QCheckBox(tr("QSO-k feltöltése Wavelogba"));
+    wavelogOn_->setChecked(s.qsl.wavelogEnabled);
+    upf->addRow(wavelogOn_);
+    wavelogUrl_ = new QLineEdit(s.qsl.wavelogUrl);
+    wavelogUrl_->setPlaceholderText("https://log.example.com");
+    upf->addRow(tr("Wavelog címe:"), wavelogUrl_);
+    wavelogKey_ = new QLineEdit(s.qsl.wavelogKey);
+    wavelogKey_->setEchoMode(QLineEdit::PasswordEchoOnEdit);
+    upf->addRow(tr("Wavelog API-kulcs:"), wavelogKey_);
+    wavelogStation_ = makeCombo();
+    if (!s.qsl.wavelogStation.isEmpty())
+        wavelogStation_->addItem(s.qsl.wavelogStationName, s.qsl.wavelogStation);
+    auto* wlFetch = new QPushButton(tr("Lekérdezés"));
+    auto* wlRow = new QHBoxLayout;
+    wlRow->addWidget(wavelogStation_, 1);
+    wlRow->addWidget(wlFetch);
+    upf->addRow(tr("Wavelog állomás:"), wlRow);
+    auto* wlStatus = new QLabel;
+    wlStatus->setWordWrap(true);
+    upf->addRow(wlStatus);
+    connect(wlFetch, &QPushButton::clicked, this, [this, wlFetch, wlStatus] {
+        wlFetch->setEnabled(false);
+        wlStatus->setText("…");
+        QslUploader::fetchStations(this, wavelogUrl_->text(), wavelogKey_->text().trimmed(),
+                                   [this, wlFetch, wlStatus](const QList<QslUploader::Station>& list, const QString& error) {
+            wlFetch->setEnabled(true);
+            wlStatus->setText(error);
+            if (list.isEmpty())
+                return;
+            const QString chosen = wavelogStation_->currentData().toString();
+            wavelogStation_->clear();
+            for (const auto& st : list)
+                wavelogStation_->addItem(st.name, st.id);
+            // Never pick one of several behind the user's back.
+            const int at = wavelogStation_->findData(chosen);
+            wavelogStation_->setCurrentIndex(at >= 0 ? at : list.size() == 1 ? 0 : -1);
+            if (wavelogStation_->currentIndex() < 0)
+                wlStatus->setText(tr("Válaszd ki az állomást a listából."));
+        });
+    });
+    auto* wlNote = new QLabel(tr("A Wavelogban írási jogú API-kulcsot hozz létre, írd be a címmel együtt, majd "
+                                 "kérdezd le az állomást. Az állomás hívójele és lokátora egyezzen azzal, amivel "
+                                 "forgalmazol."));
+    wlNote->setWordWrap(true);
+    upf->addRow(wlNote);
+    auto* wlPlain = new QLabel(tr("Figyelem: http:// címnél a kulcs titkosítatlanul megy át a hálózaton."));
+    wlPlain->setWordWrap(true);
+    upf->addRow(wlPlain);
+    auto showPlain = [wlPlain](const QString& url) {
+        wlPlain->setVisible(url.trimmed().startsWith("http://", Qt::CaseInsensitive));
+    };
+    connect(wavelogUrl_, &QLineEdit::textChanged, wlPlain, showPlain);
+    showPlain(wavelogUrl_->text());
     auto* upNote = new QLabel(tr("Ha épp nincs net vagy a szerver nem válaszol, a QSO-k várakoznak, és a "
                                  "program 10 percenként újra próbálja."));
     upNote->setWordWrap(true);
@@ -759,6 +812,11 @@ AppSettings SettingsDialog::result() const
     r.qsl.tqslPath = tqslPath_->text().trimmed().isEmpty() ? QString("tqsl") : tqslPath_->text().trimmed();
     r.qsl.qrzEnabled = qrzOn_->isChecked();
     r.qsl.qrzKey = qrzKey_->text().trimmed();
+    r.qsl.wavelogEnabled = wavelogOn_->isChecked();
+    r.qsl.wavelogUrl = wavelogUrl_->text().trimmed();
+    r.qsl.wavelogKey = wavelogKey_->text().trimmed();
+    r.qsl.wavelogStation = wavelogStation_->currentData().toString();
+    r.qsl.wavelogStationName = wavelogStation_->currentText();
     r.extraLogs.clear();
     for (int i = 0; i < logs_->count(); ++i)
         r.extraLogs << logs_->item(i)->text();

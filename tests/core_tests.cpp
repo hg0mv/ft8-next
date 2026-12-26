@@ -1213,6 +1213,45 @@ static void testAdifLog()
 }
 
 // LoTW / QRZ upload helpers.
+static void testWavelog()
+{
+    CHECK(wavelogUrl("https://log.example.com", "qso") == "https://log.example.com/index.php/api/qso");
+    CHECK(wavelogUrl(" log.example.com/ ", "qso") == "https://log.example.com/index.php/api/qso");
+    CHECK(wavelogUrl("http://192.168.1.5/wavelog/index.php/", "qso") == "http://192.168.1.5/wavelog/index.php/api/qso");
+    CHECK(wavelogUrl("https://x.hu/index.php/api/qso", "station_info") == "https://x.hu/index.php/api/station_info");
+    CHECK(wavelogUrl("  ", "qso").empty());
+
+    CHECK(wavelogUrl("/", "qso").empty());
+    CHECK(wavelogUrl("https://", "qso").empty());
+    CHECK(wavelogUrl("/index.php", "qso").empty());
+    CHECK(wavelogUrl("/index.php://", "qso").empty());
+
+    using K = UploadOutcome;
+    // Wavelog before 1.9.1 sends no count: the QSO is in.
+    CHECK(wavelogOutcome(201, "created", -1, "").kind == K::Ok);
+    const auto broken = wavelogOutcome(500, "", -1, "");
+    CHECK(broken.detail == "HTTP 500" && broken.text != wavelogOutcome(0, "", -1, "").text);
+    CHECK(wavelogOutcome(400, "abort", 1, "O&#039;x &quot;y&quot;\nz &amp; w").detail == "O'x \"y\" z & w");
+    std::string longText(199, 'a');
+    longText += "\xc3\xa9 more";   // a two-byte letter on the limit
+    CHECK(wavelogOutcome(400, "abort", 1, longText).detail == std::string(199, 'a'));
+    CHECK(wavelogOutcome(201, "created", 1, "").kind == K::Ok);
+    CHECK(wavelogOutcome(201, "created", 0, "").kind == K::Fail);
+    CHECK(wavelogOutcome(400, "abort", 1, "Date/Time: 2026-12-26 10:00:00 Callsign: K1ABC Band: 20m Duplikat<br>").kind == K::Duplicate);
+    const auto differs = wavelogOutcome(400, "abort", 1, "Differing station callsign <b>HA5XYZ/P</b>: SKIPPED<br>");
+    CHECK(differs.kind == K::Fail && differs.detail == "Differing station callsign HA5XYZ/P: SKIPPED");
+    CHECK(wavelogOutcome(0, "", 0, "").kind == K::Retry);
+    CHECK(wavelogOutcome(429, "", 0, "").kind == K::Retry);
+    CHECK(wavelogOutcome(502, "", 0, "").kind == K::Retry);
+    CHECK(wavelogOutcome(401, "failed", 0, "missing or wrong api key").kind == K::Blocked);
+    const auto station = wavelogOutcome(401, "failed", 0, "station id does not belong to the API key owner.");
+    CHECK(station.kind == K::Blocked && station.text != wavelogOutcome(401, "failed", 0, "missing or wrong api key").text);
+    CHECK(wavelogOutcome(403, "failed", 0, "").kind == K::Blocked);
+    CHECK(wavelogOutcome(404, "", 0, "").kind == K::Blocked);
+    CHECK(wavelogOutcome(200, "", 0, "").kind == K::Blocked);
+    CHECK(wavelogOutcome(301, "", 0, "").kind == K::Blocked);
+}
+
 static void testQsl()
 {
     auto r = parseQrzResponse("RESULT=OK&LOGIDS=130877825&COUNT=1\n");
@@ -1395,6 +1434,7 @@ int main()
     testBandWatch();
     testLotwUsers();
     testQsl();
+    testWavelog();
     testAdifLog();
     testAlerts();
     testFt4();
