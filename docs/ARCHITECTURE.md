@@ -197,7 +197,7 @@ riasztást: új DXCC > új DXCC a sávon > új lokátor > új lokátor a sávon 
 hívójel > új a sávon.
 
 A programban: „Ország” oszlop a sávforgalomban, a riasztás színe és felirata
-(új DXCC: bíbor, új sáv: narancs, lokátor: cián, hívójel: kék), új DXCC CQ-ra
+(új DXCC: sárga, új sáv: narancs, lokátor: cián, hívójel: kék), új DXCC CQ-ra
 asztali értesítés (freedesktop D-Bus, állomásonként 15 percenként egyszer).
 QSO naplózásakor az index és a már látható sorok azonnal frissülnek.
 
