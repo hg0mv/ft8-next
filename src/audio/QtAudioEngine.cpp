@@ -317,6 +317,11 @@ QtAudioEngine::~QtAudioEngine()
     thread_.wait();
 }
 
+QString QtAudioEngine::defaultOutput() const
+{
+    return QString::fromUtf8(QMediaDevices::defaultAudioOutput().id());
+}
+
 QVector<AudioDevice> QtAudioEngine::devices() const
 {
     QVector<AudioDevice> out;

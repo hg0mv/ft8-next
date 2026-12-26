@@ -82,6 +82,7 @@ private:
     // F8 / F9: said aloud, and left in a field a screen reader can read.
     void readOut(const QString& text);
     void readStatus();
+    QString speechOutputWarning() const;   // empty: speech cannot go on the air
     void toggleScreenReaderMode();
     void setMetering(bool on);
     QLineEdit* statusRead_ = nullptr;

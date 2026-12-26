@@ -152,6 +152,20 @@ oldal (lezárt telefon, megszakadt Wi-Fi), az adás kb. 15 másodpercen belül l
 használd, és kapcsold be a rádió adási időkorlátját. A routeren ne nyiss hozzá portot; otthonról kívül
 Tailscale-lel éred el. Részletek és automatikus indítás: [INSTALL.md](INSTALL.md).
 
+## Képernyőolvasóval
+
+A program látássérülteknek is használható legyen: egér nélkül, képernyőolvasóval (Linuxon Orca).
+
+**Fontos, mielőtt adsz:** a képernyőolvasó a rendszer alapértelmezett hangkimenetén beszél. Ha ez a rádió hangkártyája, a beszéd **adásba kerül**. A rendszer alapértelmezett kimenete legyen a hangszóró vagy a fejhallgató, a programban pedig a rádió hangkártyáját válaszd ki (Beállítások, Hang, Kimenet). A program figyelmeztet, ha a kettő egybeesik, de megakadályozni nem tudja.
+
+- **F9:** képernyőolvasó mód ki-be. Ilyenkor a dekódlista egyoszlopos: elöl a hívójel és az, hogy mit mond.
+- **F8:** az állomás állapota (sáv, frekvencia, vétel vagy adás, a QSO lépése, a következő üzenet, adás közben ALC és teljesítmény, ha a rádió jelenti).
+- **F6** CQ hívás, **Enter** a dekódlistán hívás, **Ctrl+T** adás engedélyezése, **Esc** leállítás.
+- **Tab** halad végig a vezérlőkön. A TX frekvenciát vízesés nélkül a **Szabad hely** gomb és a TX mező állítja.
+- Bemondás szól, ha valaki hív, ha válaszol a partner, ha új DXCC hív CQ-t, és amikor az adás indul vagy leáll. Ki lehet kapcsolni, illetve az összes CQ bemondása bekapcsolható (Beállítások, Megjelenés).
+
+Az automatikus bemondáshoz Qt 6.8 vagy újabb kell (Ubuntu 26.04, Debian 13, Fedora 43, Windows). Az Ubuntu 24.04-es és Debian 12-es csomagban, valamint az AppImage-ben nincs bemondás; ott az F8 egy mezőbe írja az állapotot, és oda viszi a fókuszt. Windowson NVDA-val még senki nem próbálta.
+
 ## Billentyűk
 
 | | |
@@ -162,6 +176,8 @@ Tailscale-lel éred el. Részletek és automatikus indítás: [INSTALL.md](INSTA
 | F5 | Napló |
 | F6 | CQ hívás |
 | F7 | Sávfigyelő |
+| F8 | Állapot felolvasása |
+| F9 | Képernyőolvasó mód |
 | Ctrl+T | Adás engedélyezése |
 | Esc | Adás leállítása |
 | Enter a dekódlistán | hívás |

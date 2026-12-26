@@ -147,6 +147,15 @@ static void testStatusText()
     CHECK(!speech::statusText(s).contains("következő"));
 }
 
+static void testSpeechOutput()
+{
+    // Speech goes to the system default: that must not be the radio.
+    CHECK(speech::mayReachRadio("", "alsa_output.usb-rig"));
+    CHECK(speech::mayReachRadio("alsa_output.usb-rig", "alsa_output.usb-rig"));
+    CHECK(!speech::mayReachRadio("alsa_output.usb-rig", "alsa_output.speaker"));
+    CHECK(!speech::mayReachRadio("alsa_output.usb-rig", ""));   // default unknown
+}
+
 int main(int argc, char** argv)
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -157,6 +166,7 @@ int main(int argc, char** argv)
     testSpokenList();
     testStatusIcons();
     testStatusText();
+    testSpeechOutput();
     if (failures)
         std::fprintf(stderr, "%d failure(s)\n", failures);
     else

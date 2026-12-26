@@ -37,6 +37,7 @@
 #include "rig/RigControl.h"
 
 #include <QAction>
+#include <QAccessible>
 #include <QApplication>
 #include <QButtonGroup>
 #include <QFrame>
@@ -236,6 +237,12 @@ MainWindow::MainWindow(bool headless, QWidget* parent) : QMainWindow(parent), he
                                         "hangeszközeit és a rig típusát."));
             openSettings();
         });
+    QTimer::singleShot(3000, this, [this] {
+        if (const QString w = speechOutputWarning(); !w.isEmpty() && !headless_) {
+            qWarning().noquote() << w;
+            status(w, 30000);
+        }
+    });
 }
 
 MainWindow::~MainWindow()
@@ -1463,6 +1470,17 @@ void MainWindow::readOut(const QString& text)
         statusRead_->setFocus();   // an older Qt: the reader speaks the focused field
 }
 
+// A screen reader's speech on the radio's sound card would be transmitted.
+QString MainWindow::speechOutputWarning() const
+{
+    const bool reader = settings_.spokenList || (settings_.speak && QAccessible::isActive());
+    if (!reader || !speech::mayReachRadio(settings_.audioOut, audio_->defaultOutput()))
+        return {};
+    return tr("Figyelem: a rádió kimenete a rendszer alapértelmezett hangeszköze, ezért a képernyőolvasó "
+              "beszéde adásba kerülhet. Legyen a hangszóró a rendszer alapértelmezett kimenete, a programban "
+              "pedig válaszd ki a rádió hangkártyáját.");
+}
+
 void MainWindow::readStatus()
 {
     const QString next = !pendingFreeText_.isEmpty() ? pendingFreeText_ : QString::fromStdString(seq_.currentMessage());
@@ -1481,6 +1499,7 @@ void MainWindow::toggleScreenReaderMode()
     readOut(settings_.spokenList
                 ? tr("Szia! Bekapcsoltam a képernyőolvasó módot, segítek a program használatában. "
                      "F8: állapot, F6: CQ hívás, Escape: adás leállítása, F9: kikapcsolás.")
+                      + (speechOutputWarning().isEmpty() ? QString() : " " + speechOutputWarning())
                 : tr("Képernyőolvasó mód kikapcsolva"));
 }
 
@@ -2058,6 +2077,8 @@ void MainWindow::openSettings()
                          old.rig != settings_.rig || dlg.rigTested();
     applyTheme();
     applySettings(devices);
+    if (const QString w = speechOutputWarning(); !w.isEmpty())
+        notice(tr("Hangkimenet"), w);
     lotw_->setEnabled(settings_.lotwMark);
     if (old.extraLogs != settings_.extraLogs)
         rebuildWorked();

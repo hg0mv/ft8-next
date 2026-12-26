@@ -607,5 +607,8 @@
  "%1 watt": "%1 watts",
  "Szia! Bekapcsoltam a képernyőolvasó módot, segítek a program használatában. F8: állapot, F6: CQ hívás, Escape: adás leállítása, F9: kikapcsolás.": "Hello! Screen reader mode is on, I will help you use the program. F8: status, F6: call CQ, Escape: stop transmitting, F9: turn off.",
  "Képernyőolvasó mód kikapcsolva": "Screen reader mode off",
- "Állapot": "Status"
+ "Állapot": "Status",
+ "Figyelem: a rádió kimenete a rendszer alapértelmezett hangeszköze, ezért a képernyőolvasó beszéde adásba kerülhet. Legyen a hangszóró a rendszer alapértelmezett kimenete, a programban pedig válaszd ki a rádió hangkártyáját.": "Warning: the radio output is the system's default sound device, so screen reader speech may be transmitted. Make the speaker the system default and choose the radio's sound card in the program.",
+ "Hangkimenet": "Audio output",
+ "A rádió hangkártyája, ne a rendszer alapértelmezett kimenete.": "The radio's sound card, not the system default output."
 }

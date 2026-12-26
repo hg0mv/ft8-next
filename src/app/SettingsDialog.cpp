@@ -124,6 +124,7 @@ SettingsDialog::SettingsDialog(const AppSettings& s, AudioEngine* audio, RigCont
     auto* auf = new QFormLayout(au);
     audioIn_ = makeCombo();
     audioOut_ = makeCombo();
+    audioOut_->setAccessibleDescription(tr("A rádió hangkártyája, ne a rendszer alapértelmezett kimenete."));
     auf->addRow(tr("Bemenet (rádióból):"), audioIn_);
     auf->addRow(tr("Kimenet (rádióba):"), audioOut_);
     auto* pairBtn = new QPushButton(tr("Párosítás a rádióval"));

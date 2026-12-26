@@ -607,5 +607,8 @@
  "%1 watt": "%1 vatios",
  "Szia! Bekapcsoltam a képernyőolvasó módot, segítek a program használatában. F8: állapot, F6: CQ hívás, Escape: adás leállítása, F9: kikapcsolás.": "¡Hola! El modo lector de pantalla está activado, te ayudaré a usar el programa. F8: estado, F6: llamar CQ, Escape: detener la transmisión, F9: desactivar.",
  "Képernyőolvasó mód kikapcsolva": "Modo lector de pantalla desactivado",
- "Állapot": "Estado"
+ "Állapot": "Estado",
+ "Figyelem: a rádió kimenete a rendszer alapértelmezett hangeszköze, ezért a képernyőolvasó beszéde adásba kerülhet. Legyen a hangszóró a rendszer alapértelmezett kimenete, a programban pedig válaszd ki a rádió hangkártyáját.": "Atención: la salida de la radio es el dispositivo de sonido predeterminado del sistema, por lo que la voz del lector de pantalla puede transmitirse. Deja el altavoz como predeterminado y elige en el programa la tarjeta de sonido de la radio.",
+ "Hangkimenet": "Salida de audio",
+ "A rádió hangkártyája, ne a rendszer alapértelmezett kimenete.": "La tarjeta de sonido de la radio, no la salida predeterminada del sistema."
 }

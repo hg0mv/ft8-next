@@ -13,6 +13,7 @@ public:
     ~PipeWireAudio() override;
 
     QVector<AudioDevice> devices() const override;
+    QString defaultOutput() const override;
     void startCapture(const QString& nodeName) override;
     void startPlayback(const QString& nodeName) override;
 

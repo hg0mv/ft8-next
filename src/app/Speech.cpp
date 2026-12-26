@@ -150,4 +150,9 @@ QString statusText(const Status& s)
     return parts.join(QStringLiteral(", "));
 }
 
+bool mayReachRadio(const QString& radioOutput, const QString& systemDefault)
+{
+    return radioOutput.isEmpty() || radioOutput == systemDefault;
+}
+
 } // namespace speech

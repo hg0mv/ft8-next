@@ -49,4 +49,8 @@ struct Status {
 };
 QString statusText(const Status& s);
 
+// The screen reader talks into the system's default output: true if that is (or
+// with no radio output chosen, will be) where the radio gets its audio.
+bool mayReachRadio(const QString& radioOutput, const QString& systemDefault);
+
 } // namespace speech

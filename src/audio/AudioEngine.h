@@ -40,6 +40,8 @@ public:
     bool isConnected() const { return connected_; }
     QString lastError() const { return error_; }
     virtual QVector<AudioDevice> devices() const = 0;
+    // Name of the system's default output device, empty if not known.
+    virtual QString defaultOutput() const = 0;
 
     // Empty name = system default device.
     virtual void startCapture(const QString& name) = 0;
