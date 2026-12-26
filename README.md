@@ -41,7 +41,7 @@ it.
 * **Interface:** English, Hungarian, German, French and Spanish UI. It follows the system language by default.
 * **Desktop:** dark faceplate theme, HiDPI fractional scaling and Wayland support; desktop notifications on Linux and Windows.
 
-Design notes (in Hungarian): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+How it is built (in Hungarian): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Installing
 
@@ -57,6 +57,7 @@ sudo apt install build-essential cmake pkg-config qt6-base-dev \
 cmake -S . -B build
 cmake --build build -j
 ctest --test-dir build        # unit tests
+python3 tests/web_smoke.py    # headless mode and web control, about 2 minutes
 ./build/src/app/ft8next       # the program
 ```
 

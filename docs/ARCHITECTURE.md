@@ -1,11 +1,12 @@
-# FT-8 Next – architektúra és P0 terv
+# FT-8 Next – architektúra
 
 ## Cél
 
-Natív, grafikus, csak Linuxra készülő FT8 program, amely a meglévő Linuxos
-FT8 programok (WSJT-X és forkjai, JTDX, MSHV, Nexus) visszatérő gyengeségeit
+Natív, grafikus FT8/FT4 program Linuxra és Windowsra, amely a meglévő FT8
+programok (WSJT-X és forkjai, JTDX, MSHV, Nexus) visszatérő gyengeségeit
 célozza: hangeszköz-kezelés, HiDPI/Wayland, „vándorló” soros portok, zsúfolt
-felület, külön programokat igénylő munkafolyamat.
+felület, külön programokat igénylő munkafolyamat. Eredetileg csak Linuxra
+készült; a Windows változat később került hozzá.
 
 Döntések (2026-12-07): **C++20 + Qt6 Widgets**, **GPLv3 vagy újabb**,
 **saját dekóder** a nyilvános FT8 protokollleírás alapján (nem WSJT-X port,
@@ -15,32 +16,36 @@ nem mfsk-core), név: **FT-8 Next**.
 
 ```
 ┌──────────────────────────── src/app (Qt6 Widgets) ────────────────────────────┐
-│ MainWindow: időzítés (15 s-os UTC szeletek), dekód-ütemezés, adásvezérlés      │
-│ WaterfallWidget · DecodeTableModel (sáv + QSO nézet) · SettingsDialog          │
-│ AdifLogger (ADIF 3) · WsjtxUdp (WSJT-X UDP protokoll) · TimeSync               │
-├──────────────────────────────┬────────────────────────────────────────────────┤
-│ src/audio/PipeWireAudio       │ src/rig/RigControl                             │
-│ natív PipeWire (libpipewire)  │ libhamlib, külön szálon; /dev/serial/by-id      │
-│ 12 kHz RX gyűrűpuffer + UTC   │ CAT / RTS / DTR / VOX PTT, rigctld (NET rigctl) │
-│ időbélyeg, 48 kHz TX           │                                                │
-├──────────────────────────────┴────────────────────────────────────────────────┤
+│ MainWindow: időzítés (15 s / 7,5 s-os UTC szeletek), dekód-ütemezés, adás      │
+│ ablakok: vízesés, dekódlisták, beállítások, napló, térkép, sávfigyelő          │
+│ AdifLogger · WsjtxUdp · PskReporter · QslUploader · TimeSync                   │
+│ WebServer · WebAuth · web/index.html (böngészős vezérlés)                      │
+├──────────────────────┬──────────────────────┬─────────────────────────────────┤
+│ src/audio             │ src/rig/RigControl    │ src/platform                    │
+│ AudioEngine felület:  │ libhamlib, külön      │ soros portok és hangeszközök,   │
+│ PipeWireAudio (Linux),│ szálon; CAT / RTS /   │ a két rendszer különbségei      │
+│ QtAudioEngine (Win,   │ DTR / VOX PTT,        │                                 │
+│ WASAPI)               │ rigctld               │                                 │
+├──────────────────────┴──────────────────────┴─────────────────────────────────┤
 │ src/core (Qt-független, egységtesztelt)                                        │
-│ message: 77 bites üzenetek (i3=0.0, 0.1, 0.5, 1, 2, 4), hívójel-hash tábla     │
-│ protocol: CRC-14, LDPC(174,91) kódolás, Costas + Gray tónusleképezés           │
-│ synth: folytonos fázisú GFSK (BT=2) · ldpc: BP + OSD dekódoló                  │
-│ decoder: saját többmenetes dekóder · qso: automatikus QSO-léptetés · wav        │
+│ message, protocol, synth, ldpc, decoder, ft4, ft4decoder, ap: a két mód        │
+│ qso: QSO-léptetés, versenyek, Hound · adif, cabrillo, worked, cty, qsl         │
+│ freqplan, txlevel, timesync, pskreporter, bandwatch, lotwusers, usbtopo, geo   │
+│ http, spectrum (böngészős vezérlés) · wav                                      │
 └────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 A `src/core` könyvtár nem függ a Qt-tól: a `ft8next-cli` parancssori eszköz és
-az egységtesztek is erre épülnek, később egy headless/távoli mód (P2) is.
+az egységtesztek is erre épülnek.
 
 ## A dekóder (saját fejlesztés)
 
 1. **Durva keresés.** Negyed szimbólumos lépésű, 3,125 Hz-es felbontású
    spektrogram; minden (idő, frekvencia) cellára a három Costas-tömb
    teljesítményaránya; robusztus (40. percentilis) normalizálás, helyi
-   maximumok, legfeljebb 300 jelölt.
+   maximumok, legfeljebb 300 jelölt. A korán induló jelek (dt −2,5 s-ig)
+   külön listába kerülnek, hogy a zajosabb pontszámuk ne szorítsa ki a gyenge
+   jeleket.
 2. **Alapsávra keverés.** A teljes 15 s-os szelet egyetlen 192 000 pontos
    FFT-je; jelöltenként a környező sáv kivágása és 3200 pontos inverz FFT
    → 200 Hz-es komplex alapsáv, szimbólumonként 32 minta.
@@ -48,29 +53,28 @@ az egységtesztek is erre épülnek, később egy headless/távoli mód (P2) is.
    lépésben, a Costas-szimbólumok koherens energiájára.
 4. **Lágy bitek.** 1, 2 és 3 szimbólumos koherens metrikák (az FT8
    tónusai szimbólumonként egész periódust tesznek meg, így a szomszédos
-   szimbólumok fázisa összeadható), normalizálás, LLR skálázás.
+   szimbólumok fázisa összeadható), normalizálás, LLR skálázás. Halkuló,
+   zavart jelhez egy szimbólumonként arányosított metrika is van.
 5. **LDPC.** Log-tartományú belief propagation (30 iteráció); ha nem
    konvergál és a szinkron elég erős, rendezett statisztikájú dekódolás (OSD,
-   1. rend + részleges 2. rend) távolságkorláttal.
+   1. rend + részleges 2. rend) távolságkorláttal; az OSD a BP első három
+   iterációjának részeredményeit is megkapja.
 6. **Ellenőrzés.** CRC-14, újrakódolt tónusok és a vett szimbólumok
    egyezése, SNR becslés 2500 Hz-es referenciasávra.
 7. **Kivonás.** A sikeres dekódok jelét újraszintetizáljuk, lassan változó
    komplex amplitúdót becslünk, kivonjuk, és a keresés újraindul (3 menet).
 8. **Többszálúság.** A jelöltek feldolgozása szálkészleten fut.
 
-Mérés (`ft8next-cli bench`, AWGN, 2500 Hz-es SNR, 60 próba / pont):
+Mérés (`ft8next-cli bench -19 -22 100`, 2026-12-26; AWGN, 2500 Hz-es SNR, AP
+nélkül):
 
 | SNR (dB) | −19 | −20 | −21 | −22 |
 |---|---|---|---|---|
-| Sikeres dekód | 95 % | 70 % | 25 % | 3 % |
+| Sikeres dekód | 98 % | 84 % | 30 % | 7 % |
 
-300 zajszeletben 0 hamis dekód; 31 egymásra lógó jel egy szeletben: 31/31.
-
-Valódi, zsúfolt 20 m-es felvételeken (az ft8_lib tesztkészlete, WSJT-X
-referenciadekódokkal) a WSJT-X által dekódolt 1289 üzenetből 1078-at (84 %)
-találunk meg. Egy ilyen felvétel a `tests/data` mappában regressziós teszt.
-Az 50 %-os küszöb kb. −20,4 dB (a WSJT-X-szel való összevetés: [BENCHMARK.md](BENCHMARK.md)). A következő lépés a WSJT-X-szel azonos
-felvételeken végzett nyilvános összehasonlítás (lásd P1).
+300 zajszeletben 0 hamis dekód. Valódi felvételeken a WSJT-X `jt9` találatainak
+88,1 %-át találjuk meg; a részletek és az eddigi javítások:
+[BENCHMARK.md](BENCHMARK.md).
 
 ## Időzítés
 
@@ -105,22 +109,6 @@ az adást, a válasz a hallott szelettel ellentétes periódusban megy. A QSO
 automatikusan naplózódik (ADIF) RR73 küldésekor vagy RRR/RR73 vételekor, és
 WSJT-X `QSOLogged` + `LoggedADIF` UDP üzenet is megy a naplóprogramoknak.
 Csak hivatalos 77 bites üzenettípusokat küldünk.
-
-## P0 mérföldkő állapota
-
-| Funkció | Állapot |
-|---|---|
-| FT8 vétel: vízesés, dekódlisták, többszálú dekódolás | kész |
-| FT8 adás, automatikus QSO-léptetés | kész (valós rádióval tesztelendő) |
-| PipeWire hang, szintmérő, stabil eszköznév, újracsatlakozás | kész (valós eszközzel tesztelendő) |
-| Hangolás gomb + adási szint csúszka (ALC beállításhoz) | kész; TX szint varázsló (ALC/teljesítmény mérés CAT-on, `core/txlevel`): kész |
-| Hamlib CAT + PTT (CAT, RTS/DTR, VOX), `/dev/serial/by-id` | kész (valós rádióval tesztelendő) |
-| Wayland/HiDPI (töredék skálázás), sötét téma, betűméret | kész |
-| ADIF napló, WSJT-X UDP (Heartbeat, Status, Decode, Reply, Halt, QSOLogged) | kész |
-| AP (a priori) dekódolás: CQ, saját hívójel, saját + partner hívójel, RRR/73/RR73 | kész (lásd lent) |
-| PSK Reporter feltöltés (IPFIX, `core/pskreporter`, 5 percenként, óránként egyszer hívójelenként és sávonként) | kész |
-| Időszinkron-ellenőrzés (NTP-mérés, DT-statisztika), első indítási beállítás | kész |
-| Rig és USB hangkártya automatikus párosítása (ugyanaz az USB hub, `core/usbtopo`) | kész |
 
 ## Térkép (P1)
 
@@ -244,15 +232,26 @@ az app fordítja őket megjelenítéskor.
 vagy elavult fordításokat (a CI is futtatja). Új felirat: `tr("…")`, majd a
 négy JSON-ba bekerül a fordítása.
 
-## Következő lépések
+## Versenyek és Hound
 
-* **P0b:** kész. Hátra van a tesztelés további valós rádiókkal (IC-7300,
-  FT-710, …).
-* **P1:** (FT4, térkép, riasztások, LoTW/QRZ feltöltés, nyelvek kész, LoTW-felhasználó
-  jelzése is) Wavelog feltöltés, rádiónkénti profilok, Flatpak/AUR (a .deb/.rpm/AppImage kész, lásd INSTALL.md),
-  aarch64; dekóder-benchmark WSJT-X felvételeken.
-* **P2:** több vevő/sáv egyszerre (TCI, Flex, SoapySDR), Fox/Hound,
-  versenymódok, headless + böngészős távkezelés.
+`core/qso` és `core/message`: lokátoros versenyek (NA VHF, WW Digi, ARRL Digi),
+ARRL Field Day, FT Roundup, EU VHF, és a Fox/Hound Hound oldala (SuperFox
+nincs). `core/cabrillo`: a beadandó napló. Terv:
+`docs/superpowers/specs/2026-12-25-versenymodok-design.md`.
+
+## Ablak nélküli mód és böngészős vezérlés
+
+`ft8next --headless`: ugyanaz a program, meg nem jelenített főablakkal
+(`offscreen` Qt platform), így az időzítés és a QSO-léptetés nincs
+megduplázva. Saját kis HTTP szerver (`app/WebServer`, `core/http`): az oldal
+egyetlen fájl, az állapot és a vízesés Server-Sent Events-en megy, a parancsok
+POST kérések. Jelszó (PBKDF2), csak helyi és Tailscale címek. Az adás leáll, ha
+kb. 15 s-ig nem jelentkezik böngésző, és akkor is, ha egy adás túllépi a
+periódusát. Terv: `docs/superpowers/specs/2026-12-26-headless-web-design.md`.
+
+## Ami még hátravan
+
+A mindenkori állapot az [ALLAPOT.md](../ALLAPOT.md)-ben van.
 
 ## Protokolladatok forrása
 

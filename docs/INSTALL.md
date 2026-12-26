@@ -83,17 +83,22 @@ Settings → Apps.
 computer. Set callsign, locator, sound devices and rig first in the normal program
 (the two share their settings).
 
-* The first start prints a password. Change it with `ft8next --set-web-password`
-  (reads it from standard input) or in Settings, Network.
+* Set a password before the first start with `ft8next --set-web-password` (type it
+  and press Enter; at least 8 characters), or in Settings, Network. Without one the
+  first start makes up a password and prints it, under systemd into the journal.
 * Open `http://<address of the machine>:8073`. Another port: `--web-port N`.
 * Only local and Tailscale addresses are served. The connection is plain HTTP: on a
   network you do not trust, use Tailscale, which encrypts it. Do not forward the port
   from your router.
 * Transmitting stops within about 15 seconds when no browser page is watching
   (phone locked, Wi-Fi gone).
+* Also switch on the transmit time-out timer of the radio: it is the only thing
+  that releases the transmitter if the computer crashes or loses power.
+* The mode has been tried on Linux only.
 
 To start it with the machine, save as `~/.config/systemd/user/ft8next.service`
-(adjust the path for an AppImage):
+(the path is that of the `.deb` and `.rpm` packages; a build you installed yourself
+is in `/usr/local/bin`, for an AppImage give the path of the file):
 
 ```ini
 [Unit]
@@ -101,7 +106,7 @@ Description=FT-8 Next (headless)
 After=pipewire.service
 
 [Service]
-ExecStart=/usr/local/bin/ft8next --headless
+ExecStart=/usr/bin/ft8next --headless
 Restart=on-failure
 
 [Install]
