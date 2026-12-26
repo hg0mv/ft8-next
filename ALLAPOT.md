@@ -4,7 +4,7 @@
 
 - Natív FT8/FT4 program Linuxra és Windowsra (C++20, Qt6, Hamlib), GPLv3, `hg0mv/ft8-next`.
 - Verzió: 0.1.0, korai előkiadás. Éterben eddig Yaesu FT-891-gyel tesztelve.
-- A tervezett funkciók a Wavelog-feltöltés kivételével mind a `main` ágon vannak; a v0.1.0 (2026-12-09) óta nincs kiadás.
+- Minden tervezett funkció kész (a Wavelog-feltöltés a `wavelog` ágon); a v0.1.0 (2026-12-09) óta nincs kiadás.
 
 ## Ami kész
 
@@ -22,6 +22,7 @@
 
 ## Élőben még kipróbálandó
 
+- Wavelog-feltöltés valódi Wavelog-példánnyal (eddig csak ál-szerver ellen)
 - Headless mód telefonról, rádióval (Windowson még egyszer sem futott)
 - Versenymódok éles versenyben; a Cabrillo `CONTEST` neveket a szabályzattal egyeztetni
 - Hound mód éles Fox állomással
@@ -36,7 +37,6 @@ Döntés (2026-12-25): előbb minden tervet megcsinálunk, és a következő kia
 
 ## Ami még hátravan
 
-- **Wavelog feltöltés** (a végére hagyva).
 - **1.0 kiadás.** A kiadás menete: `docs/INSTALL.md` vége (verzió emelése a `CMakeLists.txt`-ben, majd `v*` tag);
   a `packaging/…metainfo.xml` kiadáslistája és leírása is frissítendő.
 - Kihagyva: Flatpak, AUR, több vevő/sáv (nincs hozzá hardver).

@@ -35,7 +35,7 @@ it.
 * **EU VHF:** report, serial number and six-character grid, callsigns sent as hashes (needs a 6-character locator in the settings).
 * **ARRL Field Day and FT Roundup:** your class and section, or state or serial number (counted automatically); the exchange goes into the ADIF log.
 * **LoTW users:** a ✓ marks stations that uploaded to LoTW in the last year (ARRL's list, fetched weekly; can be turned off).
-* **Logging and spotting:** ADIF log with a built-in log window (search, filter by band, mode and date, edit or delete QSOs, every ADIF field kept), WSJT-X compatible UDP (GridTracker2, logging programs), PSK Reporter, and LoTW (via TQSL) and QRZ.com upload.
+* **Logging and spotting:** ADIF log with a built-in log window (search, filter by band, mode and date, edit or delete QSOs, every ADIF field kept), WSJT-X compatible UDP (GridTracker2, logging programs), PSK Reporter, and LoTW (via TQSL), QRZ.com and Wavelog upload.
 * **Clock sync check**: its own NTP measurement plus timedatectl / chrony on Linux, and the mean and median DT of
   received signals, with a details window and a per-slot DT plot (click the Clock lamp).
 * **Interface:** English, Hungarian, German, French and Spanish UI. It follows the system language by default.
@@ -58,6 +58,7 @@ cmake -S . -B build
 cmake --build build -j
 ctest --test-dir build        # unit tests
 python3 tests/web_smoke.py    # headless mode and web control, about 2 minutes
+python3 tests/wavelog_smoke.py  # upload against a stand-in Wavelog
 ./build/src/app/ft8next       # the program
 ```
 

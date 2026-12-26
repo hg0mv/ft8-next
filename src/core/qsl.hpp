@@ -24,6 +24,7 @@ struct UploadOutcome {
         Duplicate,   // already there: nothing more to do
         Retry,       // temporary (network, server): keep and try later
         Fail,        // permanent: keep aside and tell the user
+        Blocked,     // the settings are wrong: keep, tell the user, try later
     } kind = Fail;
     std::string text {};  // short description for the status bar (translation key, see FT8_TR)
     std::string detail {}; // extra detail shown in parentheses, untranslated
@@ -34,6 +35,13 @@ UploadOutcome qrzOutcome(const std::map<std::string, std::string>& r);
 
 // Outcome of a "tqsl -d -u -a compliant -x" run from its exit code.
 UploadOutcome tqslOutcome(int exitCode);
+
+// Address of a Wavelog API endpoint from what the user typed; empty for an empty address.
+std::string wavelogUrl(std::string_view base, std::string_view endpoint);
+
+// Outcome of one QSO sent to Wavelog: HTTP status (0: no answer), the "status"
+// field, "adif_count" (-1: not sent), and the "messages" or "reason" text of the answer.
+UploadOutcome wavelogOutcome(int http, std::string_view status, int count, std::string_view message);
 
 // Station location names from TQSL's station_data XML file.
 std::vector<std::string> parseStationLocations(std::string_view xml);

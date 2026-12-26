@@ -59,7 +59,7 @@ struct AppSettings {
     bool alertNotify = true;     // desktop notification for new DXCC (band)
     bool lotwMark = true;       // mark LoTW users (downloads ARRL's list weekly)
     QStringList extraLogs;      // other ADIF logs counted as worked (e.g. WSJT-X)
-    QslSettings qsl;            // LoTW / QRZ upload
+    QslSettings qsl;            // LoTW / QRZ / Wavelog upload
 
     // The radio fields above (rig, audio, TX level) are the live values; save()
     // stores them in the active profile.
