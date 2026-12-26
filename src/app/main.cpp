@@ -80,7 +80,6 @@ int main(int argc, char** argv)
     QApplication::setDesktopFileName("io.github.hg0mv.FT8Next");
     QApplication::setWindowIcon(QIcon(":/ui/ft8next.png"));
 
-    faceplate::loadFonts();
     {
         AppSettings s;
         s.load();
@@ -100,6 +99,8 @@ int main(int argc, char** argv)
     p.addOption({"web-port", QCoreApplication::translate("main", "A webes vezérlés portja."), "port"});
     p.addOption({"set-web-password", QCoreApplication::translate("main", "A webes jelszó megadása a szabványos bemeneten, majd kilépés.")});
     p.process(app);
+    // Only now: --help and --version exit() inside process(), and Qt warns if fonts are loaded by then.
+    faceplate::loadFonts();
 
     if (p.isSet("set-web-password")) {
         const QString password = QTextStream(stdin).readLine();

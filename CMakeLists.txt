@@ -69,6 +69,13 @@ endif()
 
 if(FT8NEXT_BUILD_GUI)
   add_subdirectory(src/app)
+  # --version leaves through exit(): nothing may be left half torn down then.
+  if(FT8NEXT_BUILD_TESTS AND UNIX)
+    add_test(NAME ft8next-version COMMAND ft8next --version)
+    set_tests_properties(ft8next-version PROPERTIES
+      ENVIRONMENT QT_QPA_PLATFORM=offscreen
+      FAIL_REGULAR_EXPRESSION "QThreadStorage")
+  endif()
 endif()
 
 # ---- packages (cpack -G DEB / RPM) -------------------------------------------
