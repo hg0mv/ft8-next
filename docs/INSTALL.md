@@ -7,7 +7,8 @@ Pick the one for your distribution:
 
 | System | File | Install |
 |---|---|---|
-| Ubuntu 24.04 or newer, Linux Mint 22 | `ft8next_<version>_ubuntu24.04_amd64.deb` | `sudo apt install ./ft8next_*_ubuntu24.04_amd64.deb` |
+| Ubuntu 24.04, Linux Mint 22 | `ft8next_<version>_ubuntu24.04_amd64.deb` | `sudo apt install ./ft8next_*_ubuntu24.04_amd64.deb` |
+| Ubuntu 26.04 (releases after 1.0.0; for 1.0.0 use the AppImage) | `ft8next_<version>_ubuntu26.04_amd64.deb` | `sudo apt install ./ft8next_*_ubuntu26.04_amd64.deb` |
 | Debian 13 (trixie) | `ft8next_<version>_debian13_amd64.deb` | `sudo apt install ./ft8next_*_debian13_amd64.deb` |
 | Debian 12 (bookworm) | `ft8next_<version>_debian12_amd64.deb` | `sudo apt install ./ft8next_*_debian12_amd64.deb` |
 | Fedora 43 | `ft8next-<version>_fedora43.x86_64.rpm` | `sudo dnf install ./ft8next-*_fedora43.x86_64.rpm` |

@@ -23,9 +23,10 @@ jobs:
       fail-fast: false
       matrix:
         arch: [x86_64, aarch64]
-        tag: [ubuntu24.04, debian13, debian12, fedora43, appimage]
+        tag: [ubuntu24.04, ubuntu26.04, debian13, debian12, fedora43, appimage]
         include:
           - { tag: ubuntu24.04, image: 'ubuntu:24.04', kind: deb }
+          - { tag: ubuntu26.04, image: 'ubuntu:26.04', kind: deb }
           - { tag: debian13, image: 'debian:13', kind: deb }
           - { tag: debian12, image: 'debian:12', kind: deb }
           - { tag: fedora43, image: 'fedora:43', kind: rpm }
