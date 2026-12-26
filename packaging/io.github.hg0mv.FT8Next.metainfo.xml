@@ -19,7 +19,9 @@
       <li>Multi-pass FT8 and FT4 decoder with a priori (AP) decoding</li>
       <li>Waterfall, band activity and automatic QSO sequencing</li>
       <li>Map of heard stations, alerts for new DXCC entities, bands and grids</li>
-      <li>ADIF log, WSJT-X compatible UDP, PSK Reporter, LoTW and QRZ.com upload</li>
+      <li>ADIF log, WSJT-X compatible UDP, PSK Reporter, LoTW, QRZ.com and Wavelog upload</li>
+      <li>Contest modes with Cabrillo export, and the Hound side of Fox/Hound</li>
+      <li>Headless mode with control from a browser</li>
       <li>English, Hungarian, German, French and Spanish user interface</li>
     </ul>
   </description>
@@ -29,6 +31,7 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.0" date="2026-12-26"/>
     <release version="0.1.0" date="2026-12-09"/>
   </releases>
 </component>

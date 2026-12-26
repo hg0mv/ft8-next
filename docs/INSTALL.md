@@ -125,11 +125,12 @@ queues stay in `~/.local/share/ft8next/`.
 ## Making a release (for developers)
 
 1. Raise the version in the `project(… VERSION …)` line of `CMakeLists.txt`.
-2. Push a `v*` tag, e.g. `git tag v0.2.0 && git push origin v0.2.0`.
+2. Push a `v*` tag, e.g. `git tag v1.1.0 && git push origin v1.1.0`.
 
 The tag starts the **Packages** workflow. It builds every package (the Windows
 installer and zip too), installs each one on a clean system, starts it, and
-attaches the packages to a *draft* release. Publish the draft on GitHub.
+attaches the packages to a *draft* release. Put the notes from `docs/releases/`
+into it and publish the draft on GitHub.
 
 To build locally with Docker:
 

@@ -2,15 +2,15 @@
 
 Native FT8 and FT4 program for Linux and Windows, written in C++20 with Qt6 and Hamlib (PipeWire audio on Linux, WASAPI on Windows). Licensed under GPLv3.
 
-> **Status:** early pre-release (0.1). Tested on air with a Yaesu FT-891 so far.
-> Reports from other radios are welcome.
+> **Status:** 1.0. Used on air with a Yaesu FT-891. Headless mode, the contest modes,
+> Fox/Hound and other radios still need testers: reports are welcome.
 
 ![FT-8 Next](docs/screenshot.png)
 
 **How FT8-Next is made:** HG0MV designs the program and tests it on the air. Much of the
 code is written by an AI coding assistant (Anthropic's Claude) under his direction; the
-commits show it as co-author. Every change is checked with simulated and recorded signals
-and by testers in real QSOs. The full source is here under the GPLv3, so anyone can review
+commits show it as co-author. Changes are checked with simulated and recorded signals,
+and on the air by the people who use it. The full source is here under the GPLv3, so anyone can review
 it.
 
 ## Features
