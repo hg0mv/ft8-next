@@ -582,5 +582,12 @@
  "%1, %2 állomásnak: %3": "%1 to %2: %3",
  "%1 decibel": "%1 decibels",
  "Adtam: %1": "Sent: %1",
- " és még %1": " and %1 more"
+ " és még %1": " and %1 more",
+ "Fontos események bemondása képernyőolvasóval": "Announce important events to the screen reader",
+ "A CQ hívásokat is mondja be": "Announce CQ calls too",
+ "Képernyőolvasó mód (egyoszlopos dekódlista)": "Screen reader mode (one-column decode list)",
+ "A bemondáshoz Qt 6.8 vagy újabb kell.": "Announcements need Qt 6.8 or newer.",
+ "Adás letiltva": "TX disabled",
+ "Adás vége": "Transmission ended",
+ "Hangolás: adásban": "Tuning: transmitting"
 }

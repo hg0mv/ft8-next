@@ -57,6 +57,9 @@ struct AppSettings {
     bool alertNewCall = false;
     bool alertNewCallBand = false;
     bool alertNotify = true;     // desktop notification for new DXCC (band)
+    bool speak = true;          // announce important events to a screen reader
+    bool speakCq = false;       // ...CQ calls too
+    bool spokenList = false;    // one-column decode list for screen readers
     bool lotwMark = true;       // mark LoTW users (downloads ARRL's list weekly)
     QStringList extraLogs;      // other ADIF logs counted as worked (e.g. WSJT-X)
     QslSettings qsl;            // LoTW / QRZ / Wavelog upload

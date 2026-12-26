@@ -4,6 +4,7 @@
 #include "AdifLogger.h"
 #include "AppSettings.h"
 #include "DecodeTableModel.h"
+#include "Speech.h"
 #include "core/ft4.hpp"
 #include "core/cty.hpp"
 #include "core/worked.hpp"
@@ -72,6 +73,10 @@ protected:
 private:
     void buildUi();
     void notice(const QString& title, const QString& text);
+    // To the screen reader; status() also shows the text in the status bar.
+    void say(const QString& text, bool urgent = false);
+    void status(const QString& text, int ms);
+    speech::Repeats repeats_;
     const bool headless_;
     void applySettings(bool reopenDevices);
     void applyTheme();

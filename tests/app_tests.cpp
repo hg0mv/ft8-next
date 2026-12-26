@@ -75,12 +75,25 @@ static void testSlotAnnouncement()
     CHECK(!n.text.contains("HA1ABC"));
 }
 
+static void testAnnouncing()
+{
+    CHECK(speech::canAnnounce() == (QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)));
+    // A warning that keeps coming back is not said again and again.
+    speech::Repeats r;
+    CHECK(r.fresh("Hang: hiba", 1000));
+    r.said("Hang: hiba", 1000);
+    CHECK(!r.fresh("Hang: hiba", 30000));
+    CHECK(r.fresh("Más", 30000));
+    CHECK(r.fresh("Hang: hiba", 61001));
+}
+
 int main(int argc, char** argv)
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QApplication app(argc, argv);
     testRowText();
     testSlotAnnouncement();
+    testAnnouncing();
     if (failures)
         std::fprintf(stderr, "%d failure(s)\n", failures);
     else

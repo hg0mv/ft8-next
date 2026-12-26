@@ -3,6 +3,7 @@
 #pragma once
 #include "DecodeTableModel.h"
 
+#include <QHash>
 #include <QString>
 #include <QVector>
 
@@ -19,5 +20,23 @@ struct Announcement {
 // The one short announcement for a receive period: at most three stations, the
 // most important first. CQ calls of no special interest only with cqToo.
 Announcement slotAnnouncement(const QVector<DecodeRow>& rows, bool cqToo);
+
+// Whether this Qt can make a screen reader speak on its own (6.8 and newer).
+bool canAnnounce();
+void announce(QObject* context, const QString& text, bool urgent);
+
+// Keeps a warning that comes back again and again from being repeated.
+class Repeats {
+public:
+    void said(const QString& text, qint64 nowMs) { at_[text] = nowMs; }
+    bool fresh(const QString& text, qint64 nowMs) const
+    {
+        const auto it = at_.constFind(text);
+        return it == at_.constEnd() || nowMs - *it >= 60000;
+    }
+
+private:
+    QHash<QString, qint64> at_;
+};
 
 } // namespace speech

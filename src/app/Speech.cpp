@@ -6,6 +6,7 @@
 #include "core/qso.hpp"
 #include "core/worked.hpp"
 
+#include <QAccessible>
 #include <QCoreApplication>
 #include <QStringList>
 
@@ -117,6 +118,20 @@ Announcement slotAnnouncement(const QVector<DecodeRow>& rows, bool cqToo)
         out.text += tr(" és még %1").arg(picked.size() - kMax);
     out.urgent = !picked.isEmpty() && picked.front().first == 0;
     return out;
+}
+
+bool canAnnounce() { return QT_VERSION >= QT_VERSION_CHECK(6, 8, 0); }
+
+void announce(QObject* context, const QString& text, bool urgent)
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    QAccessibleAnnouncementEvent e(context, text);
+    e.setPoliteness(urgent ? QAccessible::AnnouncementPoliteness::Assertive
+                           : QAccessible::AnnouncementPoliteness::Polite);
+    QAccessible::updateAccessibility(&e);
+#else
+    Q_UNUSED(context) Q_UNUSED(text) Q_UNUSED(urgent)
+#endif
 }
 
 } // namespace speech

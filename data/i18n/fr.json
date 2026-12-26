@@ -582,5 +582,12 @@
  "%1, %2 állomásnak: %3": "%1 à %2 : %3",
  "%1 decibel": "%1 décibels",
  "Adtam: %1": "Émis : %1",
- " és még %1": " et %1 de plus"
+ " és még %1": " et %1 de plus",
+ "Fontos események bemondása képernyőolvasóval": "Annoncer les événements importants au lecteur d'écran",
+ "A CQ hívásokat is mondja be": "Annoncer aussi les appels CQ",
+ "Képernyőolvasó mód (egyoszlopos dekódlista)": "Mode lecteur d'écran (liste sur une colonne)",
+ "A bemondáshoz Qt 6.8 vagy újabb kell.": "Les annonces nécessitent Qt 6.8 ou plus récent.",
+ "Adás letiltva": "Émission désactivée",
+ "Adás vége": "Fin d'émission",
+ "Hangolás: adásban": "Accord : émission"
 }

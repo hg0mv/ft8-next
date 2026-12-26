@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "SettingsDialog.h"
+#include "Speech.h"
 #include "WebAuth.h"
 #include <QMessageBox>
 #include "core/qso.hpp"
@@ -398,6 +399,20 @@ SettingsDialog::SettingsDialog(const AppSettings& s, AudioEngine* audio, RigCont
     fMax_->setValue(static_cast<int>(s.decoderMaxFreq));
     uif->addRow(tr("Dekódolás alsó határa:"), fMin_);
     uif->addRow(tr("Dekódolás felső határa:"), fMax_);
+    speak_ = new QCheckBox(tr("Fontos események bemondása képernyőolvasóval"));
+    speak_->setChecked(s.speak);
+    speakCq_ = new QCheckBox(tr("A CQ hívásokat is mondja be"));
+    speakCq_->setChecked(s.speakCq);
+    spokenList_ = new QCheckBox(tr("Képernyőolvasó mód (egyoszlopos dekódlista)"));
+    spokenList_->setChecked(s.spokenList);
+    uif->addRow(QString(), speak_);
+    uif->addRow(QString(), speakCq_);
+    if (!speech::canAnnounce()) {
+        speak_->setEnabled(false);
+        speakCq_->setEnabled(false);
+        uif->addRow(QString(), new QLabel(tr("A bemondáshoz Qt 6.8 vagy újabb kell.")));
+    }
+    uif->addRow(QString(), spokenList_);
     tabs->addTab(scrollable(ui), tr("Megjelenés"));
 
     // Network
@@ -807,6 +822,9 @@ AppSettings SettingsDialog::result() const
     r.alertNewCallBand = alCallBand_->isChecked();
     r.alertNotify = alNotify_->isChecked();
     r.lotwMark = lotwMark_->isChecked();
+    r.speak = speak_->isChecked();
+    r.speakCq = speakCq_->isChecked();
+    r.spokenList = spokenList_->isChecked();
     r.qsl.lotwEnabled = lotwOn_->isChecked();
     r.qsl.lotwLocation = lotwLoc_->currentText().trimmed();
     r.qsl.tqslPath = tqslPath_->text().trimmed().isEmpty() ? QString("tqsl") : tqslPath_->text().trimmed();

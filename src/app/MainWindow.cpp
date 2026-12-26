@@ -136,7 +136,7 @@ MainWindow::MainWindow(bool headless, QWidget* parent) : QMainWindow(parent), he
         qslLabel_->setText(t);
         qslLabel_->setStyleSheet(error ? "color: #ff8a8a" : QString());
         if (error)
-            statusBar()->showMessage(t, 15000);
+            status(t, 15000);
     });
     pskLabel_ = new QLabel;
     pskLabel_->setObjectName("fieldLabel");
@@ -171,7 +171,7 @@ MainWindow::MainWindow(bool headless, QWidget* parent) : QMainWindow(parent), he
         const bool outBack = !settings_.audioOut.isEmpty() && names.contains(settings_.audioOut) && !last.contains(settings_.audioOut);
         if (!last.isEmpty() && inBack) {
             audio_->startCapture(settings_.audioIn);
-            statusBar()->showMessage(tr("A bemeneti hangeszköz újra elérhető, visszacsatlakoztam."), 5000);
+            status(tr("A bemeneti hangeszköz újra elérhető, visszacsatlakoztam."), 5000);
         }
         if (!last.isEmpty() && outBack)
             audio_->startPlayback(settings_.audioOut);
@@ -182,10 +182,10 @@ MainWindow::MainWindow(bool headless, QWidget* parent) : QMainWindow(parent), he
                                ? m
                                : audioFormatInfo_ + "\n" + m;
         inMeter_->setToolTip(tr("Bemeneti jelszint. Zajban kb. −40…−25 dBFS az ideális.") + "\n" + audioFormatInfo_);
-        statusBar()->showMessage(m, 8000);
+        status(m, 8000);
         qInfo().noquote() << m;
     });
-    connect(audio_, &AudioEngine::error, this, [this](const QString& m) { statusBar()->showMessage(m, 8000); });
+    connect(audio_, &AudioEngine::error, this, [this](const QString& m) { status(m, 8000); });
     connect(audio_, &AudioEngine::playbackFinished, this, [this] {
         if (transmitting_ && !tuning_)
             QTimer::singleShot(80, this, [this] { stopTransmission(true); });   // let the last buffer leave
@@ -618,7 +618,7 @@ void MainWindow::buildUi()
         if (t.isEmpty()) {
             pendingFreeText_.clear();
         } else if (!ft8::packMessage(t.toStdString())) {
-            statusBar()->showMessage(tr("Ez az üzenet nem küldhető FT8-ban (túl hosszú vagy érvénytelen karakter)."), 6000);
+            status(tr("Ez az üzenet nem küldhető FT8-ban (túl hosszú vagy érvénytelen karakter)."), 6000);
             return;
         } else {
             pendingFreeText_ = t;
@@ -803,7 +803,7 @@ void MainWindow::applySettings(bool reopenDevices)
             audio_->startCapture(settings_.audioIn);
             audio_->startPlayback(settings_.audioOut);
         } else {
-            statusBar()->showMessage(audio_->lastError(), 15000);
+            status(audio_->lastError(), 15000);
         }
         rig_->open(settings_.rig);
     }
@@ -884,7 +884,7 @@ void MainWindow::openBandWatch()
         connect(bandWin_->chart(), &BandChart::bandActivated, this, [this](const QString& band) {
             const int i = bandCombo_->findText(band);
             if (i < 0) {
-                statusBar()->showMessage(tr("%1: ebben a módban nincs sávkiosztás").arg(band), 8000);
+                status(tr("%1: ebben a módban nincs sávkiosztás").arg(band), 8000);
                 return;
             }
             bandCombo_->setCurrentIndex(i);
@@ -931,7 +931,7 @@ void MainWindow::setMode(const QString& mode, bool retune)
         else
             setDialFrequency(settings_.dialFreq, false);
         settings_.save();
-        statusBar()->showMessage(m == "FT4" ? tr("FT4 mód: 7,5 s-os periódusok") : tr("FT8 mód: 15 s-os periódusok"), 6000);
+        status(m == "FT4" ? tr("FT4 mód: 7,5 s-os periódusok") : tr("FT8 mód: 15 s-os periódusok"), 6000);
     } else {
         setDialFrequency(settings_.dialFreq, false);
     }
@@ -1083,7 +1083,7 @@ void MainWindow::tick()
     // the time does.
     if (transmitting_ && txDeadlineMs_ && now > txDeadlineMs_) {
         stopTransmission(false);
-        statusBar()->showMessage(tr("Az adás nem fejeződött be időben, leállítottam: ellenőrizd a hangeszközt."), 15000);
+        status(tr("Az adás nem fejeződött be időben, leállítottam: ellenőrizd a hangeszközt."), 15000);
     }
 
     if (slot != lastSlot_) {
@@ -1234,6 +1234,9 @@ void MainWindow::handleDecodes(qint64 slotStartMs, const std::vector<ft8::Decode
     if (live)
         checkTxCollision();
     model_->append(rows);
+    // One short announcement for the whole period (a WAV file too: it was asked for).
+    const auto spoken = speech::slotAnnouncement(rows, settings_.speakCq);
+    say(spoken.text, spoken.urgent);
     updateMap();
 
     // Clock health from the DT of live decodes (a WAV file says nothing about our clock).
@@ -1283,7 +1286,7 @@ void MainWindow::pickDecode(const DecodeRow& row)
     if (row.transmitted || settings_.myCall.isEmpty())
         return;
     if (seq_.hound() && row.freq >= 1000) {
-        statusBar()->showMessage(tr("Ez nem a Fox: ő 1000 Hz alatt ad."), 6000);
+        status(tr("Ez nem a Fox: ő 1000 Hz alatt ad."), 6000);
         return;
     }
     const auto res = seq_.pick(row.text.toStdString(), row.snr);
@@ -1332,7 +1335,7 @@ void MainWindow::refreshDupes()
 
 void MainWindow::warnExchange()
 {
-    statusBar()->showMessage(seq_.contest() == ft8::Contest::EuVhf
+    status(seq_.contest() == ft8::Contest::EuVhf
                                  ? tr("EU VHF-hez 6 karakteres lokátor kell (Beállítások, Állomás).")
                                  : tr("A verseny saját adatai hiányoznak vagy hibásak (Beállítások, Állomás)."),
                              15000);
@@ -1368,7 +1371,7 @@ void MainWindow::setHound(bool on)
     if (on && !ft8::isStandardCallsign(settings_.myCall.toUpper().toStdString())) {
         QSignalBlocker b(houndCheck_);
         houndCheck_->setChecked(false);
-        statusBar()->showMessage(tr("A Hound mód csak szabványos saját hívójellel használható."), 10000);
+        status(tr("A Hound mód csak szabványos saját hívójellel használható."), 10000);
         return;
     }
     setTxEnabled(false);
@@ -1382,8 +1385,25 @@ void MainWindow::setHound(bool on)
     refreshQsoPanel();
 }
 
+void MainWindow::say(const QString& text, bool urgent)
+{
+    if (headless_ || !settings_.speak || text.isEmpty())
+        return;
+    repeats_.said(text, utcNowMs());
+    speech::announce(this, text, urgent);
+}
+
+void MainWindow::status(const QString& text, int ms)
+{
+    statusBar()->showMessage(text, ms);
+    if (repeats_.fresh(text, utcNowMs()))
+        say(text);
+}
+
 void MainWindow::setTxEnabled(bool on)
 {
+    if (on != txEnabled_)
+        say(on ? tr("Adás engedélyezve") : tr("Adás letiltva"));
     txEnabled_ = on;
     if (txEnableBtn_->isChecked() != on) {
         QSignalBlocker b(txEnableBtn_);
@@ -1418,7 +1438,7 @@ void MainWindow::maybeStartTx(qint64 slotStartMs, double sec)
         // DXpedition mode does not belong in the ordinary FT8 segments.
         for (const auto& p : kBands)
             if (std::abs(settings_.dialFreq - p.hz) < 3000) {
-                statusBar()->showMessage(tr("Hound módban a szokásos FT8 frekvencián nem adunk: hangolj a Fox frekvenciájára."),
+                status(tr("Hound módban a szokásos FT8 frekvencián nem adunk: hangolj a Fox frekvenciájára."),
                                          10000);
                 setTxEnabled(false);
                 return;
@@ -1437,7 +1457,7 @@ void MainWindow::startTransmission(const QString& message, double delaySec)
 {
     auto payload = ft8::packMessage(message.toStdString(), &hashes_);
     if (!payload) {
-        statusBar()->showMessage(tr("Nem kódolható üzenet: %1").arg(message), 6000);
+        status(tr("Nem kódolható üzenet: %1").arg(message), 6000);
         setTxEnabled(false);
         return;
     }
@@ -1446,6 +1466,7 @@ void MainWindow::startTransmission(const QString& message, double delaySec)
     const int pad = static_cast<int>(delaySec * audio_->playbackRate());
     wave.insert(wave.begin(), pad, 0.0f);
     transmitting_ = true;
+    say(tr("Adás: %1").arg(message), true);
     txDeadlineMs_ = utcNowMs() + periodMs() + 2000;
     currentTxMessage_ = message;
     rig_->setPtt(true);
@@ -1468,6 +1489,8 @@ void MainWindow::stopTransmission(bool completed)
     txEndMs_ = utcNowMs();
     const bool wasTuning = tuning_;
     txDeadlineMs_ = 0;
+    if (transmitting_)
+        say(tr("Adás vége"), true);
     transmitting_ = false;
     tuning_ = false;
     if (wasTuning) {
@@ -1500,6 +1523,7 @@ void MainWindow::toggleTune(bool on)
         tuning_ = true;
         transmitting_ = true;
         txDeadlineMs_ = utcNowMs() + 12000;
+        say(tr("Hangolás: adásban"), true);
         // 10 s steady carrier at the TX audio frequency.
         const int n = 10 * audio_->playbackRate();
         std::vector<float> w(n);
@@ -1529,13 +1553,13 @@ void MainWindow::pickClearTxFrequency()
                                            static_cast<int>(settings_.decoderMaxFreq), 10,
                                            isFt4() ? ft8::kFt4SignalWidthHz : ft8::kSignalWidthHz);
     if (!f) {
-        statusBar()->showMessage(tr("Nincs elég széles szabad hely a sávban."), 6000);
+        status(tr("Nincs elég széles szabad hely a sávban."), 6000);
         return;
     }
     holdTx_->setChecked(true);
     txSpin_->setValue(*f);
     checkTxCollision();
-    statusBar()->showMessage(tr("TX frekvencia: %1 Hz (szabad hely, rögzítve)").arg(*f), 6000);
+    status(tr("TX frekvencia: %1 Hz (szabad hely, rögzítve)").arg(*f), 6000);
 }
 
 void MainWindow::checkTxCollision()
@@ -1560,7 +1584,7 @@ void MainWindow::checkTxCollision()
     setStyleState(txSpin_, "state", "bad");
     txSpin_->setToolTip(tr("Valaki a TX frekvenciádon ad a te periódusodban:\n%1\nA „Szabad hely” gomb arrébb tesz.")
                             .arg(who.join("\n")));
-    statusBar()->showMessage(tr("Foglalt a TX frekvencia (%1) – „Szabad hely” gomb").arg(who.first()), 8000);
+    status(tr("Foglalt a TX frekvencia (%1) – „Szabad hely” gomb").arg(who.first()), 8000);
 }
 
 void MainWindow::openTxLevelWizard()
@@ -1572,13 +1596,17 @@ void MainWindow::openTxLevelWizard()
     transmitting_ = true;
     tuning_ = true;
     TxLevelWizard dlg(audio_, rig_, settings_.txFreq, settings_.txLevelDb, this);
+    // The wizard keys the radio itself: that is announced too.
+    const auto ptt = connect(rig_, &RigControl::pttChanged, &dlg,
+                             [this](bool on) { say(on ? tr("Adás: adásban") : tr("Adás vége"), true); });
     const bool ok = dlg.exec() == QDialog::Accepted;
+    disconnect(ptt);
     transmitting_ = false;
     tuning_ = false;
     if (ok) {
         txLevel_->setValue(static_cast<int>(std::lround(dlg.levelDb() * 10)));
         settings_.save();
-        statusBar()->showMessage(tr("Adási szint beállítva: %1").arg(txLevelLabel_->text()), 6000);
+        status(tr("Adási szint beállítva: %1").arg(txLevelLabel_->text()), 6000);
     }
 }
 
@@ -1653,7 +1681,7 @@ void MainWindow::logQso()
         });
         if (logWin_)
             logWin_->refreshFromFile();
-        statusBar()->showMessage(tr("QSO naplózva: %1 (%2)").arg(q.call, AdifLogger::bandFor(q.freqHz)), 10000);
+        status(tr("QSO naplózva: %1 (%2)").arg(q.call, AdifLogger::bandFor(q.freqHz)), 10000);
         udp_->sendQsoLogged(q.off, q.call, q.grid, static_cast<quint64>(settings_.dialFreq), q.rstSent, q.rstRcvd,
                             q.on, q.myCall, q.myGrid);
         udp_->sendLoggedAdif(adif);
@@ -1720,7 +1748,7 @@ void MainWindow::updateClockState()
     // Say it once when the clock goes bad, not on every check.
     if (v.level == L::Bad && lastClockLevel_ != static_cast<int>(L::Bad)) {
         const QString amount = v.clockErrorMs ? TimeSync::formatMs(*v.clockErrorMs) : QString::asprintf("DT %+.2f s", dt.median);
-        statusBar()->showMessage(tr("Figyelem: a rendszeróra eltér (%1)! FT8-hoz ±0,1 s pontosság kell. "
+        status(tr("Figyelem: a rendszeróra eltér (%1)! FT8-hoz ±0,1 s pontosság kell. "
                                     "Részletek: kattints az Óra lámpára.").arg(amount),
                                  30000);
         qWarning().noquote() << "Clock check:" << timeSync_->summary().replace('\n', "; ");
@@ -1762,7 +1790,7 @@ void MainWindow::clearMap()
     if (mapWin_)
         mapWin_->hideClearOffer();
     updateMap();
-    statusBar()->showMessage(tr("Térkép törölve (%1 állomás).").arg(before - stations_.size()), 5000);
+    status(tr("Térkép törölve (%1 állomás).").arg(before - stations_.size()), 5000);
 }
 
 void MainWindow::updateMap()
@@ -1911,7 +1939,7 @@ void MainWindow::useProfile()
     setTxEnabled(false);   // never start transmitting on a radio just switched to
     settings_.save();
     applySettings(true);
-    statusBar()->showMessage(tr("Rádióprofil: %1").arg(settings_.profiles[settings_.activeProfile].name), 6000);
+    status(tr("Rádióprofil: %1").arg(settings_.profiles[settings_.activeProfile].name), 6000);
 }
 
 void MainWindow::openSettings()
@@ -1958,7 +1986,7 @@ void MainWindow::openWav()
 void MainWindow::saveLastSlot()
 {
     if (!lastSlotAudio_ || lastSlotAudio_->empty()) {
-        statusBar()->showMessage(tr("Még nincs rögzített vételi szelet."), 6000);
+        status(tr("Még nincs rögzített vételi szelet."), 6000);
         return;
     }
     const QString name = QDateTime::fromMSecsSinceEpoch(lastSlotStartMs_, Qt::UTC).toString("yyMMdd_HHmmss") + ".wav";
@@ -1966,9 +1994,9 @@ void MainWindow::saveLastSlot()
     if (path.isEmpty())
         return;
     if (ft8::writeWav16(path.toStdString(), *lastSlotAudio_, ft8::kSampleRate))
-        statusBar()->showMessage(tr("Mentve: %1").arg(path), 8000);
+        status(tr("Mentve: %1").arg(path), 8000);
     else
-        statusBar()->showMessage(tr("Nem sikerült menteni: %1").arg(path), 8000);
+        status(tr("Nem sikerült menteni: %1").arg(path), 8000);
 }
 
 void MainWindow::decodeFile(const QString& path)
@@ -1976,7 +2004,7 @@ void MainWindow::decodeFile(const QString& path)
     ft8::WavData w;
     std::string err;
     if (!ft8::readWav(path.toStdString(), w, &err)) {
-        statusBar()->showMessage(tr("%1: %2").arg(path, QString::fromStdString(err)), 8000);
+        status(tr("%1: %2").arg(path, QString::fromStdString(err)), 8000);
         return;
     }
     const auto audio = ft8::resample(w.samples, w.sampleRate, ft8::kSampleRate);
@@ -1990,7 +2018,7 @@ void MainWindow::decodeFile(const QString& path)
         t = QDateTime::fromMSecsSinceEpoch((utcNowMs() / periodMs()) * periodMs(), Qt::UTC);
     }
     handleDecodes(t.toMSecsSinceEpoch(), res, false);
-    statusBar()->showMessage(tr("%1: %2 dekód").arg(QFileInfo(path).fileName()).arg(res.size()), 8000);
+    status(tr("%1: %2 dekód").arg(QFileInfo(path).fileName()).arg(res.size()), 8000);
 }
 
 void MainWindow::keyPressEvent(QKeyEvent* e)
