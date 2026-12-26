@@ -500,5 +500,7 @@
   "Állam vagy tartomány:": "Bundesstaat oder Provinz:",
   "Következő sorszám:": "Nächste laufende Nummer:",
   "A verseny saját adatai hiányoznak vagy hibásak (Beállítások, Állomás).": "Die eigenen Contest-Angaben fehlen oder sind falsch (Einstellungen, Station).",
-  "Adott csere: %1  ": "Gesendeter Austausch: %1  "
+  "Adott csere: %1  ": "Gesendeter Austausch: %1  ",
+  "EU VHF-ben a saját lokátorodból mind a 6 karakter kell.": "Für EU VHF werden alle 6 Zeichen deines Locators benötigt.",
+  "EU VHF-hez 6 karakteres lokátor kell (Beállítások, Állomás).": "Für EU VHF ist ein 6-stelliger Locator nötig (Einstellungen, Station)."
 }

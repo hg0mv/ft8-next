@@ -500,5 +500,7 @@
   "Állam vagy tartomány:": "State or province:",
   "Következő sorszám:": "Next serial number:",
   "A verseny saját adatai hiányoznak vagy hibásak (Beállítások, Állomás).": "Your contest exchange is missing or wrong (Settings, Station).",
-  "Adott csere: %1  ": "Sent exchange: %1  "
+  "Adott csere: %1  ": "Sent exchange: %1  ",
+  "EU VHF-ben a saját lokátorodból mind a 6 karakter kell.": "EU VHF needs all 6 characters of your locator.",
+  "EU VHF-hez 6 karakteres lokátor kell (Beállítások, Állomás).": "EU VHF needs a 6-character locator (Settings, Station)."
 }

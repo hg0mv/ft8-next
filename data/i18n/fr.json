@@ -500,5 +500,7 @@
   "Állam vagy tartomány:": "État ou province :",
   "Következő sorszám:": "Prochain numéro de série :",
   "A verseny saját adatai hiányoznak vagy hibásak (Beállítások, Állomás).": "Vos données de concours manquent ou sont erronées (Paramètres, Station).",
-  "Adott csere: %1  ": "Échange envoyé : %1  "
+  "Adott csere: %1  ": "Échange envoyé : %1  ",
+  "EU VHF-ben a saját lokátorodból mind a 6 karakter kell.": "L'EU VHF exige les 6 caractères de votre locator.",
+  "EU VHF-hez 6 karakteres lokátor kell (Beállítások, Állomás).": "L'EU VHF exige un locator à 6 caractères (Paramètres, Station)."
 }

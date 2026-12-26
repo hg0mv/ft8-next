@@ -41,6 +41,8 @@ bool isExchange(Contest c, const std::string& s)
     if (t.size() != 2)
         return false;
     const std::string& a = t[0];
+    if (c == Contest::EuVhf)   // "570123 IO91NP"
+        return a.size() == 6 && a.front() == '5' && t[1].size() == 6;
     if (c == Contest::FieldDay)
         return a.size() >= 2 && std::isdigit(static_cast<unsigned char>(a.front())) && a.back() >= 'A' && a.back() <= 'F';
     return c == Contest::Roundup && a.size() == 3 && a.front() == '5' && a.back() == '9';
@@ -57,7 +59,8 @@ std::string contestId(Contest c, int month)
         return month == 1 ? "ARRL-VHF-JAN" : month == 6 ? "ARRL-VHF-JUN" : month == 7 ? "CQ-VHF"
              : month == 9 ? "ARRL-VHF-SEP" : "NA-VHF";
     case Contest::FieldDay: return "ARRL-FIELD-DAY";
-    case Contest::Roundup: return "FT-ROUNDUP";   // not in ADIF's list
+    case Contest::Roundup: return "FT-ROUNDUP";   // neither is in ADIF's list
+    case Contest::EuVhf: return "EU-VHF";
     case Contest::None: break;
     }
     return {};
@@ -76,6 +79,10 @@ bool validExchange(Contest c, const std::string& exchange)
             return true;
         const auto p = packMessage("K1ABC W9XYZ 579 " + x);
         return p && unpackMessage(*p).type == MessageType::Roundup;
+    }
+    if (c == Contest::EuVhf) {
+        const auto p = packMessage("<K1ABC> <W9XYZ> 520001 " + x);
+        return p && unpackMessage(*p).type == MessageType::EuVhf;
     }
     return true;
 }
@@ -153,10 +160,15 @@ std::string QsoSequencer::exchangeSent() const
 {
     if (contest_ == Contest::FieldDay)
         return exchange_;
-    if (contest_ != Contest::Roundup)
+    if (contest_ != Contest::Roundup && contest_ != Contest::EuVhf)
         return {};
     const int strength = std::clamp((reportSent_ + 36) / 6, 2, 9);   // as WSJT-X does
     char rst[16], serial[16];
+    if (contest_ == Contest::EuVhf) {
+        std::snprintf(rst, sizeof rst, "5%d", strength);
+        std::snprintf(serial, sizeof serial, "%04d", qsoSerial_);
+        return rst + std::string(serial) + " " + exchange_;
+    }
     std::snprintf(rst, sizeof rst, "5%d9 ", strength);
     std::snprintf(serial, sizeof serial, "%04d", qsoSerial_);
     return rst + (serialExchange() ? std::string(serial) : exchange_);
@@ -237,7 +249,8 @@ QsoSequencer::Result QsoSequencer::pick(const std::string& text, int snr)
     }
     // CQ or a station working someone else: call the sender.
     const bool grid = isGrid4(m.extra);
-    startWith(m.from, grid ? m.extra : "", snr, ownExchange() ? Step::SendReport : Step::SendGrid);
+    startWith(m.from, grid ? m.extra : "", snr,
+              contest_ == Contest::FieldDay || contest_ == Contest::Roundup ? Step::SendReport : Step::SendGrid);
     r.changed = true;
     return r;
 }
@@ -270,6 +283,8 @@ QsoSequencer::Result QsoSequencer::onReceived(const std::string& text, int snr)
     const bool roger = x.rfind("R ", 0) == 0;
     if (ownExchange() && isExchange(contest_, roger ? x.substr(2) : x)) {
         reportRcvd_ = roger ? x.substr(2) : x;
+        if (contest_ == Contest::EuVhf)
+            dxGrid_ = reportRcvd_.substr(reportRcvd_.size() - 6);
         if (before == Step::CallingCq || before == Step::SendGrid)
             reportSent_ = snr;
         if (roger) {
@@ -409,6 +424,9 @@ std::string QsoSequencer::messageFor(Step s) const
         // Two non-standard calls: the short i3=4 form without grid or report.
         return packMessage(msg) ? msg : a + " " + b;
     };
+    // EU VHF exchanges carry both calls as hashes.
+    if (contest_ == Contest::EuVhf && !isReport(reportRcvd_) && (s == Step::SendReport || s == Step::SendRReport))
+        return "<" + dx + "> <" + myCall_ + (s == Step::SendRReport ? "> R " : "> ") + exchangeSent();
     switch (s) {
     case Step::CallingCq:
         return fmt(contest_ == Contest::None ? "CQ" : contest_ == Contest::WwDigi ? "CQ WW"

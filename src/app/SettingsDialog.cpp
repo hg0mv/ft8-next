@@ -66,7 +66,7 @@ SettingsDialog::SettingsDialog(const AppSettings& s, AudioEngine* audio, RigCont
     stf->addRow(tr("Ismétlések válasz nélkül:"), retries_);
     contest_ = new QComboBox;
     contest_->addItems({tr("Nincs verseny"), "NA VHF", "WW Digi", "ARRL Digi", "ARRL Field Day",
-                        "FT Roundup"});   // order of ft8::Contest
+                        "FT Roundup", "EU VHF"});   // order of ft8::Contest
     contest_->setCurrentIndex(s.contest);
     contest_->setToolTip(tr("Versenyben a csere és a CQ is a kiválasztott versenynek megfelelő."));
     stf->addRow(tr("Verseny:"), contest_);
@@ -86,13 +86,19 @@ SettingsDialog::SettingsDialog(const AppSettings& s, AudioEngine* audio, RigCont
     ruSerial_->setRange(1, 7999);
     ruSerial_->setValue(s.ruSerial);
     stf->addRow(tr("Következő sorszám:"), ruSerial_);
+    vhfSerial_ = new QSpinBox;
+    vhfSerial_->setRange(1, 2047);
+    vhfSerial_->setValue(s.vhfSerial);
+    vhfSerial_->setToolTip(tr("EU VHF-ben a saját lokátorodból mind a 6 karakter kell."));
+    stf->addRow(tr("Következő sorszám:"), vhfSerial_);
     // Only the fields of the chosen contest are shown.
     auto showExchange = [this, stf](int i) {
         const auto contest = static_cast<ft8::Contest>(i);
         const std::pair<QWidget*, ft8::Contest> rows[] = {{fdClass_, ft8::Contest::FieldDay},
                                                           {fdSection_, ft8::Contest::FieldDay},
                                                           {ruState_, ft8::Contest::Roundup},
-                                                          {ruSerial_, ft8::Contest::Roundup}};
+                                                          {ruSerial_, ft8::Contest::Roundup},
+                                                          {vhfSerial_, ft8::Contest::EuVhf}};
         for (const auto& [w, c] : rows) {
             w->setVisible(contest == c);
             stf->labelForField(w)->setVisible(contest == c);
@@ -695,6 +701,7 @@ AppSettings SettingsDialog::result() const
     r.fdSection = fdSection_->text().trimmed().toUpper();
     r.ruState = ruState_->text().trimmed().toUpper();
     r.ruSerial = ruSerial_->value();
+    r.vhfSerial = vhfSerial_->value();
     r.apDecoding = ap_->isChecked();
     r.audioIn = audioIn_->currentData().toString();
     r.audioOut = audioOut_->currentData().toString();

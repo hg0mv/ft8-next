@@ -77,6 +77,7 @@ private:
     void setHound(bool on);
     void applyContest();
     std::string ownExchange() const;   // from the settings, for the current contest
+    void warnExchange();
     std::string appliedExchange_;
     void updateHoundAvailable();
     void setTxEnabled(bool on);
