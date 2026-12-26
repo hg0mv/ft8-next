@@ -589,5 +589,12 @@
  "A bemondáshoz Qt 6.8 vagy újabb kell.": "Les annonces nécessitent Qt 6.8 ou plus récent.",
  "Adás letiltva": "Émission désactivée",
  "Adás vége": "Fin d'émission",
- "Hangolás: adásban": "Accord : émission"
+ "Hangolás: adásban": "Accord : émission",
+ "Frekvencia: %1": "Fréquence : %1",
+ "Bemenet: %1 dBFS": "Entrée : %1 dBFS",
+ "Vízesés: csak egérrel. TX helyet a Szabad hely gomb keres.": "Cascade : souris uniquement. Le bouton « Place libre » cherche une fréquence TX.",
+ "RX frekvencia": "Fréquence RX",
+ "TX frekvencia": "Fréquence TX",
+ "Saját üzenet": "Message libre",
+ "Szűrő": "Filtre"
 }

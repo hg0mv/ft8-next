@@ -589,5 +589,12 @@
  "A bemondáshoz Qt 6.8 vagy újabb kell.": "Für Ansagen ist Qt 6.8 oder neuer nötig.",
  "Adás letiltva": "Senden gesperrt",
  "Adás vége": "Sendung beendet",
- "Hangolás: adásban": "Abstimmen: sendet"
+ "Hangolás: adásban": "Abstimmen: sendet",
+ "Frekvencia: %1": "Frequenz: %1",
+ "Bemenet: %1 dBFS": "Eingang: %1 dBFS",
+ "Vízesés: csak egérrel. TX helyet a Szabad hely gomb keres.": "Wasserfall: nur mit der Maus. Die Taste „Freie Stelle“ sucht einen TX-Platz.",
+ "RX frekvencia": "RX-Frequenz",
+ "TX frekvencia": "TX-Frequenz",
+ "Saját üzenet": "Eigene Nachricht",
+ "Szűrő": "Filter"
 }

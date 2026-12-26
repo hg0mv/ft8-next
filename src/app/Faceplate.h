@@ -29,6 +29,7 @@ public:
 protected:
     void paintEvent(QPaintEvent*) override;
     void mouseReleaseEvent(QMouseEvent* e) override;
+    void keyPressEvent(QKeyEvent* e) override;
 
 private:
     QString caption_;
@@ -51,12 +52,19 @@ public:
     QSize sizeHint() const override { return {40, 32}; }
     QSize minimumSizeHint() const override { return sizeHint(); }
     void setOnClick(std::function<void()> f);
+    // Tooltip and screen reader name are the same sentence.
+    void setStatusText(const QString& text)
+    {
+        setToolTip(text);
+        setAccessibleName(text);
+    }
     // Paints the pictogram into a 32x26 logical box (used by the widget and for previews).
     static void paintIcon(QPainter& p, Kind kind, State state);
 
 protected:
     void paintEvent(QPaintEvent*) override;
     void mouseReleaseEvent(QMouseEvent* e) override;
+    void keyPressEvent(QKeyEvent* e) override;
 
 private:
     Kind kind_;

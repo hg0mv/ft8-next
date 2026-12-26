@@ -589,5 +589,12 @@
  "A bemondáshoz Qt 6.8 vagy újabb kell.": "Los anuncios requieren Qt 6.8 o posterior.",
  "Adás letiltva": "Transmisión desactivada",
  "Adás vége": "Fin de la transmisión",
- "Hangolás: adásban": "Sintonía: transmitiendo"
+ "Hangolás: adásban": "Sintonía: transmitiendo",
+ "Frekvencia: %1": "Frecuencia: %1",
+ "Bemenet: %1 dBFS": "Entrada: %1 dBFS",
+ "Vízesés: csak egérrel. TX helyet a Szabad hely gomb keres.": "Cascada: solo con ratón. El botón «Hueco libre» busca una frecuencia TX.",
+ "RX frekvencia": "Frecuencia RX",
+ "TX frekvencia": "Frecuencia TX",
+ "Saját üzenet": "Mensaje propio",
+ "Szűrő": "Filtro"
 }

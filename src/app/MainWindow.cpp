@@ -195,7 +195,7 @@ MainWindow::MainWindow(bool headless, QWidget* parent) : QMainWindow(parent), he
         rigLabel_->setText(rigLabel_->fontMetrics().elidedText(msg, Qt::ElideRight, rigLabel_->maximumWidth()));
         setStyleState(rigLabel_, "state", open ? "ok" : (settings_.rig.inUse() ? "bad" : ""));
         lampCat_->setState(open ? Lamp::State::Ok : (settings_.rig.inUse() ? Lamp::State::Bad : Lamp::State::Off));
-        lampCat_->setToolTip(tr("CAT: %1").arg(msg));
+        lampCat_->setStatusText(tr("CAT: %1").arg(msg));
     });
     connect(rig_, &RigControl::frequencyChanged, this, [this](double hz) { setDialFrequency(hz, false); });
     connect(udp_, &WsjtxUdp::replyRequested, this, [this](const QString& msg, int snr, quint32 df) {
@@ -342,6 +342,7 @@ void MainWindow::buildUi()
         connect(b, &QPushButton::clicked, this, [this, b] { setMode(b->text(), true); });
     }
     bandCombo_ = new QComboBox;
+    bandCombo_->setAccessibleName(tr("Sáv"));
     fillBandCombo();
     connect(bandCombo_, &QComboBox::activated, this, [this](int i) { setDialFrequency(bandCombo_->itemData(i).toDouble(), true); });
     modeG->addWidget(caption(tr("Mód")), 0, 0);
@@ -367,6 +368,7 @@ void MainWindow::buildUi()
     const int em = QFontMetrics(font()).height();
     freqLabel_ = new NixieDisplay(int(em * 3.0));
     freqLabel_->setText("14.074.000");
+    freqLabel_->setAccessibleName(tr("Frekvencia: %1").arg(freqLabel_->text()));
     auto* freqCol = new QVBoxLayout;
     freqCol->setSpacing(4);
     freqCol->addWidget(lcdSub_);
@@ -414,13 +416,13 @@ void MainWindow::buildUi()
     lampAudio_ = new StatusIcon(StatusIcon::Kind::Speaker);
     lampTx_ = new StatusIcon(StatusIcon::Kind::Tower);
     lampCat_ = new StatusIcon(StatusIcon::Kind::Cat);
-    lampClock_->setToolTip(tr("Óra: még nincs mérés"));
+    lampClock_->setStatusText(tr("Óra: még nincs mérés"));
     lampClock_->setOnClick([this] { openTimeSync(); });
     lampAudio_->setState(Lamp::State::Bad);
-    lampAudio_->setToolTip(tr("Hang: nincs kapcsolat a hangeszközzel"));
+    lampAudio_->setStatusText(tr("Hang: nincs kapcsolat a hangeszközzel"));
     lampTx_->setState(Lamp::State::Ok);
-    lampTx_->setToolTip(tr("Adás: vétel"));
-    lampCat_->setToolTip(tr("CAT: nincs rádióvezérlés"));
+    lampTx_->setStatusText(tr("Adás: vétel"));
+    lampCat_->setStatusText(tr("CAT: nincs rádióvezérlés"));
     auto* iconRow = new QHBoxLayout;
     iconRow->setSpacing(14);
     iconRow->addStretch();
@@ -465,6 +467,7 @@ void MainWindow::buildUi()
 
     // ---- waterfall
     waterfall_ = new WaterfallWidget;
+    waterfall_->setAccessibleName(tr("Vízesés: csak egérrel. TX helyet a Szabad hely gomb keres."));
     connect(waterfall_, &WaterfallWidget::rxFreqPicked, this, [this](int hz) { rxSpin_->setValue(hz); });
     connect(waterfall_, &WaterfallWidget::txFreqPicked, this, [this](int hz) { txSpin_->setValue(hz); });
 
@@ -711,6 +714,7 @@ void MainWindow::buildUi()
     wfL->setSpacing(4);
     auto* wfBright = new QSlider(Qt::Vertical);
     wfBright->setRange(-20, 20);
+    wfBright->setAccessibleName(tr("Vízesés fényereje"));
     wfBright->setToolTip(tr("Vízesés fényereje"));
     connect(wfBright, &QSlider::valueChanged, this, [this](int v) {
         waterfall_->setBrightness(v);
@@ -733,6 +737,20 @@ void MainWindow::buildUi()
     cl->addWidget(vsplit, 1);
     cl->addWidget(bottom);
     setCentralWidget(central);
+    rxSpin_->setAccessibleName(tr("RX frekvencia"));
+    txSpin_->setAccessibleName(tr("TX frekvencia"));
+    txLevel_->setAccessibleName(tr("Adási szint"));
+    dxCallEdit_->setAccessibleName(tr("DX hívójel"));
+    freeText_->setAccessibleName(tr("Saját üzenet"));
+    filterEdit_->setAccessibleName(tr("Szűrő"));
+    // Tab goes the way a QSO does: lists, message, buttons, frequencies, the rest.
+    const std::initializer_list<QWidget*> order {
+        bandView_, qsoView_, dxCallEdit_, freeText_, cqBtn_, tuneBtn_, haltBtn_, txEnableBtn_,
+        rxSpin_, txSpin_, holdTx_, clearTxBtn_, txEven_, txOdd_, txLevel_, wizBtn, houndCheck_,
+        bandCombo_, modeFt8_, modeFt4_, lampClock_, lampAudio_, lampTx_, lampCat_, filterEdit_, clearBtn, wfBright};
+    for (auto it = order.begin(); it + 1 != order.end(); ++it)
+        setTabOrder(*it, *(it + 1));
+    bandView_->setFocus();
     // Panel titles read like the labels on a front panel.
     for (auto* g : central->findChildren<QGroupBox*>())
         g->setTitle(g->title().toUpper());
@@ -1043,6 +1061,7 @@ void MainWindow::setDialFrequency(double hz, bool commandRig)
         const qint64 h = std::llround(hz);
         // Below 10 MHz the first tube stays dark, so the row keeps its width across bands.
         freqLabel_->setText(QString::asprintf("%2lld.%03lld.%03lld", h / 1000000, (h / 1000) % 1000, h % 1000));
+        freqLabel_->setAccessibleName(tr("Frekvencia: %1").arg(freqLabel_->text()));
     }
     int best = -1;
     for (int i = 0; i < bandCombo_->count(); ++i)
@@ -1080,20 +1099,21 @@ void MainWindow::tick()
     periodSecs_->setText(QLocale().toString(sec, 'f', 1) + " s");
     const float inDb = std::max(-80.0f, audio_->inputLevelDb());
     inMeter_->setValue((inDb + 80.0) / 80.0);
+    inMeter_->setAccessibleName(tr("Bemenet: %1 dBFS").arg(static_cast<int>(inDb)));
     inLevelLabel_->setText(QString::number(static_cast<int>(inDb)));
     const auto audioState = !audio_->isConnected() ? Lamp::State::Bad
                             : inDb > -8            ? Lamp::State::Warn
                                                    : Lamp::State::Ok;
     if (audioState != lampAudio_->state()) {
         lampAudio_->setState(audioState);
-        lampAudio_->setToolTip(audioState == Lamp::State::Bad    ? tr("Hang: nincs kapcsolat a hangeszközzel")
+        lampAudio_->setStatusText(audioState == Lamp::State::Bad    ? tr("Hang: nincs kapcsolat a hangeszközzel")
                                : audioState == Lamp::State::Warn ? tr("Hang: túl erős a bemenet")
                                                                  : tr("Hang: rendben"));
     }
     const auto txState = transmitting_ ? Lamp::State::Tx : Lamp::State::Ok;
     if (txState != lampTx_->state()) {
         lampTx_->setState(txState);
-        lampTx_->setToolTip(transmitting_ ? tr("Adás: adásban") : tr("Adás: vétel"));
+        lampTx_->setStatusText(transmitting_ ? tr("Adás: adásban") : tr("Adás: vétel"));
     }
 
     // The end of playback releases the rig; if the sound system never reports it,
@@ -1752,7 +1772,7 @@ void MainWindow::updateClockState()
                          : v.level == L::Warn ? Lamp::State::Warn
                          : v.level == L::Bad  ? Lamp::State::Bad
                                               : Lamp::State::Off);
-    lampClock_->setToolTip(timeSync_->summary());
+    lampClock_->setStatusText(timeSync_->summary());
     const auto& dt = timeSync_->inputs().dt;
     if (dt.count >= 5) {
         const double a = std::fabs(dt.median);

@@ -2,12 +2,14 @@
 // FT-8 Next application tests (Qt parts, no external framework). No translator is
 // installed: the texts are the Hungarian source strings.
 #include "DecodeTableModel.h"
+#include "Faceplate.h"
 #include "Speech.h"
 #include "core/cty.hpp"
 #include "core/qso.hpp"
 #include "core/worked.hpp"
 
 #include <QApplication>
+#include <QKeyEvent>
 
 #include <cstdio>
 
@@ -104,6 +106,26 @@ static void testSpokenList()
     CHECK(proxy.columnCount() == DecodeTableModel::ColumnCount);
 }
 
+static void testStatusIcons()
+{
+    StatusIcon icon(StatusIcon::Kind::Clock);
+    CHECK(icon.focusPolicy() & Qt::TabFocus);
+    icon.setStatusText("Óra: rendben");
+    CHECK(icon.accessibleName() == "Óra: rendben");
+    CHECK(icon.toolTip() == "Óra: rendben");
+    int clicks = 0;
+    icon.setOnClick([&] { ++clicks; });
+    for (int key : {Qt::Key_Space, Qt::Key_Return, Qt::Key_Enter, Qt::Key_A}) {
+        QKeyEvent e(QEvent::KeyPress, key, Qt::NoModifier);
+        QApplication::sendEvent(&icon, &e);
+    }
+    CHECK(clicks == 3);
+    Lamp lamp("Mod");
+    CHECK(!(lamp.focusPolicy() & Qt::TabFocus));
+    lamp.setOnClick([&] { ++clicks; });
+    CHECK(lamp.focusPolicy() & Qt::TabFocus);
+}
+
 int main(int argc, char** argv)
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -112,6 +134,7 @@ int main(int argc, char** argv)
     testSlotAnnouncement();
     testAnnouncing();
     testSpokenList();
+    testStatusIcons();
     if (failures)
         std::fprintf(stderr, "%d failure(s)\n", failures);
     else

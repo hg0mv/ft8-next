@@ -589,5 +589,12 @@
  "A bemondáshoz Qt 6.8 vagy újabb kell.": "Announcements need Qt 6.8 or newer.",
  "Adás letiltva": "TX disabled",
  "Adás vége": "Transmission ended",
- "Hangolás: adásban": "Tuning: transmitting"
+ "Hangolás: adásban": "Tuning: transmitting",
+ "Frekvencia: %1": "Frequency: %1",
+ "Bemenet: %1 dBFS": "Input: %1 dBFS",
+ "Vízesés: csak egérrel. TX helyet a Szabad hely gomb keres.": "Waterfall: mouse only. The Free spot button finds a TX frequency.",
+ "RX frekvencia": "RX frequency",
+ "TX frekvencia": "TX frequency",
+ "Saját üzenet": "Own message",
+ "Szűrő": "Filter"
 }
