@@ -36,6 +36,12 @@ struct AppSettings {
     int udpPort = 2237;
     int maxRetries = 6;
     int contest = 0;   // ft8::Contest
+    int webPort = 8073;          // web control of "--headless"
+    QString webPasswordHash;     // empty: none set yet
+    // Headless runs for days: it writes back only what it changes itself, so that
+    // edits made meanwhile by the desktop program or the command line survive.
+    bool stateOnly = false;
+    void saveWeb() const;        // the two web keys; save() leaves them alone
     QString fdClass = "1D", fdSection = "DX";   // ARRL Field Day exchange
     QString ruState;                            // FT Roundup: state, empty = serial number
     int ruSerial = 1;                           // next serial number to give

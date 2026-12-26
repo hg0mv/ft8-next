@@ -121,6 +121,8 @@ void DecodeTableModel::append(const QVector<DecodeRow>& rows)
     }
     beginInsertRows({}, rows_.size(), rows_.size() + rows.size() - 1);
     rows_ += rows;
+    for (auto i = rows_.size() - rows.size(); i < rows_.size(); ++i)
+        rows_[i].id = ++lastId_;
     endInsertRows();
 }
 

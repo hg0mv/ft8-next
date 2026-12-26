@@ -33,6 +33,9 @@ done
 "$deploy" --release --no-translations --no-system-d3d-compiler --no-opengl-sw --no-quick-import \
     --no-compiler-runtime "$stage/ft8next.exe"
 
+# windeployqt ships only the windows platform; "--headless" needs offscreen too.
+cp "$MINGW_PREFIX/share/qt6/plugins/platforms/qoffscreen.dll" "$stage/platforms/"
+
 # Only audio is used from Qt Multimedia: keep the small Windows (WMF) backend,
 # not the FFmpeg one, which would pull in a hundred megabytes of codecs.
 if [ -d "$stage/multimedia" ]; then

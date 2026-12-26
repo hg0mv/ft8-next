@@ -62,6 +62,9 @@ add_executable(ft8next
   LogModel.cpp LogModel.h
   LogWindow.cpp LogWindow.h
   CabrilloDialog.cpp CabrilloDialog.h
+  WebServer.cpp WebServer.h
+  WebAuth.cpp WebAuth.h
+  web.qrc
   map.qrc
   ui.qrc
   cty.qrc

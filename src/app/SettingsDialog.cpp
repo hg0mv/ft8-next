@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "SettingsDialog.h"
+#include "WebAuth.h"
+#include <QMessageBox>
 #include "core/qso.hpp"
 #include "QslUploader.h"
 #include "Translator.h"
@@ -437,6 +439,19 @@ SettingsDialog::SettingsDialog(const AppSettings& s, AudioEngine* audio, RigCont
                                 "±0,1 s pontosság kell. A rendszer saját időszinkronját nem állítja."));
     ntpNote->setWordWrap(true);
     nwf->addRow(ntpNote);
+    webPassword_ = new QLineEdit;
+    webPassword_->setEchoMode(QLineEdit::Password);
+    webPassword_->setPlaceholderText(s.webPasswordHash.isEmpty() ? tr("még nincs beállítva")
+                                                                 : tr("üresen hagyva nem változik"));
+    webPort_ = new QSpinBox;
+    webPort_->setRange(1, 65535);
+    webPort_->setValue(s.webPort);
+    nwf->addRow(tr("Webes jelszó:"), webPassword_);
+    nwf->addRow(tr("Webes port:"), webPort_);
+    auto* webNote = new QLabel(tr("Böngészős vezérlés ablak nélküli gépen: „ft8next --headless”. Csak a helyi "
+                                  "hálózatról (és Tailscale-ről) érhető el; a változás a következő indításkor él."));
+    webNote->setWordWrap(true);
+    nwf->addRow(webNote);
     tabs->addTab(scrollable(nw), tr("Hálózat"));
 
     // Alerts
@@ -687,6 +702,17 @@ RigSettings SettingsDialog::currentRig() const
     return r;
 }
 
+void SettingsDialog::accept()
+{
+    const auto n = webPassword_->text().size();
+    if (n > 0 && n < webauth::kMinPassword) {
+        QMessageBox::warning(this, windowTitle(),
+                             tr("A webes jelszó legalább %1 karakter legyen.").arg(webauth::kMinPassword));
+        return;
+    }
+    QDialog::accept();
+}
+
 AppSettings SettingsDialog::result() const
 {
     AppSettings r = s_;
@@ -697,6 +723,9 @@ AppSettings SettingsDialog::result() const
     r.myGrid = g;
     r.maxRetries = retries_->value();
     r.contest = contest_->currentIndex();
+    r.webPort = webPort_->value();
+    if (webPassword_->text().size() >= webauth::kMinPassword)
+        r.webPasswordHash = webauth::hashPassword(webPassword_->text());
     r.fdClass = fdClass_->text().trimmed().toUpper();
     r.fdSection = fdSection_->text().trimmed().toUpper();
     r.ruState = ruState_->text().trimmed().toUpper();

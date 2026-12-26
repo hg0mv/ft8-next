@@ -28,6 +28,8 @@ add_library(ft8core STATIC
   src/core/worked.cpp
   src/core/adif.cpp
   src/core/cabrillo.cpp
+  src/core/http.cpp
+  src/core/spectrum.cpp
   src/core/qsl.cpp
   src/core/ft4.cpp
   src/core/ft4decoder.cpp
