@@ -622,6 +622,31 @@ static void testCabrillo()
     CHECK(contestWorked(log, "", "20261206").empty());
 }
 
+// The application runs in the user's locale: numbers in files keep their decimal point.
+static void testDecimalComma()
+{
+    bool comma = false;
+    for (const char* name : {"hu_HU.UTF-8", "de_DE.UTF-8", "fr_FR.UTF-8"})
+        if (std::setlocale(LC_NUMERIC, name)) {
+            comma = true;
+            break;
+        }
+    if (!comma) {
+        std::printf("no comma locale here: decimal test skipped\n");
+        return;
+    }
+    CtyDatabase cty;
+    CHECK(cty.load("Hungary: 15: 28: EU: 47.12: -19.28: -1.0: HA:\n    HA,HG;\n"));
+    const auto ha = cty.lookup("HA5XYZ");
+    CHECK(ha && std::abs(cty.entities()[ha->entity].lat - 47.12) < 1e-9 &&
+          std::abs(cty.entities()[ha->entity].lon - 19.28) < 1e-9);
+    // A log without BAND: the band comes from the frequency.
+    WorkedIndex w;
+    CHECK(w.addAdif("<CALL:5>G4ABC <FREQ:5>3.573 <EOR>\n<CALL:5>K1ABC <FREQ:6>18.100 <EOR>\n", cty) == 2);
+    CHECK(w.callWorked("G4ABC", "80m") && w.callWorked("K1ABC", "17m"));
+    std::setlocale(LC_NUMERIC, "C");
+}
+
 static void testQso()
 {
     using S = QsoSequencer::Step;
@@ -1331,6 +1356,7 @@ int main()
     testQsoExchangeContest();
     testQsoEuVhf();
     testCabrillo();
+    testDecimalComma();
     if (failures)
         std::fprintf(stderr, "%d failure(s)\n", failures);
     else

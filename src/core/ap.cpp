@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // FT-8 Next - a priori (AP) decoding helpers shared by the FT8 and FT4 decoders.
 #include "ap.hpp"
+#include "decimal.hpp"
 
 #include <cmath>
 #include <cstdlib>
@@ -16,7 +17,7 @@ float apMaxDistance(int type)
 {
     static const float overrideAll = [] {
         const char* e = std::getenv("FT8NEXT_AP_MAXDIST");
-        return e ? static_cast<float>(std::atof(e)) : -1.0f;
+        return e ? static_cast<float>(parseDecimal(e)) : -1.0f;
     }();
     if (overrideAll > 0)
         return overrideAll;
