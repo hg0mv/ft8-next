@@ -3,7 +3,7 @@
 ## Röviden
 
 - Natív FT8/FT4 program Linuxra és Windowsra (C++20, Qt6, Hamlib), GPLv3, `hg0mv/ft8-next`.
-- Verzió: 1.0.0 (kiadás előkészítve, `docs/releases/1.0.0.md`). Éterben eddig Yaesu FT-891-gyel tesztelve.
+- Verzió: **1.0.0**, megjelent 2026-12-26-án (`docs/releases/1.0.0.md`). Éterben eddig Yaesu FT-891-gyel tesztelve.
 - Minden tervezett funkció kész (a Wavelog-feltöltés: PR #53).
 
 ## Ami kész
@@ -31,13 +31,9 @@
 - Gyenge jelek: figyelni a hamis dekódokat
 - További rádiók (IC-7300, FT-710, …)
 
-## Kiadási cél
-
-Döntés (2026-12-25): előbb minden tervet megcsinálunk, és a következő kiadás az **1.0**.
-
 ## Ami még hátravan
 
-- **1.0 kiadás:** beolvasztás után `v1.0.0` címke, majd a vázlat kiadás közzététele a GitHubon.
+- Hibajelentések figyelése (GitHub issues).
 - Kihagyva: Flatpak, AUR, több vevő/sáv (nincs hozzá hardver).
 - A headless mód elhalasztott apróságai: a rádió- és hanghiba nem látszik a weboldalon; a meg nem induló
   hívást nem jelzi; nincs címenkénti kapcsolatkorlát; újraindítás után újra be kell lépni, nincs kijelentkezés.
