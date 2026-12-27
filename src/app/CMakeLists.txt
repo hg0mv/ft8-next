@@ -75,6 +75,7 @@ add_executable(ft8next
   Translator.cpp Translator.h
   Speech.cpp Speech.h
   DesktopNotify.cpp DesktopNotify.h
+  UpdateCheck.cpp UpdateCheck.h
   ../audio/AudioEngine.cpp ../audio/AudioEngine.h
   ../rig/RigControl.cpp ../rig/RigControl.h
   ../platform/SerialLine.cpp ../platform/SerialLine.h
@@ -111,9 +112,10 @@ endif()
 
 if(FT8NEXT_BUILD_TESTS)
   add_executable(ft8app-tests ${CMAKE_SOURCE_DIR}/tests/app_tests.cpp
-    Speech.cpp Speech.h DecodeTableModel.cpp DecodeTableModel.h Faceplate.cpp Faceplate.h)
+    Speech.cpp Speech.h DecodeTableModel.cpp DecodeTableModel.h Faceplate.cpp Faceplate.h
+    UpdateCheck.cpp UpdateCheck.h)
   target_include_directories(ft8app-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src)
-  target_link_libraries(ft8app-tests PRIVATE ft8core Qt6::Widgets)
+  target_link_libraries(ft8app-tests PRIVATE ft8core Qt6::Widgets Qt6::Network)
   add_test(NAME ft8app-tests COMMAND ft8app-tests)
 endif()
 
