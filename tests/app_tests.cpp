@@ -325,7 +325,9 @@ static void testUpdateCheck()
         gone.close();
         UpdateCheck u("1.0.1", dead);
         u.setAutomatic(true);
-        spin(300);
+        // Windows takes seconds to give up on a closed port.
+        for (int i = 0; i < 100 && QSettings().contains("update/lastCheck"); ++i)
+            spin(100);
     }
     CHECK(QSettings().value("update/lastCheck").toLongLong() == 0);
 
