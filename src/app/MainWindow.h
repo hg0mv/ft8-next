@@ -181,6 +181,10 @@ private:
     class BandWatch* bandWatch_ = nullptr;
     class BandWatchWindow* bandWin_ = nullptr;
     class LotwUserList* lotw_ = nullptr;
+    void setUpUpdateCheck();
+    class UpdateCheck* updates_ = nullptr;
+    class QPushButton* updateButton_ = nullptr;
+    QString updateSaid_;   // the version already announced in this run
     void openBandWatch();
     void updateBandLamps();
     void updateMap();

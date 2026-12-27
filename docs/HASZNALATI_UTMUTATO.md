@@ -152,6 +152,16 @@ oldal (lezárt telefon, megszakadt Wi-Fi), az adás kb. 15 másodpercen belül l
 használd, és kapcsold be a rádió adási időkorlátját. A routeren ne nyiss hozzá portot; otthonról kívül
 Tailscale-lel éred el. Részletek és automatikus indítás: [INSTALL.md](INSTALL.md).
 
+## Új verzió
+
+A program indulás után, legfeljebb naponta egyszer megnézi a GitHubon, van-e
+újabb kiadás. Ha van, az állapotsorban megjelenik az „Új verzió: … – letöltés”
+gomb, amely a böngészőben a kiadás oldalát nyitja meg. Semmit nem tölt le és nem
+telepít. Kézzel a **Súgó → Frissítés keresése** menüpontból ellenőrizhetsz. A
+Megjelenés fülön kikapcsolható. Ablak nélküli módban a jelzés a naplóba kerül.
+
+Az ellenőrzéskor a GitHub az IP-címedet és a program verzióját látja.
+
 ## Képernyőolvasóval
 
 A program látássérülteknek is használható legyen: egér nélkül, képernyőolvasóval (Linuxon Orca).

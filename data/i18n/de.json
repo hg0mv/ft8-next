@@ -612,5 +612,14 @@
  "Hangkimenet": "Audioausgang",
  "A rádió hangkártyája, ne a rendszer alapértelmezett kimenete.": "Die Soundkarte des Funkgeräts, nicht der Standardausgang des Systems.",
  "Figyelem: az adást nem sikerült leállítani, a rádió még adhat! %1": "Achtung: Das Senden konnte nicht beendet werden, das Funkgerät sendet vielleicht noch! %1",
- "TX hangszint": "TX-Audiopegel"
+ "TX hangszint": "TX-Audiopegel",
+ "Új verzió keresése naponta (GitHub, csak jelzés)": "Täglich nach neuer Version suchen (GitHub, nur Hinweis)",
+ "Frissítés keresése": "Nach Updates suchen",
+ "Új verzió: %1 – letöltés": "Neue Version: %1 – herunterladen",
+ "Új verzió érhető el: %1": "Eine neue Version ist verfügbar: %1",
+ "Letöltési oldal megnyitása": "Download-Seite öffnen",
+ "Bezárás": "Schließen",
+ "A legfrissebb verziót használod.": "Du verwendest die neueste Version.",
+ "Nem sikerült az ellenőrzés: %1": "Die Prüfung ist fehlgeschlagen: %1",
+ "váratlan válasz": "unerwartete Antwort"
 }

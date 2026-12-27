@@ -414,6 +414,9 @@ SettingsDialog::SettingsDialog(const AppSettings& s, AudioEngine* audio, RigCont
         uif->addRow(QString(), new QLabel(tr("A bemondáshoz Qt 6.8 vagy újabb kell.")));
     }
     uif->addRow(QString(), spokenList_);
+    checkUpdates_ = new QCheckBox(tr("Új verzió keresése naponta (GitHub, csak jelzés)"));
+    checkUpdates_->setChecked(s.checkUpdates);
+    uif->addRow(QString(), checkUpdates_);
     tabs->addTab(scrollable(ui), tr("Megjelenés"));
 
     // Network
@@ -823,6 +826,7 @@ AppSettings SettingsDialog::result() const
     r.alertNewCallBand = alCallBand_->isChecked();
     r.alertNotify = alNotify_->isChecked();
     r.lotwMark = lotwMark_->isChecked();
+    r.checkUpdates = checkUpdates_->isChecked();
     r.speak = speak_->isChecked();
     r.speakCq = speakCq_->isChecked();
     r.spokenList = spokenList_->isChecked();

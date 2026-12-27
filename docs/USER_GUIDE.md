@@ -152,6 +152,16 @@ open (phone locked, Wi-Fi gone), transmitting stops within about 15 seconds.
 first and switch on the radio's time-out timer. Do not forward the port on your router; from outside use
 Tailscale. Details and starting with the computer: [INSTALL.md](INSTALL.md).
 
+## New versions
+
+After start-up, and at most once a day, the program asks GitHub whether there is
+a newer release. If there is, the status bar shows a “New version: … – download”
+button that opens the release page in your browser. Nothing is downloaded or
+installed. **Help → Check for updates** checks at once. It can be switched off on
+the Appearance tab. In headless mode the notice goes to the log.
+
+The check shows GitHub your IP address and the program's version.
+
 ## With a screen reader
 
 The program can be used without a mouse, with a screen reader (Orca on Linux).
