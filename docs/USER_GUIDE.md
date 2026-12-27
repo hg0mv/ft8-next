@@ -152,6 +152,20 @@ open (phone locked, Wi-Fi gone), transmitting stops within about 15 seconds.
 first and switch on the radio's time-out timer. Do not forward the port on your router; from outside use
 Tailscale. Details and starting with the computer: [INSTALL.md](INSTALL.md).
 
+## With a screen reader
+
+The program can be used without a mouse, with a screen reader (Orca on Linux).
+
+**Before you transmit:** the screen reader speaks through the system's default sound output. If that is the radio's sound card, the speech **goes on the air**. Keep the speaker or headphones as the system default and choose the radio's sound card in the program (Settings, Audio, Output). The program warns when the two are the same, but it cannot prevent it.
+
+- **F9:** screen reader mode on or off. The decode list then has one column: first the callsign and what it says.
+- **F8:** the state of the station (band, frequency, receiving or transmitting, QSO step, next message, and ALC and power while transmitting if the radio reports them).
+- **F6** calls CQ, **Enter** on the decode list calls a station, **Ctrl+T** enables transmitting, **Esc** stops.
+- **Tab** walks through the controls. Without the waterfall, the TX frequency is set with the **Free spot** button and the TX field.
+- Announcements are made when somebody calls you, when your partner answers, when a new DXCC calls CQ, and when a transmission starts or stops. They can be switched off, or all CQ calls added (Settings, Appearance).
+
+Automatic announcements need Qt 6.8 or newer (Ubuntu 26.04, Debian 13, Fedora 43, Windows). The Ubuntu 24.04 and Debian 12 packages and the AppImage have none; there F8 writes the state into a field and moves the focus to it. Nobody has tried NVDA on Windows yet.
+
 ## Keys
 
 | | |
@@ -162,6 +176,8 @@ Tailscale. Details and starting with the computer: [INSTALL.md](INSTALL.md).
 | F5 | Log |
 | F6 | Call CQ |
 | F7 | Band monitor |
+| F8 | Read the status |
+| F9 | Screen reader mode |
 | Ctrl+T | Enable TX |
 | Esc | Stop transmitting |
 | Enter on a decode | call |

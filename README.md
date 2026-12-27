@@ -28,6 +28,7 @@ it.
 * **Map:** azimuthal (from your QTH) and world projections, fully offline.
 * **Band monitor (F7):** asks PSK Reporter at most every 5 minutes who hears you and what the receivers in your grid square hear, and shows per band how open it is, with a lamp in the band selector.
 * **Alerts:** new DXCC entities, grids and calls, overall or per band, based on your logs.
+* **Screen reader use (in development):** keyboard only, spoken announcements (Qt 6.8+), one-column decode list; see the user guide.
 * **Fox/Hound (Hound side):** work a classic (not SuperFox) DXpedition; calls above 1000 Hz, moves to the Fox's frequency for the report, logs on RR73.
 * **Contests with a grid exchange:** NA VHF, WW Digi and ARRL Digi: contest CQ, automatic sequence, `CONTEST_ID` in the log.
 * **Headless with browser control:** `ft8next --headless` runs without a screen (e.g. a Raspberry Pi by the radio); operate it from a phone on the local network or Tailscale. See [docs/INSTALL.md](docs/INSTALL.md).

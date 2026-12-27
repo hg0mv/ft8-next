@@ -18,6 +18,7 @@ public:
     ~QtAudioEngine() override;
 
     QVector<AudioDevice> devices() const override;
+    QString defaultOutput() const override;
     void startCapture(const QString& name) override;
     void startPlayback(const QString& name) override;
 

@@ -73,6 +73,7 @@ add_executable(ft8next
   Faceplate.cpp Faceplate.h
   Nixie.cpp Nixie.h
   Translator.cpp Translator.h
+  Speech.cpp Speech.h
   DesktopNotify.cpp DesktopNotify.h
   ../audio/AudioEngine.cpp ../audio/AudioEngine.h
   ../rig/RigControl.cpp ../rig/RigControl.h
@@ -106,6 +107,14 @@ target_link_libraries(ft8next PRIVATE ft8core Qt6::Widgets Qt6::Network PkgConfi
 target_compile_definitions(ft8next PRIVATE FT8NEXT_VERSION="${PROJECT_VERSION}")
 if(HAMLIB_VERSION VERSION_GREATER_EQUAL 4.5)
   target_compile_definitions(ft8next PRIVATE FT8NEXT_HAVE_RIGERROR2)
+endif()
+
+if(FT8NEXT_BUILD_TESTS)
+  add_executable(ft8app-tests ${CMAKE_SOURCE_DIR}/tests/app_tests.cpp
+    Speech.cpp Speech.h DecodeTableModel.cpp DecodeTableModel.h Faceplate.cpp Faceplate.h)
+  target_include_directories(ft8app-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src)
+  target_link_libraries(ft8app-tests PRIVATE ft8core Qt6::Widgets)
+  add_test(NAME ft8app-tests COMMAND ft8app-tests)
 endif()
 
 include(GNUInstallDirs)

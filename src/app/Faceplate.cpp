@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Faceplate.h"
+#include <QKeyEvent>
 #include <QMouseEvent>
 
 #include <QFontDatabase>
@@ -38,6 +39,24 @@ QFont captionFont(const QFont& base)
 
 } // namespace faceplate
 
+namespace {
+bool activates(const QKeyEvent* e)
+{
+    return e->key() == Qt::Key_Space || e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter;
+}
+
+// Where the keyboard is.
+void focusFrame(QWidget* w, QPainter& p)
+{
+    if (!w->hasFocus())
+        return;
+    p.resetTransform();
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(QColor(0xff, 0xc9, 0x76), 1));
+    p.drawRoundedRect(QRectF(w->rect()).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+}
+} // namespace
+
 // ---- Lamp
 
 Lamp::Lamp(const QString& caption, QWidget* parent)
@@ -55,9 +74,19 @@ void Lamp::setState(State s)
     update();
 }
 
+void Lamp::keyPressEvent(QKeyEvent* e)
+{
+    if (onClick_ && activates(e))
+        onClick_();
+    else
+        QWidget::keyPressEvent(e);
+}
+
 void Lamp::setOnClick(std::function<void()> f)
 {
     onClick_ = std::move(f);
+    setFocusPolicy(onClick_ ? Qt::TabFocus : Qt::NoFocus);
+    setAccessibleName(caption_);
     setCursor(onClick_ ? Qt::PointingHandCursor : Qt::ArrowCursor);
 }
 
@@ -104,6 +133,7 @@ void Lamp::paintEvent(QPaintEvent*)
     p.drawEllipse(ctr, 4.5, 4.5);
     p.setPen(palette().color(QPalette::WindowText));
     p.drawText(QRect(20, 0, width() - 20, height()), Qt::AlignVCenter | Qt::AlignLeft, caption_);
+    focusFrame(this, p);
 }
 
 // ---- SegmentMeter
@@ -242,6 +272,15 @@ StatusIcon::StatusIcon(Kind kind, QWidget* parent)
     , kind_(kind)
 {
     setFixedSize(sizeHint());
+    setFocusPolicy(Qt::TabFocus);   // the state can be read without a mouse
+}
+
+void StatusIcon::keyPressEvent(QKeyEvent* e)
+{
+    if (onClick_ && activates(e))
+        onClick_();
+    else
+        QWidget::keyPressEvent(e);
 }
 
 void StatusIcon::setState(State s)
@@ -273,6 +312,7 @@ void StatusIcon::paintEvent(QPaintEvent*)
     p.translate((width() - 32 * k) / 2.0, (height() - 26 * k) / 2.0);
     p.scale(k, k);
     paintIcon(p, kind_, state_);
+    focusFrame(this, p);
 }
 
 namespace {

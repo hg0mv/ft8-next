@@ -88,12 +88,26 @@ public:
         invalidateFilter();
     }
     void setQsoMode(bool on) { qsoMode_ = on; }
+    // Screen reader mode: one column that reads the whole row, the callsign first.
+    void setSpoken(bool on)
+    {
+        if (on == spoken_)
+            return;
+        spoken_ = on;
+        invalidate();
+    }
+    QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
 
 protected:
     bool filterAcceptsRow(int row, const QModelIndex& parent) const override;
+    bool filterAcceptsColumn(int column, const QModelIndex&) const override
+    {
+        return !spoken_ || column == DecodeTableModel::Message;
+    }
 
 private:
     int rx_ = 1500;
     QString text_;
     bool qsoMode_ = false;
+    bool spoken_ = false;
 };

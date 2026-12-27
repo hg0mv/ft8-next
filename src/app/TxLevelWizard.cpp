@@ -53,6 +53,7 @@ TxLevelWizard::TxLevelWizard(AudioEngine* audio, RigControl* rig, double txFreqH
     level_->setRange(-600, 0);
     level_->setValue(static_cast<int>(std::lround(currentDb * 10)));
     levelLabel_ = new QLabel;
+    level_->setAccessibleName(tr("TX hangszint"));
     connect(level_, &QSlider::valueChanged, this, [this] {
         updateLevelLabel();
         if (carrier_ && manual_)
@@ -93,7 +94,7 @@ TxLevelWizard::TxLevelWizard(AudioEngine* audio, RigControl* rig, double txFreqH
     connect(stopBtn_, &QPushButton::clicked, this, [this] {
         stopCarrier();
         if (search_ && search_->state() == ft8::TxLevelSearch::State::Running)
-            status_->setText(tr("Leállítva."));
+            tell(tr("Leállítva."));
     });
     connect(applyBtn_, &QPushButton::clicked, this, [this] {
         stopCarrier();
@@ -118,7 +119,7 @@ TxLevelWizard::TxLevelWizard(AudioEngine* audio, RigControl* rig, double txFreqH
 
     if (!rig_->isOpen()) {
         autoBtn_->setEnabled(false);
-        status_->setText(tr("Nincs CAT kapcsolat a rádióval, ezért csak a kézi beállítás érhető el."));
+        tell(tr("Nincs CAT kapcsolat a rádióval, ezért csak a kézi beállítás érhető el."));
     }
 
     stepTimer_.setSingleShot(true);
@@ -127,12 +128,21 @@ TxLevelWizard::TxLevelWizard(AudioEngine* audio, RigControl* rig, double txFreqH
     safety_.setInterval(kMaxCarrierMs);
     connect(&safety_, &QTimer::timeout, this, [this] {
         stopCarrier();
-        status_->setText(tr("Biztonsági leállítás: %1 s-nál hosszabb vivő.").arg(kMaxCarrierMs / 1000));
+        tell(tr("Biztonsági leállítás: %1 s-nál hosszabb vivő.").arg(kMaxCarrierMs / 1000));
     });
     connect(rig_, &RigControl::metersRead, this, &TxLevelWizard::onMeters);
 }
 
 TxLevelWizard::~TxLevelWizard() { stopCarrier(); }
+
+// What the dialog says is also passed on to a screen reader.
+void TxLevelWizard::tell(const QString& text)
+{
+    status_->setText(text);
+    emit told(text);
+}
+
+QString TxLevelWizard::statusMessage() const { return status_->text(); }
 
 void TxLevelWizard::fitLabels()
 {
@@ -197,7 +207,7 @@ void TxLevelWizard::startAuto()
     stopBtn_->setEnabled(true);
     level_->setEnabled(false);
     progress_->setRange(0, 0);   // busy
-    status_->setText(tr("Adás… a hangszint lépésenként emelkedik."));
+    tell(tr("Adás… a hangszint lépésenként emelkedik."));
 
     carrier_ = true;
     rig_->setPtt(true);
@@ -217,7 +227,7 @@ void TxLevelWizard::startManual()
     manualBtn_->setEnabled(false);
     stopBtn_->setEnabled(true);
     level_->setEnabled(true);
-    status_->setText(tr("Adás. Emeld a csúszkát addig, amíg a rádió ALC mérője épp megmozdul, majd vedd vissza "
+    tell(tr("Adás. Emeld a csúszkát addig, amíg a rádió ALC mérője épp megmozdul, majd vedd vissza "
                         "1–2 dB-lel, ahol már nem mozdul. Utána Alkalmaz."));
     carrier_ = true;
     rig_->setPtt(true);
@@ -347,7 +357,7 @@ void TxLevelWizard::finishSearch()
     case R::None:
         break;
     }
-    status_->setText(msg);
+    tell(msg);
     fitLabels();
     const bool ok = search_->state() == ft8::TxLevelSearch::State::Done;
     if (ok || search_->reason() == R::TooHotAtMin)

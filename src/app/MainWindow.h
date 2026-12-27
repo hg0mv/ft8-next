@@ -4,6 +4,8 @@
 #include "AdifLogger.h"
 #include "AppSettings.h"
 #include "DecodeTableModel.h"
+#include "Speech.h"
+#include "rig/RigControl.h"
 #include "core/ft4.hpp"
 #include "core/cty.hpp"
 #include "core/worked.hpp"
@@ -18,6 +20,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QMainWindow>
+#include <QPointer>
 #include <QTimer>
 
 #include <atomic>
@@ -72,9 +75,27 @@ protected:
 private:
     void buildUi();
     void notice(const QString& title, const QString& text);
+    // To the screen reader; status() also shows the text in the status bar.
+    void say(const QString& text, bool urgent = false);
+    void status(const QString& text, int ms);
+    speech::Repeats repeats_;
+    speech::AlertMemory alertsSaid_;
+    speech::Edge outputRisk_;
+    // F8 / F9: said aloud, and left in a field a screen reader can read.
+    void readOut(const QString& text);
+    void readStatus();
+    QString speechOutputWarning() const;   // empty: speech cannot go on the air
+    void toggleScreenReaderMode();
+    bool readerInUse() const;
+    void checkSpeechOutput();   // warn when the output becomes risky
+    QLineEdit* statusRead_ = nullptr;
+    QPointer<QWidget> focusBeforeStatus_;
+    QTimer statusHide_;
+    RigMeters meters_;
     const bool headless_;
     void applySettings(bool reopenDevices);
     void applyTheme();
+    void setupColumns(QTableView* v);
     void tick();
     void updateWaterfall();
     bool webLine_ = false;

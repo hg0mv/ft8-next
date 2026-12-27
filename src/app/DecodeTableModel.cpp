@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "DecodeTableModel.h"
+#include "Speech.h"
 #include "core/worked.hpp"
 #include <QBrush>
 #include <QColor>
@@ -131,6 +132,15 @@ void DecodeTableModel::clear()
     beginResetModel();
     rows_.clear();
     endResetModel();
+}
+
+QVariant QsoFilterModel::data(const QModelIndex& index, int role) const
+{
+    if (spoken_ && role == Qt::DisplayRole && index.isValid()) {
+        const auto* m = static_cast<const DecodeTableModel*>(sourceModel());
+        return speech::rowText(m->row(mapToSource(index).row()));
+    }
+    return QSortFilterProxyModel::data(index, role);
 }
 
 bool QsoFilterModel::filterAcceptsRow(int row, const QModelIndex& parent) const

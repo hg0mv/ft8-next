@@ -156,6 +156,9 @@ void AppSettings::load()
     alertNewCallBand = s.value("alerts/newCallBand", alertNewCallBand).toBool();
     alertNotify = s.value("alerts/notify", alertNotify).toBool();
     lotwMark = s.value("alerts/lotwMark", lotwMark).toBool();
+    speak = s.value("a11y/speak", speak).toBool();
+    speakCq = s.value("a11y/speakCq", speakCq).toBool();
+    spokenList = s.value("a11y/spokenList", spokenList).toBool();
     qsl.lotwEnabled = s.value("qsl/lotw", qsl.lotwEnabled).toBool();
     qsl.tqslPath = s.value("qsl/tqslPath", qsl.tqslPath).toString();
     qsl.lotwLocation = s.value("qsl/lotwLocation", qsl.lotwLocation).toString();
@@ -249,6 +252,9 @@ void AppSettings::save() const
     s.setValue("alerts/newCallBand", alertNewCallBand);
     s.setValue("alerts/notify", alertNotify);
     s.setValue("alerts/lotwMark", lotwMark);
+    s.setValue("a11y/speak", speak);
+    s.setValue("a11y/speakCq", speakCq);
+    s.setValue("a11y/spokenList", spokenList);
     s.setValue("qsl/lotw", qsl.lotwEnabled);
     s.setValue("qsl/tqslPath", qsl.tqslPath);
     s.setValue("qsl/lotwLocation", qsl.lotwLocation);

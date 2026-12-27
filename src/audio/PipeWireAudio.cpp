@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "PipeWireAudio.h"
 
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMetaObject>
 
+#include <pipewire/extensions/metadata.h>
 #include <pipewire/pipewire.h>
 #include <spa/param/audio/format-utils.h>
 #include <spa/utils/dict.h>
@@ -21,6 +24,9 @@ struct PipeWireAudio::Impl {
     pw_registry* registry = nullptr;
     spa_hook registryListener{};
     spa_hook coreListener{};
+    pw_metadata* metadata = nullptr;   // "default": which devices are the system's
+    spa_hook metadataListener{};
+    QString defaultSink;               // guarded by devMutex
 
     pw_stream* capture = nullptr;
     spa_hook captureListener{};
@@ -39,11 +45,45 @@ struct PipeWireAudio::Impl {
 };
 
 struct PipeWireCallbacks {
+    static int metadataProperty(void* data, uint32_t, const char* key, const char*, const char* value)
+    {
+        auto* self = static_cast<PipeWireAudio*>(data);
+        if (key && std::string(key) != "default.audio.sink")
+            return 0;
+        // The value is JSON: {"name":"alsa_output..."}; no key or value: cleared.
+        const QString name = value ? QJsonDocument::fromJson(value).object().value("name").toString() : QString();
+        {
+            std::lock_guard<std::mutex> lock(self->d_->devMutex);
+            if (self->d_->defaultSink == name)
+                return 0;
+            self->d_->defaultSink = name;
+        }
+        QMetaObject::invokeMethod(self, "devicesChanged", Qt::QueuedConnection);
+        return 0;
+    }
+
     static void registryGlobal(void* data, uint32_t id, uint32_t, const char* type, uint32_t, const spa_dict* props)
     {
         auto* self = static_cast<PipeWireAudio*>(data);
         if (!props)
             return;
+        if (std::string(type) == PW_TYPE_INTERFACE_Metadata) {
+            const char* which = spa_dict_lookup(props, "metadata.name");
+            auto* d = self->d_.get();
+            if (which && std::string(which) == "default" && !d->metadata) {
+                d->metadata = static_cast<pw_metadata*>(
+                    pw_registry_bind(d->registry, id, type, PW_VERSION_METADATA, 0));
+                static const pw_metadata_events kMetadataEvents = [] {
+                    pw_metadata_events e{};
+                    e.version = PW_VERSION_METADATA_EVENTS;
+                    e.property = PipeWireCallbacks::metadataProperty;
+                    return e;
+                }();
+                if (d->metadata)
+                    pw_metadata_add_listener(d->metadata, &d->metadataListener, &kMetadataEvents, self);
+            }
+            return;
+        }
         auto cardOf = [&]() {
             for (const char* key : {"api.alsa.card", "alsa.card", "api.alsa.pcm.card"})
                 if (const char* v = spa_dict_lookup(props, key))
@@ -257,6 +297,8 @@ PipeWireAudio::~PipeWireAudio()
         pw_stream_destroy(d_->capture);
     if (d_->playback)
         pw_stream_destroy(d_->playback);
+    if (d_->metadata)
+        pw_proxy_destroy(reinterpret_cast<pw_proxy*>(d_->metadata));
     if (d_->registry)
         pw_proxy_destroy(reinterpret_cast<pw_proxy*>(d_->registry));
     if (d_->core)
@@ -266,6 +308,12 @@ PipeWireAudio::~PipeWireAudio()
     if (d_->loop)
         pw_thread_loop_destroy(d_->loop);
     pw_deinit();
+}
+
+QString PipeWireAudio::defaultOutput() const
+{
+    std::lock_guard<std::mutex> lock(d_->devMutex);
+    return d_->defaultSink;
 }
 
 QVector<AudioDevice> PipeWireAudio::devices() const
