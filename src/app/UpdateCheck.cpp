@@ -50,6 +50,7 @@ UpdateCheck::UpdateCheck(const QString& current, const QUrl& api, QObject* paren
 
 void UpdateCheck::setAutomatic(bool on)
 {
+    automatic_ = on;
     if (!on) {
         timer_.stop();
         emit cleared();
@@ -89,6 +90,9 @@ void UpdateCheck::request()
         busy_ = false;
         const bool asked = std::exchange(asked_, false);
         reply->deleteLater();
+        // Nothing answered (no network yet): the day's check is not used up.
+        if (!reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).isValid())
+            QSettings().remove("update/lastCheck");
         const auto r = reply->error() == QNetworkReply::NoError ? update::parseLatest(reply->readAll())
                                                                 : update::Release{};
         if (r.version.isEmpty()) {
@@ -102,9 +106,10 @@ void UpdateCheck::request()
         QSettings s;
         s.setValue("update/version", r.version);
         s.setValue("update/url", r.url);
-        if (update::isNewer(r.version, current_))
-            emit found(r.version, r.url, asked);
-        else if (asked)
+        if (update::isNewer(r.version, current_)) {
+            if (asked || automatic_)   // not if it was switched off meanwhile
+                emit found(r.version, r.url, asked);
+        } else if (asked)
             emit upToDate();
     });
 }

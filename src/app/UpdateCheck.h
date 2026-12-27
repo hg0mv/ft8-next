@@ -42,6 +42,7 @@ private:
     const QUrl api_;
     QNetworkAccessManager* net_;
     QTimer timer_;
+    bool automatic_ = false;
     bool busy_ = false;
     bool asked_ = false;
 };

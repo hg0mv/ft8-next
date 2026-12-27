@@ -182,6 +182,7 @@ private:
     class BandWatchWindow* bandWin_ = nullptr;
     class LotwUserList* lotw_ = nullptr;
     void setUpUpdateCheck();
+    class QMessageBox* updateBox(const QString& text);
     class UpdateCheck* updates_ = nullptr;
     class QPushButton* updateButton_ = nullptr;
     QString updateSaid_;   // the version already announced in this run

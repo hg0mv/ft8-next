@@ -304,6 +304,36 @@ static void testUpdateCheck()
     }
     CHECK(requests == 1 && both.found == 1 && both.asked == 1);
 
+    // Switched off while the request is on its way: no button.
+    QSettings().clear();
+    Seen late;
+    {
+        UpdateCheck u("1.0.1", api);
+        watch(u, late);
+        u.setAutomatic(true);
+        u.setAutomatic(false);
+        spin(300);
+    }
+    CHECK(late.found == 0 && late.cleared == 1);
+
+    // No answer at all (no network yet): the day's check is not used up.
+    QSettings().clear();
+    {
+        QTcpServer gone;
+        CHECK(gone.listen(QHostAddress::LocalHost));
+        const QUrl dead(QString("http://127.0.0.1:%1/latest").arg(gone.serverPort()));
+        gone.close();
+        UpdateCheck u("1.0.1", dead);
+        u.setAutomatic(true);
+        spin(300);
+    }
+    CHECK(QSettings().value("update/lastCheck").toLongLong() == 0);
+
+    QSettings().clear();
+    status = "403 Forbidden";
+    s = run("1.0.1", false);   // the server did answer: not again today
+    CHECK(QSettings().value("update/lastCheck").toLongLong() > 0);
+
     QSettings().clear();
     status = "500 Error";
     s = run("1.0.1", false);

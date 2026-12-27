@@ -2073,6 +2073,15 @@ void MainWindow::fillRadioMenu(QMenu* menu)
     })->setEnabled(idle && settings_.profiles.size() > 1);
 }
 
+// Not modal: the answer may arrive while transmitting, and Halt and Esc must work.
+QMessageBox* MainWindow::updateBox(const QString& text)
+{
+    auto* box = new QMessageBox(QMessageBox::Information, tr("Frissítés keresése"), text, QMessageBox::NoButton, this);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setModal(false);
+    return box;
+}
+
 void MainWindow::setUpUpdateCheck()
 {
     updateButton_ = new QPushButton(this);
@@ -2094,24 +2103,23 @@ void MainWindow::setUpUpdateCheck()
         if (headless_) {
             qInfo().noquote() << tr("Új verzió érhető el: %1").arg(version) << url.toString();
         } else if (asked) {
-            QMessageBox box(QMessageBox::Information, tr("Frissítés keresése"),
-                            tr("Új verzió érhető el: %1").arg(version), QMessageBox::NoButton, this);
-            auto* open = box.addButton(tr("Letöltési oldal megnyitása"), QMessageBox::AcceptRole);
-            box.addButton(tr("Bezárás"), QMessageBox::RejectRole);
-            box.exec();
-            if (box.clickedButton() == open)
-                QDesktopServices::openUrl(url);
+            auto* box = updateBox(tr("Új verzió érhető el: %1").arg(version));
+            auto* open = box->addButton(tr("Letöltési oldal megnyitása"), QMessageBox::AcceptRole);
+            box->addButton(tr("Bezárás"), QMessageBox::RejectRole);
+            connect(open, &QPushButton::clicked, this, [url] { QDesktopServices::openUrl(url); });
+            box->show();
         } else if (updateSaid_ != version) {
-            status(tr("Új verzió érhető el: %1").arg(version), 12000);
+            // Spoken only: the status bar may be holding a warning, and the button says it.
+            say(tr("Új verzió érhető el: %1").arg(version));
         }
         updateSaid_ = version;
     });
     connect(updates_, &UpdateCheck::upToDate, this, [this] {
         updateButton_->hide();
-        QMessageBox::information(this, tr("Frissítés keresése"), tr("A legfrissebb verziót használod."));
+        updateBox(tr("A legfrissebb verziót használod."))->show();
     });
     connect(updates_, &UpdateCheck::failed, this, [this](const QString& why) {
-        notice(tr("Frissítés keresése"), tr("Nem sikerült az ellenőrzés: %1").arg(why));
+        updateBox(tr("Nem sikerült az ellenőrzés: %1").arg(why))->show();
     });
     // Not during start-up: the window and the radio come first.
     QTimer::singleShot(5000, this, [this] { updates_->setAutomatic(settings_.checkUpdates); });
