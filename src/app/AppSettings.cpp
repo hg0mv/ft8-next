@@ -157,6 +157,7 @@ void AppSettings::load()
     alertNotify = s.value("alerts/notify", alertNotify).toBool();
     lotwMark = s.value("alerts/lotwMark", lotwMark).toBool();
     speak = s.value("a11y/speak", speak).toBool();
+    checkUpdates = s.value("update/check", checkUpdates).toBool();
     speakCq = s.value("a11y/speakCq", speakCq).toBool();
     spokenList = s.value("a11y/spokenList", spokenList).toBool();
     qsl.lotwEnabled = s.value("qsl/lotw", qsl.lotwEnabled).toBool();
@@ -253,6 +254,7 @@ void AppSettings::save() const
     s.setValue("alerts/notify", alertNotify);
     s.setValue("alerts/lotwMark", lotwMark);
     s.setValue("a11y/speak", speak);
+    s.setValue("update/check", checkUpdates);
     s.setValue("a11y/speakCq", speakCq);
     s.setValue("a11y/spokenList", spokenList);
     s.setValue("qsl/lotw", qsl.lotwEnabled);

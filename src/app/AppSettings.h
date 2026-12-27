@@ -61,6 +61,7 @@ struct AppSettings {
     bool speakCq = false;       // ...CQ calls too
     bool spokenList = false;    // one-column decode list for screen readers
     bool lotwMark = true;       // mark LoTW users (downloads ARRL's list weekly)
+    bool checkUpdates = true;   // ask GitHub once a day for a newer release
     QStringList extraLogs;      // other ADIF logs counted as worked (e.g. WSJT-X)
     QslSettings qsl;            // LoTW / QRZ / Wavelog upload
 

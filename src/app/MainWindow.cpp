@@ -20,6 +20,7 @@
 #include "BandWatchWindow.h"
 #include "LogWindow.h"
 #include "LotwUserList.h"
+#include "UpdateCheck.h"
 #include "core/spectrum.hpp"
 #include "core/adif.hpp"
 #include "core/cabrillo.hpp"
@@ -234,6 +235,7 @@ MainWindow::MainWindow(bool headless, QWidget* parent) : QMainWindow(parent), he
         });
     });
     lotw_->setEnabled(settings_.lotwMark);
+    setUpUpdateCheck();
 
     timer_.setInterval(50);
     connect(&timer_, &QTimer::timeout, this, &MainWindow::tick);
@@ -298,6 +300,8 @@ void MainWindow::buildUi()
                                     "Esc – Adás leállítása\nF4 – DX törlése\nF3 – Térkép\nF5 – Napló\nF7 – Sávfigyelő\n"
                                     "Enter a dekódlistán – hívás\nF8 – Állapot felolvasása\nF9 – Képernyőolvasó mód"));
     });
+    if (!headless_)
+        help->addAction(tr("Frissítés keresése"), this, [this] { updates_->checkNow(); });
     help->addAction(tr("Névjegy"), this, [this] {
         QMessageBox::about(this, tr("FT-8 Next"),
                            tr("<b>FT-8 Next %1</b><br>Natív FT8 és FT4 program Linuxra és Windowsra.<br>Licenc: GPLv3 vagy újabb.")
@@ -2069,6 +2073,58 @@ void MainWindow::fillRadioMenu(QMenu* menu)
     })->setEnabled(idle && settings_.profiles.size() > 1);
 }
 
+// Not modal: the answer may arrive while transmitting, and Halt and Esc must work.
+QMessageBox* MainWindow::updateBox(const QString& text)
+{
+    auto* box = new QMessageBox(QMessageBox::Information, tr("Frissítés keresése"), text, QMessageBox::NoButton, this);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setModal(false);
+    return box;
+}
+
+void MainWindow::setUpUpdateCheck()
+{
+    updateButton_ = new QPushButton(this);
+    updateButton_->setFlat(true);
+    updateButton_->setAutoDefault(true);   // Enter works too
+    updateButton_->setCursor(Qt::PointingHandCursor);
+    updateButton_->hide();
+    statusBar()->addPermanentWidget(updateButton_);
+    connect(updateButton_, &QPushButton::clicked, this,
+            [this] { QDesktopServices::openUrl(QUrl(updateButton_->toolTip())); });
+
+    updates_ = new UpdateCheck(FT8NEXT_VERSION,
+                               QUrl("https://api.github.com/repos/hg0mv/ft8-next/releases/latest"), this);
+    connect(updates_, &UpdateCheck::cleared, updateButton_, &QWidget::hide);
+    connect(updates_, &UpdateCheck::found, this, [this](const QString& version, const QUrl& url, bool asked) {
+        updateButton_->setText(tr("Új verzió: %1 – letöltés").arg(version));
+        updateButton_->setToolTip(url.toString());
+        updateButton_->show();
+        if (headless_) {
+            qInfo().noquote() << tr("Új verzió érhető el: %1").arg(version) << url.toString();
+        } else if (asked) {
+            auto* box = updateBox(tr("Új verzió érhető el: %1").arg(version));
+            auto* open = box->addButton(tr("Letöltési oldal megnyitása"), QMessageBox::AcceptRole);
+            box->addButton(tr("Bezárás"), QMessageBox::RejectRole);
+            connect(open, &QPushButton::clicked, this, [url] { QDesktopServices::openUrl(url); });
+            box->show();
+        } else if (updateSaid_ != version) {
+            // Spoken only: the status bar may be holding a warning, and the button says it.
+            say(tr("Új verzió érhető el: %1").arg(version));
+        }
+        updateSaid_ = version;
+    });
+    connect(updates_, &UpdateCheck::upToDate, this, [this] {
+        updateButton_->hide();
+        updateBox(tr("A legfrissebb verziót használod."))->show();
+    });
+    connect(updates_, &UpdateCheck::failed, this, [this](const QString& why) {
+        updateBox(tr("Nem sikerült az ellenőrzés: %1").arg(why))->show();
+    });
+    // Not during start-up: the window and the radio come first.
+    QTimer::singleShot(5000, this, [this] { updates_->setAutomatic(settings_.checkUpdates); });
+}
+
 void MainWindow::useProfile()
 {
     setTxEnabled(false);   // never start transmitting on a radio just switched to
@@ -2103,6 +2159,8 @@ void MainWindow::openSettings()
     if (const QString w = speechOutputWarning(); !w.isEmpty())
         notice(tr("Hangkimenet"), w);
     lotw_->setEnabled(settings_.lotwMark);
+    if (old.checkUpdates != settings_.checkUpdates)
+        updates_->setAutomatic(settings_.checkUpdates);
     if (old.extraLogs != settings_.extraLogs)
         rebuildWorked();
     model_->updateAlerts([this](const DecodeRow& r) {

@@ -4,12 +4,18 @@
 #include "DecodeTableModel.h"
 #include "Faceplate.h"
 #include "Speech.h"
+#include "UpdateCheck.h"
 #include "core/cty.hpp"
 #include "core/qso.hpp"
 #include "core/worked.hpp"
 
 #include <QApplication>
 #include <QKeyEvent>
+#include <QSettings>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QTimer>
 
 #include <cmath>
 
@@ -184,6 +190,158 @@ static void testReviewFixes()
     CHECK(memory.filter({me}, 15 * 60000 + 1)[0].alert == int(ft8::Alert::NewDxcc));
 }
 
+static void testUpdateVersions()
+{
+    CHECK(update::isNewer("v1.0.2", "1.0.1"));
+    CHECK(update::isNewer("v1.10.0", "1.9.9"));
+    CHECK(!update::isNewer("v1.0.1", "1.0.1"));
+    CHECK(!update::isNewer("v1.0.0", "1.0.1"));
+    CHECK(!update::isNewer("nightly", "1.0.1"));
+    const auto r = update::parseLatest(
+        R"({"tag_name":"v1.0.2","html_url":"https://github.com/hg0mv/ft8-next/releases/tag/v1.0.2"})");
+    CHECK(r.version == "1.0.2");
+    CHECK(update::parseLatest(R"({"tag_name":"v9","html_url":"https://example.com/x"})").version.isEmpty());
+    CHECK(update::parseLatest("<html>").version.isEmpty());
+    CHECK(update::parseLatest(R"({"message":"Not Found"})").version.isEmpty());
+    CHECK(update::due(0, 1));
+    CHECK(!update::due(1000, 1000 + 86399999));
+    CHECK(update::due(1000, 1000 + 86400000));
+    CHECK(update::due(5000, 1000));   // the clock was set back
+}
+
+static void spin(int ms)
+{
+    QEventLoop loop;
+    QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+    loop.exec();
+}
+
+static void testUpdateCheck()
+{
+    QTemporaryDir dir;
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
+    QCoreApplication::setOrganizationName("ft8next-test");
+    QCoreApplication::setApplicationName("ft8next-test");
+
+    // A stand-in for GitHub: a fixed answer to every request.
+    QByteArray status = "200 OK", body =
+        R"({"tag_name":"v1.0.2","html_url":"https://github.com/hg0mv/ft8-next/releases/tag/v1.0.2"})";
+    int requests = 0;
+    QTcpServer server;
+    CHECK(server.listen(QHostAddress::LocalHost));
+    QObject::connect(&server, &QTcpServer::newConnection, &server, [&] {
+        QTcpSocket* c = server.nextPendingConnection();
+        QObject::connect(c, &QTcpSocket::readyRead, c, [&, c] {
+            c->readAll();
+            ++requests;
+            c->write("HTTP/1.1 " + status + "\r\nConnection: close\r\nContent-Length: "
+                     + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+            c->disconnectFromHost();
+        });
+    });
+    const QUrl api(QString("http://127.0.0.1:%1/latest").arg(server.serverPort()));
+
+    struct Seen {
+        int found = 0, asked = 0, upToDate = 0, failed = 0, cleared = 0;
+    };
+    auto watch = [](UpdateCheck& u, Seen& s) {
+        QObject::connect(&u, &UpdateCheck::found, &u, [&s](const QString&, const QUrl&, bool asked) {
+            ++s.found;
+            s.asked += asked;
+        });
+        QObject::connect(&u, &UpdateCheck::upToDate, &u, [&s] { ++s.upToDate; });
+        QObject::connect(&u, &UpdateCheck::failed, &u, [&s] { ++s.failed; });
+        QObject::connect(&u, &UpdateCheck::cleared, &u, [&s] { ++s.cleared; });
+    };
+    auto run = [&](const char* current, bool manual) {
+        Seen s;
+        UpdateCheck u(current, api);
+        watch(u, s);
+        manual ? u.checkNow() : u.setAutomatic(true);
+        spin(300);
+        return s;
+    };
+
+    Seen s = run("1.0.1", true);
+    CHECK(s.found == 1 && s.asked == 1 && requests == 1);
+
+    s = run("1.0.2", true);
+    CHECK(s.upToDate == 1 && s.found == 0);
+
+    s = run("1.0.1", true);   // stored again
+    const qint64 last = QSettings().value("update/lastCheck").toLongLong();
+    status = "403 Forbidden";
+    s = run("1.0.1", true);
+    CHECK(s.failed == 1 && s.found == 0);
+    CHECK(QSettings().value("update/version").toString() == "1.0.2");
+    CHECK(last > 0);
+    status = "200 OK";
+
+    requests = 0;
+    s = run("1.0.1", false);   // checked a moment ago: the stored release only
+    CHECK(s.found == 1 && s.asked == 0 && requests == 0);
+    s = run("1.0.2", false);   // the program has been updated since
+    CHECK(s.found == 0 && requests == 0);
+
+    Seen off;
+    {
+        UpdateCheck u("1.0.1", api);
+        watch(u, off);
+        u.setAutomatic(false);
+        spin(200);
+    }
+    CHECK(off.cleared == 1 && off.found == 0 && requests == 0);
+
+    QSettings().clear();
+    Seen both;
+    {
+        UpdateCheck u("1.0.1", api);
+        watch(u, both);
+        u.setAutomatic(true);
+        u.checkNow();   // while the automatic request is on its way
+        spin(300);
+    }
+    CHECK(requests == 1 && both.found == 1 && both.asked == 1);
+
+    // Switched off while the request is on its way: no button.
+    QSettings().clear();
+    Seen late;
+    {
+        UpdateCheck u("1.0.1", api);
+        watch(u, late);
+        u.setAutomatic(true);
+        u.setAutomatic(false);
+        spin(300);
+    }
+    CHECK(late.found == 0 && late.cleared == 1);
+
+    // No answer at all (no network yet): the day's check is not used up.
+    QSettings().clear();
+    {
+        QTcpServer gone;
+        CHECK(gone.listen(QHostAddress::LocalHost));
+        const QUrl dead(QString("http://127.0.0.1:%1/latest").arg(gone.serverPort()));
+        gone.close();
+        UpdateCheck u("1.0.1", dead);
+        u.setAutomatic(true);
+        // Windows takes seconds to give up on a closed port.
+        for (int i = 0; i < 100 && QSettings().contains("update/lastCheck"); ++i)
+            spin(100);
+    }
+    CHECK(QSettings().value("update/lastCheck").toLongLong() == 0);
+
+    QSettings().clear();
+    status = "403 Forbidden";
+    s = run("1.0.1", false);   // the server did answer: not again today
+    CHECK(QSettings().value("update/lastCheck").toLongLong() > 0);
+
+    QSettings().clear();
+    status = "500 Error";
+    s = run("1.0.1", false);
+    CHECK(s.failed == 0 && s.found == 0);
+}
+
 int main(int argc, char** argv)
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -196,6 +354,8 @@ int main(int argc, char** argv)
     testStatusText();
     testSpeechOutput();
     testReviewFixes();
+    testUpdateVersions();
+    testUpdateCheck();
     if (failures)
         std::fprintf(stderr, "%d failure(s)\n", failures);
     else

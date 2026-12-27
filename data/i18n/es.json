@@ -612,5 +612,14 @@
  "Hangkimenet": "Salida de audio",
  "A rádió hangkártyája, ne a rendszer alapértelmezett kimenete.": "La tarjeta de sonido de la radio, no la salida predeterminada del sistema.",
  "Figyelem: az adást nem sikerült leállítani, a rádió még adhat! %1": "Atención: no se pudo detener la transmisión, ¡la radio puede seguir transmitiendo! %1",
- "TX hangszint": "Nivel de audio TX"
+ "TX hangszint": "Nivel de audio TX",
+ "Új verzió keresése naponta (GitHub, csak jelzés)": "Buscar una versión nueva cada día (GitHub, solo aviso)",
+ "Frissítés keresése": "Buscar actualizaciones",
+ "Új verzió: %1 – letöltés": "Nueva versión: %1 – descargar",
+ "Új verzió érhető el: %1": "Hay una versión nueva disponible: %1",
+ "Letöltési oldal megnyitása": "Abrir la página de descarga",
+ "Bezárás": "Cerrar",
+ "A legfrissebb verziót használod.": "Está usando la versión más reciente.",
+ "Nem sikerült az ellenőrzés: %1": "La comprobación ha fallado: %1",
+ "váratlan válasz": "respuesta inesperada"
 }
