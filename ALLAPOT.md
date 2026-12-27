@@ -1,9 +1,10 @@
-# FT-8 Next: hol tartunk (2026-12-26)
+# FT-8 Next: hol tartunk (2026-12-27)
 
 ## Röviden
 
 - Natív FT8/FT4 program Linuxra és Windowsra (C++20, Qt6, Hamlib), GPLv3, `hg0mv/ft8-next`.
-- Verzió: **1.0.0**, megjelent 2026-12-26-án (`docs/releases/1.0.0.md`). Éterben eddig Yaesu FT-891-gyel tesztelve.
+- Verzió: **1.0.1**, 2026-12-27 (`docs/releases/1.0.1.md`): képernyőolvasó- és billentyűzetes használat, jelzés új verzióról.
+  Éterben Yaesu FT-891-gyel tesztelve; felhasználói visszajelzés: Icom IC-746Pro (Windows 10) működik.
 - Minden tervezett funkció kész (a Wavelog-feltöltés: PR #53).
 
 ## Ami kész
@@ -25,6 +26,7 @@
 ## Élőben még kipróbálandó (a felhasználókra marad, döntés 2026-12-26)
 
 - Headless mód telefonról, rádióval (Windowson még egyszer sem futott)
+- Akadálymentesség látássérült tesztelővel (teljes QSO hallás után, NVDA Windowson)
 - Versenymódok éles versenyben; a Cabrillo `CONTEST` neveket a szabályzattal egyeztetni
 - Hound mód éles Fox állomással
 - Rádiónkénti profilok két rádióval
